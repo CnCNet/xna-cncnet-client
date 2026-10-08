@@ -38,6 +38,7 @@ Microsoft.Extensions.Primitives.dll
 Newtonsoft.Json.Bson.dll
 Newtonsoft.Json.dll
 OpenMcdf.dll
+PlMpegNet.dll
 Rampastring.Tools.dll
 Rampastring.Tools.pdb
 Rampastring.Tools.xml
