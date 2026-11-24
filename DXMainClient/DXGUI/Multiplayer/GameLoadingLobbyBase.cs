@@ -276,7 +276,7 @@ namespace DTAClient.DXGUI.Multiplayer
         {
             AddNotice("The game host wants to load the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyPlease"));
 
-            if (!IsHost && !Players.Find(p => p.Name == ProgramConstants.PLAYERNAME).Ready)
+            if (!IsHost && Players.Find(p => p.Name == ProgramConstants.PLAYERNAME)?.Ready == false)
                 sndGetReadySound.Play();
 #if WINFORMS
 
