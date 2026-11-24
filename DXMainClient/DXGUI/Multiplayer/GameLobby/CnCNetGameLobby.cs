@@ -2233,6 +2233,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (sender != hostName)
                 return;
 
+            if (ProgramConstants.IsInGame)
+            {
+                Logger.Log("NonHostLaunchGameV2: Ignoring game start while still in a running game.");
+                NotifyStartFailed();
+
+                return;
+            }
+
             if (Map == null)
             {
                 GameStartAborted();
