@@ -1495,6 +1495,9 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             var ircUser = e.User.IRCUser;
             var item = lbPlayerList.Items.Find(i => i.Text.StartsWith(ircUser.Name));
 
+            if (item == null)
+                return;
+
             if (ircUser.GameID < 0 || ircUser.GameID >= gameCollection.GameList.Count)
                 item.Texture = unknownGameIcon;
             else
