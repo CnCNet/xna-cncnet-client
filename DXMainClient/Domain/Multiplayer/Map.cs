@@ -646,7 +646,8 @@ namespace DTAClient.Domain.Multiplayer
         {
             Encoding mapIniEncoding = MapCodeHelper.GetMapEncoding(CompleteFilePath);
 
-            var mapIni = new IniFile(CompleteFilePath, mapIniEncoding);
+            // Custom maps can come from other players, so don't let them include local INI files
+            var mapIni = new IniFile(CompleteFilePath, mapIniEncoding, applyBaseIni: Official);
 
             if (!string.IsNullOrEmpty(ExtraININame))
             {
