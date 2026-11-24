@@ -1620,13 +1620,19 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 // Co-Op map disallowed side logic
 
                 foreach (int disallowedSideIndex in GameModeMap.CoopInfo.DisallowedPlayerSides)
-                    returnValue[disallowedSideIndex] = true;
+                {
+                    if (disallowedSideIndex >= 0 && disallowedSideIndex < SideCount)
+                        returnValue[disallowedSideIndex] = true;
+                }
             }
 
             if (GameMode != null)
             {
                 foreach (int disallowedSideIndex in GameMode.DisallowedPlayerSides)
-                    returnValue[disallowedSideIndex] = true;
+                {
+                    if (disallowedSideIndex >= 0 && disallowedSideIndex < SideCount)
+                        returnValue[disallowedSideIndex] = true;
+                }
             }
 
             foreach (var checkBox in CheckBoxes)
@@ -2701,7 +2707,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 // Co-Op map disallowed color logic
                 foreach (int disallowedColorIndex in GameModeMap.CoopInfo.DisallowedPlayerColors)
                 {
-                    if (disallowedColorIndex >= MPColors.Count)
+                    if (disallowedColorIndex < 0 || disallowedColorIndex >= MPColors.Count)
                         continue;
 
                     foreach (var ddColor in ddPlayerColors)
