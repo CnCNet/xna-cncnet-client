@@ -701,7 +701,16 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected void ApplyPlayerExtraOptions(string sender, string message)
         {
-            var playerExtraOptions = PlayerExtraOptions.FromMessage(message);
+            PlayerExtraOptions playerExtraOptions;
+            try
+            {
+                playerExtraOptions = PlayerExtraOptions.FromMessage(message);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Ignoring invalid player extra options from {sender ?? "the host"}: {ex.Message}");
+                return;
+            }
 
             if (PlayerExtraOptionsPanel != null)
             {
