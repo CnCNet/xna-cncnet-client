@@ -77,12 +77,12 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             privateMessageItem = new XNAContextMenuItem()
             {
                 Text = PRIVATE_MESSAGE,
-                SelectAction = () => pmWindow.InitPM(GetIrcUser().Name)
+                SelectAction = () => DoForIrcUser(ircUser => pmWindow.InitPM(ircUser.Name))
             };
             toggleFriendItem = new XNAContextMenuItem()
             {
                 Text = ADD_FRIEND,
-                SelectAction = () => cncnetUserData.ToggleFriend(GetIrcUser().Name)
+                SelectAction = () => DoForIrcUser(ircUser => cncnetUserData.ToggleFriend(ircUser.Name))
             };
             toggleIgnoreItem = new XNAContextMenuItem()
             {
@@ -92,7 +92,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             invitePlayerItem = new XNAContextMenuItem()
             {
                 Text = INVITE,
-                SelectAction = Invite
+                SelectAction = () => DoForIrcUser(Invite)
             };
             joinPlayerItem = new XNAContextMenuItem()
             {
@@ -106,7 +106,17 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 AddItem(item);
         }
 
-        private void Invite()
+        /// <summary>
+        /// Runs the action on the user unless they have left since the menu was opened.
+        /// </summary>
+        private void DoForIrcUser(Action<IRCUser> action)
+        {
+            var ircUser = GetIrcUser();
+            if (ircUser != null)
+                action(ircUser);
+        }
+
+        private void Invite(IRCUser ircUser)
         {
             // note it's assumed that if the channel name is specified, the game name must be also
             if (string.IsNullOrEmpty(contextMenuData.inviteChannelName) || ProgramConstants.IsInGame)
@@ -122,7 +132,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             }
 
             connectionManager.SendCustomMessage(new QueuedMessage(
-                "PRIVMSG " + GetIrcUser().Name + " :\u0001" + messageBody + "\u0001", QueuedMessageType.CHAT_MESSAGE, 0
+                "PRIVMSG " + ircUser.Name + " :\u0001" + messageBody + "\u0001", QueuedMessageType.CHAT_MESSAGE, 0
             ));
         }
 
@@ -209,6 +219,8 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         private void GetIrcUserIdent(Action<string> callback)
         {
             var ircUser = GetIrcUser();
+            if (ircUser == null)
+                return;
 
             if (!string.IsNullOrEmpty(ircUser.Ident))
             {
