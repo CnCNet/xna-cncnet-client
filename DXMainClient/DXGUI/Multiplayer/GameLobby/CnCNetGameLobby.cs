@@ -1572,7 +1572,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     // ignore the player
                     // They've either left the channel or got kicked before the
                     // player options message reached us
-                    if (channel.Users.Find(pName) == null)
+                    // Also ignore a repeated name, since duplicate names make Players.ToDictionary throw
+                    if (channel.Users.Find(pName) == null || Players.Exists(p => p.Name == pName))
                     {
                         i += HUMAN_PLAYER_OPTIONS_LENGTH;
                         continue;
