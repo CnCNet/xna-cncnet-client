@@ -850,26 +850,51 @@ namespace DTAClient.Domain.Multiplayer
 
         private static Point GetIsoTilePixelCoord(int isoTileX, int isoTileY, string[] actualSizeValues, string[] localSizeValues, Point previewSizePoint, int level)
         {
-            int rx = isoTileX - isoTileY + Convert.ToInt32(actualSizeValues[2], CultureInfo.InvariantCulture) - 1;
-            int ry = isoTileX + isoTileY - Convert.ToInt32(actualSizeValues[2], CultureInfo.InvariantCulture) - 1;
+            if (!TryParseMapSizeValues(actualSizeValues, out int[] actualSize) ||
+                !TryParseMapSizeValues(localSizeValues, out int[] localSize))
+            {
+                return Point.Zero;
+            }
+
+            int rx = isoTileX - isoTileY + actualSize[2] - 1;
+            int ry = isoTileX + isoTileY - actualSize[2] - 1;
 
             int pixelPosX = rx * MainClientConstants.MAP_CELL_SIZE_X / 2;
             int pixelPosY = ry * MainClientConstants.MAP_CELL_SIZE_Y / 2 - level * MainClientConstants.MAP_CELL_SIZE_Y / 2;
 
-            pixelPosX = pixelPosX - (Convert.ToInt32(localSizeValues[0], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_X);
-            pixelPosY = pixelPosY - (Convert.ToInt32(localSizeValues[1], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_Y);
+            pixelPosX = pixelPosX - (localSize[0] * MainClientConstants.MAP_CELL_SIZE_X);
+            pixelPosY = pixelPosY - (localSize[1] * MainClientConstants.MAP_CELL_SIZE_Y);
 
             // Calculate map size
-            int mapSizeX = Convert.ToInt32(localSizeValues[2], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_X;
-            int mapSizeY = Convert.ToInt32(localSizeValues[3], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_Y;
+            int mapSizeX = localSize[2] * MainClientConstants.MAP_CELL_SIZE_X;
+            int mapSizeY = localSize[3] * MainClientConstants.MAP_CELL_SIZE_Y;
+
+            if (mapSizeX <= 0 || mapSizeY <= 0)
+                return Point.Zero;
 
             double ratioX = Convert.ToDouble(pixelPosX) / mapSizeX;
             double ratioY = Convert.ToDouble(pixelPosY) / mapSizeY;
 
-            int pixelX = Convert.ToInt32(ratioX * previewSizePoint.X);
-            int pixelY = Convert.ToInt32(ratioY * previewSizePoint.Y);
+            int pixelX = Convert.ToInt32(Math.Clamp(ratioX * previewSizePoint.X, int.MinValue, int.MaxValue));
+            int pixelY = Convert.ToInt32(Math.Clamp(ratioY * previewSizePoint.Y, int.MinValue, int.MaxValue));
 
             return new Point(pixelX, pixelY);
+        }
+
+        private static bool TryParseMapSizeValues(string[] values, out int[] result)
+        {
+            result = new int[4];
+
+            if (values == null || values.Length < 4)
+                return false;
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (!int.TryParse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out result[i]))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>
