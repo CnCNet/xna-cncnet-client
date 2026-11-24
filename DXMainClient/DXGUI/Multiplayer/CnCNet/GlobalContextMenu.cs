@@ -230,6 +230,9 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
             void WhoIsReply(object sender, WhoEventArgs whoEventargs)
             {
+                if (!string.Equals(whoEventargs.UserName, ircUser.Name, StringComparison.OrdinalIgnoreCase))
+                    return;
+
                 ircUser.Ident = whoEventargs.Ident;
                 callback.Invoke(whoEventargs.Ident);
                 connectionManager.WhoReplyReceived -= WhoIsReply;
