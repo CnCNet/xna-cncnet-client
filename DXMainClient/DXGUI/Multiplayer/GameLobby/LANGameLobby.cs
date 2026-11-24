@@ -3,6 +3,7 @@ using ClientGUI;
 using DTAClient.Domain;
 using DTAClient.Domain.LAN;
 using DTAClient.Domain.Multiplayer;
+using DTAClient.Domain.Multiplayer.CnCNet;
 using DTAClient.Domain.Multiplayer.LAN;
 using DTAClient.DXGUI.Generic;
 using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
@@ -292,7 +293,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 string name = parts[1].Trim();
 
-                if (parts[0] == "JOIN" && !string.IsNullOrEmpty(name))
+                if (parts[0] == "JOIN" && NameValidator.IsValidLANPlayerName(name))
                 {
                     lpInfo.Name = name;
 
@@ -1018,6 +1019,12 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     return;
 
                 if (team < 0 || team > 4)
+                    return;
+
+                if (!NameValidator.IsValidLANPlayerName(name) && aiLevel < 0)
+                    return;
+
+                if (!IPAddress.TryParse(ipAddress, out _))
                     return;
 
                 if (ipAddress == "127.0.0.1")

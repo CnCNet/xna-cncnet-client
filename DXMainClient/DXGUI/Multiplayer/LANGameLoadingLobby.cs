@@ -3,6 +3,7 @@ using ClientGUI;
 using DTAClient.Domain;
 using DTAClient.Domain.LAN;
 using DTAClient.Domain.Multiplayer;
+using DTAClient.Domain.Multiplayer.CnCNet;
 using DTAClient.Domain.Multiplayer.LAN;
 using DTAClient.DXGUI.Multiplayer.GameLobby;
 using DTAClient.Online;
@@ -246,7 +247,7 @@ namespace DTAClient.DXGUI.Multiplayer
                 string name = parts[1].Trim();
                 int loadedGameId = Conversions.IntFromString(parts[2], -1);
 
-                if (parts[0] == "JOIN" && !string.IsNullOrEmpty(name)
+                if (parts[0] == "JOIN" && NameValidator.IsValidLANPlayerName(name)
                     && loadedGameId == this.loadedGameId)
                 {
                     lpInfo.Name = name;
@@ -601,6 +602,9 @@ namespace DTAClient.DXGUI.Multiplayer
                 string pName = parts[baseIndex];
                 bool ready = Conversions.IntFromString(parts[baseIndex + 1], -1) > 0;
                 string ipAddress = parts[baseIndex + 2];
+
+                if (!IPAddress.TryParse(ipAddress, out _))
+                    return;
 
                 LANPlayerInfo pInfo = new LANPlayerInfo(encoding);
                 pInfo.Name = pName;
