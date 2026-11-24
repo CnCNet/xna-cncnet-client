@@ -291,6 +291,12 @@ namespace DTAClient.DXGUI.Multiplayer
 
         protected void LoadGame()
         {
+            if (ProgramConstants.IsInGame || GameProcessLogic.IsGameProcessRunning)
+            {
+                Logger.Log("LoadGame: Ignoring game start while a game is already running.");
+                return;
+            }
+
             FileInfo spawnFileInfo = SafePath.GetFile(ProgramConstants.GamePath, "spawn.ini");
 
             spawnFileInfo.Delete();
