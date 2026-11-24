@@ -1602,6 +1602,13 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 string gameVersion = splitMessage[1];
                 int maxPlayers = Conversions.IntFromString(splitMessage[2], 0);
                 string gameRoomChannelName = splitMessage[3];
+
+                if (!NameValidator.IsValidGameRoomChannelName(gameRoomChannelName))
+                {
+                    Logger.Log("Ignoring CTCP game message because of an invalid game room channel name.");
+                    return;
+                }
+
                 string gameRoomDisplayName = splitMessage[4];
                 bool locked = Conversions.BooleanFromString(splitMessage[5].Substring(0, 1), true);
                 bool isCustomPassword = Conversions.BooleanFromString(splitMessage[5].Substring(1, 1), false);

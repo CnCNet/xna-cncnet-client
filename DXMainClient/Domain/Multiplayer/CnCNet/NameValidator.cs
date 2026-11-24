@@ -126,6 +126,13 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         }
 
         /// <summary>
+        /// Checks if a game room channel name received from another player is safe to use in a raw IRC JOIN line.
+        /// </summary>
+        public static bool IsValidGameRoomChannelName(string name) =>
+            name.Length >= 2 && name.Length <= 64 && name[0] == '#' &&
+            name.IndexOfAny(new char[] { ' ', ',', '\a', '\r', '\n', '\0' }) < 0;
+
+        /// <summary>
         /// Returns player nickname constrained to maximum allowed length and with invalid characters for offline nicknames removed.
         /// Does not check for offensive words or invalid characters for CnCNet.
         /// </summary>
