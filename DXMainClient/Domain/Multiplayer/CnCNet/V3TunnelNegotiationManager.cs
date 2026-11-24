@@ -360,7 +360,7 @@ public class V3TunnelNegotiationManager
                 continue;
 
             var v3Player = _v3PlayerInfos.FirstOrDefault(p => p.Id == id);
-            if (v3Player == null)
+            if (v3Player == null || v3Player.Name == sender)
                 continue;
 
             if (!int.TryParse(parts[1], out int statusInt) || !Enum.IsDefined(typeof(NegotiationStatus), statusInt))
