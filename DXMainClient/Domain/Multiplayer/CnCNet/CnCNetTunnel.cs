@@ -61,6 +61,10 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
                     throw new FormatException($"Invalid tunnel address '{tunnel.Address}'");
 
                 tunnel.Port = int.Parse(detailedAddress[1]);
+
+                if (tunnel.Port <= IPEndPoint.MinPort || tunnel.Port > IPEndPoint.MaxPort)
+                    throw new FormatException($"Invalid tunnel port '{tunnel.Port}'");
+
                 tunnel.Country = parts[1];
                 tunnel.CountryCode = parts[2];
                 tunnel.Name = parts[3];
