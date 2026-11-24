@@ -506,6 +506,11 @@ namespace DTAClient.Online
 
         public void OnErrorReceived(string errorMessage)
         {
+            wm.AddCallback(new Action<string>(DoErrorReceived), errorMessage);
+        }
+
+        private void DoErrorReceived(string errorMessage)
+        {
             MainChannel.AddMessage(new ChatMessage(Color.Red, errorMessage));
         }
 
