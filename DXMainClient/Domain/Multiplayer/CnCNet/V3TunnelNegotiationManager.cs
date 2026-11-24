@@ -350,6 +350,9 @@ public class V3TunnelNegotiationManager
     /// </summary>
     public void HandleNegotiationReportMessage(string sender, string data)
     {
+        if (host.Players.All(p => p.Name != sender))
+            return;
+
         foreach (var entry in data.Split('|'))
         {
             string[] parts = entry.Split(':');
