@@ -90,6 +90,8 @@ public class V3TunnelCommunicator
     // Maximum size of a single UDP datagram payload, used to size the receive buffer.
     private const int MAX_DATAGRAM_SIZE = 65507;
 
+    private const int SHUTDOWN_JOIN_TIMEOUT_MS = 1000;
+
     private UdpClient? _udpClient;
     private Thread? _receiveThread;
     private volatile bool _running;
@@ -160,7 +162,8 @@ public class V3TunnelCommunicator
             Logger.Log("V3TunnelCommunicator: Shut down");
         }
 
-        receiveThread?.Join();
+        // Wait with a timeout: Shutdown can run on the UI thread while the receive thread waits for a UI-thread callback.
+        receiveThread?.Join(SHUTDOWN_JOIN_TIMEOUT_MS);
     }
 
     /// <summary>
