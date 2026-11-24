@@ -1165,10 +1165,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             if (GameMode != null && GameMode.UseDifficultyDropDown == true && ddDifficulty != null)
             {
-                ddDifficulty.SelectedIndex = Conversions.IntFromString(parts[parts.Length - (GAME_OPTION_SPECIAL_FLAG_COUNT - 5)], ddDifficulty.SelectedIndex);
-
-                if (ddDifficulty.SelectedIndex >= 0)
-                    AddNotice(string.Format("The game host has set {0} to {1}".L10N("Client:Main:HostSetOption"), "Difficulty".L10N("Client:Main:DifficultyOptionName"), ddDifficulty.SelectedItem.Text));
+                SetDifficultyFromHost(parts[parts.Length - (GAME_OPTION_SPECIAL_FLAG_COUNT - 5)]);
             }
         }
 
