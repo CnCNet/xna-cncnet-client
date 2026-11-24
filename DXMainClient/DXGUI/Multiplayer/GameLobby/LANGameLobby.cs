@@ -986,7 +986,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             int playerCount = parts.Length / 8;
 
-            if (parts.Length != playerCount * 8)
+            if (parts.Length != playerCount * 8 || playerCount > MAX_PLAYER_COUNT)
                 return;
 
             PlayerInfo localPlayer = FindLocalPlayer();
