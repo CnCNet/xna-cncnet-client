@@ -255,7 +255,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             gameLobbySettingsWindow.Disable();
             gameLobbySettingsWindow.SettingsChanged += GameLobbySettingsWindow_SettingsChanged;
 
-            MapLoader.MapChanged += MapLoader_MapChanged;
             mapSharingConfirmationPanel = new MapSharingConfirmationPanel(WindowManager);
             MapPreviewBox.AddChild(mapSharingConfirmationPanel);
             mapSharingConfirmationPanel.MapDownloadConfirmed += MapSharingConfirmationPanel_MapDownloadConfirmed;
@@ -863,9 +862,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             tunnelHandler.CurrentTunnel = null;
             tunnelHandler.CurrentTunnelPinged -= TunnelHandler_CurrentTunnelPinged;
-
-            if (MapLoader != null)
-                MapLoader.MapChanged -= MapLoader_MapChanged;
 
             GameLeft?.Invoke(this, EventArgs.Empty);
 
@@ -2804,27 +2800,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string mapFileName = MapSharer.GetMapFileName(e.SHA1, e.MapName);
             Logger.Log("Map " + mapFileName + " downloaded successfully.");
 
-            // MapLoader_MapChanged will fire when it's processed.
-        }
-
-        private void MapLoader_MapChanged(object sender, MapChangedEventArgs e)
-        {
-            if (e.ChangeType != MapChangeType.Added)
-                return;
-
-            bool isFromChatCommand = chatCommandDownloadedMaps.Contains(e.Map.SHA1);
-            bool isFromHostSharing = lastMapSHA1 == e.Map.SHA1 && !isFromChatCommand;
-
-            if (!isFromChatCommand && !isFromHostSharing)
-                return;
-
-            AddNotice($"Map {e.Map.Name} loaded successfully.");
-
-            GameModeMap = GameModeMaps.FirstOrDefault(gmm => gmm.Map.SHA1 == e.Map.SHA1);
-            ChangeMap(GameModeMap);
-
-            if (isFromChatCommand)
-                chatCommandDownloadedMaps.Remove(e.Map.SHA1);
+            // HandleMapAdded will select the map once the map loader has loaded the downloaded file.
         }
 
         protected override void HandleMapAdded(Map addedMap)
