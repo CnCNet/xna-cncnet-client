@@ -2301,6 +2301,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             StatisticsManager.Instance.AddMatchAndSaveDatabase(true, matchStatistics);
 
+            // Clear the saved match so a later call of this method without a new StartGame doesn't add it to the statistics database again
+            matchStatistics = null;
+
             ClearReadyStatuses();
 
             CopyPlayerDataToUI();
