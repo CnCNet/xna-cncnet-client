@@ -18,6 +18,9 @@ namespace DTAClient.Domain.Multiplayer
         // 11 bytes per tile: x(int16) y(int16) tileIndex(int32) subTile(byte) level(byte) iceGrowth(byte)
         private const int TileRecordSize = 11;
 
+        // Tile data larger than 1M tiles is treated as invalid; even a 512x512 map has only about half that many
+        private const int MaxTotalOutputSize = 1024 * 1024 * TileRecordSize;
+
         /// <summary>
         /// Packs isometric tile (x, y) coordinates into a single long key for fast dictionary lookup.
         /// Both values must fit in a ushort (0–65535), which holds for all practical TS/RA2 map sizes.
@@ -48,6 +51,10 @@ namespace DTAClient.Domain.Multiplayer
                 int outSz = BinaryPrimitives.ReadUInt16LittleEndian(compressed.AsSpan(p + 2));
                 if (inSz == 0 || outSz == 0 || p + 4 + inSz > compressed.Length) break;
                 totalOutputSize += outSz;
+
+                if (totalOutputSize > MaxTotalOutputSize)
+                    return empty;
+
                 p += 4 + inSz;
             }
 
