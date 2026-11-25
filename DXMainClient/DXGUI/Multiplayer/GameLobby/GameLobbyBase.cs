@@ -225,6 +225,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private MatchStatistics matchStatistics;
 
+        private bool gameProcessExitQueued;
+
         private bool disableGameOptionUpdateBroadcast = false;
 
         protected EventHandler<MultiplayerNameRightClickedEventArgs> MultiplayerNameRightClicked;
@@ -2287,7 +2289,41 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             UpdateDiscordPresence(true);
         }
 
-        private void GameProcessExited_Callback() => AddCallback(new Action(GameProcessExited), null);
+        /// <summary>Starts the game, showing a lobby notice instead of crashing the client if that fails.</summary>
+        protected void StartGameOrShowError()
+        {
+            gameProcessExitQueued = false;
+
+            try
+            {
+                StartGame();
+            }
+            catch (Exception ex)
+            {
+                HandleGameStartFailure(ex);
+            }
+        }
+
+        private void HandleGameStartFailure(Exception ex)
+        {
+            Logger.Log($"Launching the game failed: {ex}");
+
+            // A game process that started, or whose exit is already queued, runs GameProcessExited by itself.
+            if (GameProcessLogic.IsGameProcessRunning || gameProcessExitQueued)
+                return;
+
+            // No match was played, so keep it out of the statistics.
+            matchStatistics = null;
+            GameProcessExited();
+
+            AddNotice(string.Format("Failed to launch the game: {0}".L10N("Client:Main:GameLaunchFailed"), ex.Message), Color.Red);
+        }
+
+        private void GameProcessExited_Callback()
+        {
+            gameProcessExitQueued = true;
+            AddCallback(new Action(GameProcessExited), null);
+        }
 
         protected virtual void GameProcessExited()
         {

@@ -1203,7 +1203,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
 
             CopyPlayerDataToUI();
-            StartGame();
+            StartGameOrShowError();
         }
 
         private void HandlePing()

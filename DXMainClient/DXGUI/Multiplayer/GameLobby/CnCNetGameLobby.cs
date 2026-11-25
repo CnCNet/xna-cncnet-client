@@ -1214,7 +1214,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             cncnetUserData.AddRecentPlayers(Players.Select(p => p.Name), channel.UIName);
 
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -1225,7 +1225,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             SendStartV3ToPlayers();
             cncnetUserData.AddRecentPlayers(Players.Select(p => p.Name), channel.UIName);
-            StartGame();
+            StartGameOrShowError();
         }
 
         private void SendStartV2ToPlayers(List<int> playerPorts)
@@ -2303,7 +2303,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
 
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -2360,7 +2360,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
 
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
