@@ -292,7 +292,15 @@ namespace DTAClient.Online
                 string msg = encoding.GetString(message, 0, bytesRead);
                 Logger.Log("Message received: " + msg);
 
-                HandleMessage(msg);
+                try
+                {
+                    HandleMessage(msg);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log("Failed to handle IRC message: " + ex.ToString());
+                }
+
                 timer.Change(30000, 30000);
             }
 
@@ -538,7 +546,7 @@ namespace DTAClient.Online
                 }
                 else if (msg.Length != commandEndIndex + 1)
                 {
-                    string command = msg.Substring(0, commandEndIndex - 1);
+                    string command = msg.Substring(0, commandEndIndex);
                     PerformCommand(command);
 
                     msg = msg.Remove(0, commandEndIndex + 1);
@@ -828,13 +836,21 @@ namespace DTAClient.Online
             if (message.StartsWith(":"))
             {
                 prefixEnd = message.IndexOf(" ");
+
+                // A message consisting of only a prefix has no command
+                if (prefixEnd == -1)
+                {
+                    prefix = message.Substring(1);
+                    return;
+                }
+
                 prefix = message.Substring(1, prefixEnd - 1);
             }
 
             // Grab the trailing if it is present. If a message contains
             // a space immediately following a colon, all characters after
             // the colon are the trailing part.
-            int trailingStart = message.IndexOf(" :");
+            int trailingStart = message.IndexOf(" :", prefixEnd + 1);
             string trailing = null;
             if (trailingStart >= 0)
                 trailing = message.Substring(trailingStart + 2);
