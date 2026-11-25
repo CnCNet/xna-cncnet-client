@@ -649,7 +649,12 @@ namespace DTAClient.Domain.Multiplayer
             // Custom maps can come from other players, so don't let them include local INI files
             var mapIni = new IniFile(CompleteFilePath, mapIniEncoding, applyBaseIni: Official);
 
-            if (!string.IsNullOrEmpty(ExtraININame))
+            // Custom maps can come from other players, so ignore an ExtraIniName that is not a plain file name in INI/Map Code
+            if (!string.IsNullOrEmpty(ExtraININame) && !Official && !IsPlainFileName(ExtraININame))
+            {
+                Logger.Log("Ignoring invalid ExtraIniName \"" + ExtraININame + "\" in custom map " + BaseFilePath);
+            }
+            else if (!string.IsNullOrEmpty(ExtraININame))
             {
                 string extraIniPath = SafePath.CombineFilePath(ProgramConstants.GamePath, "INI", "Map Code", ExtraININame);
                 Encoding extraIniEncoding = MapCodeHelper.GetMapEncoding(extraIniPath);
@@ -659,6 +664,9 @@ namespace DTAClient.Domain.Multiplayer
 
             return mapIni;
         }
+
+        private static bool IsPlainFileName(string fileName)
+            => fileName == fileName.ToWin32FileName() && fileName != "." && fileName != "..";
 
         public void ApplySpawnIniCode(IniFile spawnIni, int totalPlayerCount,
             int aiPlayerCount, bool isCoop, CoopMapInfo coopInfo, int coopDifficultyLevel, Random pseudoRandom, int sideCount)
