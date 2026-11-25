@@ -298,10 +298,20 @@ namespace DTAClient.DXGUI.Multiplayer
             }
 
             FileInfo spawnFileInfo = SafePath.GetFile(ProgramConstants.GamePath, "spawn.ini");
+            string spawnSGPath = SafePath.CombineFilePath(ProgramConstants.GamePath, "Saved Games", "spawnSG.ini");
 
-            spawnFileInfo.Delete();
+            try
+            {
+                File.Copy(spawnSGPath, spawnFileInfo.FullName, true);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("LoadGame: Failed to copy " + spawnSGPath + " to " + spawnFileInfo.FullName + ": " + ex.Message);
+                AddNotice(string.Format("Unable to load the game: could not copy {0} to {1}. Error: {2}".L10N("Client:Main:SpawnSGCopyFailed"),
+                    spawnSGPath, spawnFileInfo.FullName, ex.Message), Color.Red);
 
-            File.Copy(SafePath.CombineFilePath(ProgramConstants.GamePath, "Saved Games", "spawnSG.ini"), spawnFileInfo.FullName);
+                return;
+            }
 
             IniFile spawnIni = new IniFile(spawnFileInfo.FullName);
 
