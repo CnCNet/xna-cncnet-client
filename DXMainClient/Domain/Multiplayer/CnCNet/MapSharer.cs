@@ -39,6 +39,14 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         private const int DOWNLOAD_TIMEOUT = 100000; // In milliseconds
         private const int UPLOAD_TIMEOUT = 100000; // In milliseconds
 
+        private const int SHA1_HASH_SIZE_IN_BYTES = 20; // Same as SHA1.HashSizeInBytes, which is only available from .NET 7
+
+        /// <summary>
+        /// Returns true if the string is a hex-encoded SHA1 hash, making it safe in file paths and URLs.
+        /// </summary>
+        public static bool IsValidSHA1(string sha1) =>
+            sha1 != null && sha1.Length == 2 * SHA1_HASH_SIZE_IN_BYTES && sha1.All(Uri.IsHexDigit);
+
         /// <summary>
         /// Returns true if the map with the given SHA1 has already been successfully uploaded.
         /// </summary>
@@ -242,6 +250,12 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
 
         public static void DownloadMap(string sha1, string myGame, string mapName)
         {
+            if (!IsValidSHA1(sha1))
+            {
+                Logger.Log("MapSharer: Refusing to download a map with an invalid SHA1: " + sha1);
+                return;
+            }
+
             lock (locker)
             {
                 if (MapDownloadQueue.Contains(sha1))

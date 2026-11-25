@@ -1911,7 +1911,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             int partIndex = checkBoxIntegerCount + DropDowns.Count;
 
-            if (parts.Length < partIndex + 11)
+            if (parts.Length < partIndex + 11 ||
+                (parts[partIndex + 1].Length > 0 && !MapSharer.IsValidSHA1(parts[partIndex + 1])))
             {
                 AddNotice(("The game host has sent an invalid game options message! " +
                     "The game host's game version might be different from yours.").L10N("Client:Main:HostGameOptionInvalid"), Color.Red);
@@ -3032,6 +3033,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             // Remove erroneous "?". These sneak in when someone double-clicks a map ID and copies it from the cncnet search endpoint.
             // There is some weird whitespace that gets copied to chat as a "?" at the end of the hash. It's hard to spot, so just hold the user's hand.
             sha1 = sha1.Replace("?", "");
+
+            if (!MapSharer.IsValidSHA1(sha1))
+            {
+                message = string.Format("\"{0}\" is not a valid map ID.".L10N("Client:Main:DownloadMapCommandInvalidSha1"), sha1);
+                AddNotice(message, Color.Yellow);
+                Logger.Log(message);
+
+                return;
+            }
 
             // See if the user already has this map, with any filename, before attempting to download it.
             GameModeMap loadedMap = GameModeMaps.FirstOrDefault(gmm => gmm.Map.SHA1 == sha1);
