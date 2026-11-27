@@ -733,7 +733,14 @@ namespace DTAClient.Domain.Multiplayer
                         return null;
                     }
 
-                    AddMapToGameModes(map, gameModeSnapshot, true);
+                    if (!AddMapToGameModes(map, gameModeSnapshot, true))
+                    {
+                        Logger.Log("LoadCustomMap: Map " + customMapFile.FullName + " was not added to any game mode.");
+                        resultMessage = string.Format("Loading map {0} failed!".L10N("Client:MapLoader:MapLoadingFailed"), Path.GetFileNameWithoutExtension(customMapFile.Name));
+
+                        return null;
+                    }
+
                     ReplaceGameModeSnapshot(gameModeSnapshot);
                 }
 
@@ -769,8 +776,11 @@ namespace DTAClient.Domain.Multiplayer
         /// <param name="map">Map to add.</param>
         /// <param name="gameModes">Game modes collection.</param>
         /// <param name="enableLogging">If set to true, a message for each game mode the map is added to is output to the log file.</param>
-        private void AddMapToGameModes(Map map, List<GameMode> gameModes, bool enableLogging)
+        /// <returns>True if the map was added to at least one game mode.</returns>
+        private bool AddMapToGameModes(Map map, List<GameMode> gameModes, bool enableLogging)
         {
+            bool added = false;
+
             foreach (string gameMode in map.GameModes)
             {
                 if (!GameModeAliases.TryGetValue(gameMode, out string[] gameModeAliases))
@@ -788,11 +798,18 @@ namespace DTAClient.Domain.Multiplayer
                         gameModes.Add(gm);
                     }
 
+                    // Custom maps can come from other players, so don't add one to a game mode in which it is invalid.
+                    if (!map.Official && !new GameModeMap(gm, map).CheckIsValid())
+                        continue;
+
                     gm.Maps.Add(map);
+                    added = true;
                     if (enableLogging)
                         Logger.Log("AddMapToGameModes: Added map " + map.UntranslatedName + " to game mode " + gm.Name);
                 }
             }
+
+            return added;
         }
 
         /// <summary>
