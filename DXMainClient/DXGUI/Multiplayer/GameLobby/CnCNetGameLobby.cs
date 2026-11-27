@@ -1572,6 +1572,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string[] parts = message.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < parts.Length;)
             {
+                if (Players.Count + AIPlayers.Count >= MAX_PLAYER_COUNT)
+                    break;
+
                 PlayerInfo pInfo = new PlayerInfo();
 
                 string pName = parts[i];
