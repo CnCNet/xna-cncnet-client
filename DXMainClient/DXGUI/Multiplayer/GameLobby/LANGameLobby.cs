@@ -31,6 +31,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private const double DROPOUT_TIMEOUT = 20.0;
         private const double GAME_BROADCAST_INTERVAL = 2.0;
 
+        private const int HANDSHAKE_TIMEOUT_MS = 10000;
+
         private const string CHAT_COMMAND = "GLCHAT";
         private const string RETURN_COMMAND = "RETURN";
         private const string GET_READY_COMMAND = "GETREADY";
@@ -111,6 +113,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private TcpClient client;
         private volatile bool leaving;
         private int sessionId;
+        private readonly LANHandshakeLimiter handshakeLimiter = new LANHandshakeLimiter();
 
         private IPEndPoint hostEndPoint;
         private LANColor[] chatColors;
@@ -248,17 +251,38 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     continue;
                 }
 
+                if (!handshakeLimiter.TryBegin())
+                {
+                    Logger.Log("Dropping client because there are too many pending connections.");
+                    client.Close();
+                    continue;
+                }
+
                 LANPlayerInfo lpInfo = new LANPlayerInfo(encoding);
                 lpInfo.SetClient(client);
 
-                Thread thread = new Thread(new ParameterizedThreadStart(HandleClientConnection));
-                thread.Start(lpInfo);
+                Thread thread = new Thread(() =>
+                {
+                    try
+                    {
+                        HandleClientConnection(lpInfo);
+                    }
+                    finally
+                    {
+                        handshakeLimiter.End();
+                    }
+                });
+
+                thread.IsBackground = true;
+                thread.Start();
             }
         }
 
         private void HandleClientConnection(object clientInfo)
         {
             var lpInfo = (LANPlayerInfo)clientInfo;
+
+            lpInfo.TcpClient.ReceiveTimeout = HANDSHAKE_TIMEOUT_MS;
 
             byte[] message = new byte[1024];
 
@@ -297,7 +321,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 {
                     lpInfo.Name = name;
 
+                    // Remove the read timeout set when the client was waiting for JOIN. Now that players have joined, they might be silent for much longer.
+                    lpInfo.TcpClient.ReceiveTimeout = 0;
+
                     AddCallback(new Action<LANPlayerInfo>(AddPlayer), lpInfo);
+
                     return;
                 }
 
@@ -312,7 +340,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             if (Players.Find(p => p.Name == lpInfo.Name) != null ||
                 Players.Count >= MAX_PLAYER_COUNT || Locked)
+            {
+                lpInfo.TcpClient.Close();
                 return;
+            }
 
             Players.Add(lpInfo);
 

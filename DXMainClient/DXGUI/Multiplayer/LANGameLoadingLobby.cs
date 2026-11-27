@@ -25,6 +25,8 @@ namespace DTAClient.DXGUI.Multiplayer
         private const double DROPOUT_TIMEOUT = 20.0;
         private const double GAME_BROADCAST_INTERVAL = 2.0;
 
+        private const int HANDSHAKE_TIMEOUT_MS = 10000;
+
         private const string OPTIONS_COMMAND = "OPTS";
         private const string GAME_LAUNCH_COMMAND = "START";
         private const string READY_STATUS_COMMAND = "READY";
@@ -102,6 +104,7 @@ namespace DTAClient.DXGUI.Multiplayer
         private bool started = false;
         private volatile bool leaving;
         private int sessionId;
+        private readonly LANHandshakeLimiter handshakeLimiter = new LANHandshakeLimiter();
 
         public bool SetUp(bool isHost,
             IPEndPoint hostEndPoint, TcpClient client,
@@ -201,17 +204,39 @@ namespace DTAClient.DXGUI.Multiplayer
 
                 Logger.Log("New client connected from " + ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString());
 
+                if (!handshakeLimiter.TryBegin())
+                {
+                    Logger.Log("Dropping client because there are too many pending connections.");
+                    client.Close();
+                    continue;
+                }
+
                 LANPlayerInfo lpInfo = new LANPlayerInfo(encoding);
                 lpInfo.SetClient(client);
 
-                Thread thread = new Thread(new ParameterizedThreadStart(HandleClientConnection));
-                thread.Start(lpInfo);
+                Thread thread = new Thread(() =>
+                {
+                    try
+                    {
+                        HandleClientConnection(lpInfo);
+                    }
+                    finally
+                    {
+                        handshakeLimiter.End();
+                    }
+                })
+                {
+                    IsBackground = true
+                };
+                thread.Start();
             }
         }
 
         private void HandleClientConnection(object clientInfo)
         {
             var lpInfo = (LANPlayerInfo)clientInfo;
+
+            lpInfo.TcpClient.ReceiveTimeout = HANDSHAKE_TIMEOUT_MS;
 
             byte[] message = new byte[1024];
 
@@ -252,7 +277,11 @@ namespace DTAClient.DXGUI.Multiplayer
                 {
                     lpInfo.Name = name;
 
+                    // Remove the read timeout set when the client was waiting for JOIN. Now that players have joined, they might be silent for much longer.
+                    lpInfo.TcpClient.ReceiveTimeout = 0;
+
                     AddCallback(new Action<LANPlayerInfo>(AddPlayer), lpInfo);
+
                     return;
                 }
 
