@@ -1536,6 +1536,17 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         }
 
         /// <summary>
+        /// Handles player extra option messages received from the game host.
+        /// </summary>
+        protected override void ApplyPlayerExtraOptions(string sender, string message)
+        {
+            if (sender != hostName || IsHost)
+                return;
+
+            base.ApplyPlayerExtraOptions(sender, message);
+        }
+
+        /// <summary>
         /// Handles player option messages received from the game host.
         /// </summary>
         private void ApplyPlayerOptions(string sender, string message)

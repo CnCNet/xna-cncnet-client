@@ -701,7 +701,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 PlayerExtraOptionsPanel.Enable();
         }
 
-        protected void ApplyPlayerExtraOptions(string sender, string message)
+        protected virtual void ApplyPlayerExtraOptions(string sender, string message)
         {
             PlayerExtraOptions playerExtraOptions;
             try
