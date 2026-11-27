@@ -699,6 +699,11 @@ namespace DTAClient.Online
                                 string ctcpMessage = parameters[1];
                                 ctcpMessage = ctcpMessage.Remove(0, 1).Remove(ctcpMessage.Length - 2);
                                 string ctcpSender = prefix.Substring(0, noticeExclamIndex);
+
+                                // Record the sender's ident before the message is handled, because blocked users are recognized by ident
+                                if (channelName == ProgramConstants.PLAYERNAME)
+                                    connectionManager.OnUserIdentReceived(ctcpSender, GetIdentFromPrefix(prefix));
+
                                 connectionManager.OnCTCPParsed(channelName, ctcpSender, ctcpMessage);
 
                                 return;
@@ -752,7 +757,11 @@ namespace DTAClient.Online
                             if (recipient.StartsWith("#"))
                                 connectionManager.OnChatMessageReceived(recipient, pmsgUserName, pmsgIdent, privmsg);
                             else if (recipient == ProgramConstants.PLAYERNAME)
+                            {
+                                // Record the sender's ident before the message is handled, because blocked users are recognized by ident
+                                connectionManager.OnUserIdentReceived(pmsgUserName, pmsgIdent);
                                 connectionManager.OnPrivateMessageReceived(pmsgUserName, privmsg);
+                            }
                             //else if (pmsgUserName == ProgramConstants.PLAYERNAME)
                             //{
                             //    DoPrivateMessageSent(privmsg, recipient);

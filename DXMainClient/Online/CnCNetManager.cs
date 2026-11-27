@@ -571,6 +571,24 @@ namespace DTAClient.Online
             PrivateMessageReceived?.Invoke(this, e);
         }
 
+        public void OnUserIdentReceived(string userName, string ident)
+        {
+            wm.AddCallback(new Action<string, string>(DoUserIdentReceived), userName, ident);
+        }
+
+        /// <summary>
+        /// Sets the ident of a user in the user list if it isn't known yet, e.g. for users added from a NAMES reply.
+        /// </summary>
+        private void DoUserIdentReceived(string userName, string ident)
+        {
+            if (string.IsNullOrEmpty(ident))
+                return;
+
+            IRCUser user = userList.Find(u => u.Name == userName);
+            if (user != null && string.IsNullOrEmpty(user.Ident))
+                user.Ident = ident;
+        }
+
         public void OnReconnectAttempt()
         {
             wm.AddCallback(new Action(DoReconnectAttempt), null);
