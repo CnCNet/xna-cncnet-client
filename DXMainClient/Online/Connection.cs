@@ -225,6 +225,10 @@ namespace DTAClient.Online
         {
             int errorTimes = 0;
             byte[] message = new byte[BYTE_ARRAY_MSG_LEN];
+            // A socket read can end in the middle of a multi-byte UTF-8 character.
+            // Unlike Encoding.GetString, which turns each half into U+FFFD, this decoder
+            // keeps the incomplete bytes and finishes the character on the next read.
+            Decoder decoder = encoding.GetDecoder();
 
             Register();
 
@@ -289,7 +293,9 @@ namespace DTAClient.Online
                 errorTimes = 0;
 
                 // A message has been succesfully received
-                string msg = encoding.GetString(message, 0, bytesRead);
+                char[] chars = new char[decoder.GetCharCount(message, 0, bytesRead)];
+                int charCount = decoder.GetChars(message, 0, bytesRead, chars, 0);
+                string msg = new string(chars, 0, charCount);
                 Logger.Log("Message received: " + msg);
 
                 try
