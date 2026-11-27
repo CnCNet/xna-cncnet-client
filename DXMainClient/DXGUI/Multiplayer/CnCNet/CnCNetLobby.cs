@@ -1824,7 +1824,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private bool CanReceiveInvitationMessagesFrom(string username)
         {
-            IRCUser iu = connectionManager.UserList.Find(u => u.Name == username);
+            IRCUser iu = connectionManager.UserList.FirstOrDefault(u => u.Name == username);
 
             // We don't accept invitation messages from people who we don't share any channels with
             if (iu == null)
@@ -1845,7 +1845,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         {
             Texture2D senderGameIcon = unknownGameIcon;
 
-            IRCUser iu = connectionManager.UserList.Find(u => u.Name == username);
+            IRCUser iu = connectionManager.UserList.FirstOrDefault(u => u.Name == username);
 
             if (iu != null && iu.GameID >= 0 && iu.GameID < gameCollection.GameList.Count)
             {

@@ -2663,7 +2663,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             var pInfo = Players[playerIndex];
 
-            var user = connectionManager.UserList.Find(u => u.Name == pInfo.Name);
+            var user = connectionManager.UserList.FirstOrDefault(u => u.Name == pInfo.Name);
 
             if (user != null)
             {

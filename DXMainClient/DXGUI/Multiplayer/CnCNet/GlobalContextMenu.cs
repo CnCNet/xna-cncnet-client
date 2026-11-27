@@ -251,10 +251,10 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 return contextMenuData.ChannelUser.IRCUser;
 
             if (!string.IsNullOrEmpty(contextMenuData.PlayerName))
-                return connectionManager.UserList.Find(u => u.Name == contextMenuData.PlayerName);
+                return connectionManager.UserList.FirstOrDefault(u => u.Name == contextMenuData.PlayerName);
 
             if (!string.IsNullOrEmpty(contextMenuData.ChatMessage?.SenderName))
-                return connectionManager.UserList.Find(u => u.Name == contextMenuData.ChatMessage.SenderName);
+                return connectionManager.UserList.FirstOrDefault(u => u.Name == contextMenuData.ChatMessage.SenderName);
 
             return null;
         }
