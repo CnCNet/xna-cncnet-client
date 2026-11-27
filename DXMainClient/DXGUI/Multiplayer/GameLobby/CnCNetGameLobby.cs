@@ -1440,7 +1440,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     return;
             }
 
-            if (!(start == 0 || (GameModeMap?.AllowedStartingLocations?.Contains(start) ?? true)))
+            if (start != 0 && GameModeMap?.AllowedStartingLocations.Contains(start) != true)
                 return;
 
             if (team < 0 || team > 4)
