@@ -398,6 +398,20 @@ namespace DTAClient.DXGUI.Multiplayer
                         }
                     }
 
+                    if (overMessage.Length > ProgramConstants.LAN_MAX_MESSAGE_BUFFER_LENGTH)
+                    {
+                        Logger.Log("The server sent an oversized message.");
+                        overMessage = string.Empty;
+
+                        AddCallback(() =>
+                        {
+                            if (sessionId == mySessionId)
+                                LeaveGame();
+                        });
+
+                        break;
+                    }
+
                     foreach (string cmd in commands)
                     {
                         string capturedCmd = cmd;
