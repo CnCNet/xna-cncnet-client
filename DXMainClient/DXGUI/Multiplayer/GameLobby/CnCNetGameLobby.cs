@@ -203,6 +203,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private string lastMapSHA1;
 
         /// <summary>
+        /// The SHA1 of the map the local player last agreed to download through map sharing.
+        /// </summary>
+        private string confirmedMapDownloadSHA1;
+
+        /// <summary>
         /// The map name of the latest selected map.
         /// Used for map sharing.
         /// </summary>
@@ -2181,6 +2186,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             Logger.Log("Map sharing confirmed.");
             AddNotice("Attempting to download map.".L10N("Client:Main:DownloadingMap"));
             mapSharingConfirmationPanel.SetDownloadingStatus();
+            confirmedMapDownloadSHA1 = lastMapSHA1;
             MapSharer.DownloadMap(lastMapSHA1, localGame, lastMapName);
         }
 
@@ -2994,7 +3000,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             hostUploadedMaps.Add(sha1);
 
-            if (lastMapSHA1 == sha1 && Map == null)
+            if (lastMapSHA1 == sha1 && Map == null && confirmedMapDownloadSHA1 == sha1 && UserINISettings.Instance.EnableMapSharing)
             {
                 Logger.Log("The game host has uploaded the map into the database. Re-attempting download...");
                 MapSharer.DownloadMap(sha1, localGame, lastMapName);
