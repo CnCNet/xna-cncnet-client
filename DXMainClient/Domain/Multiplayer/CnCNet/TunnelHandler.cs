@@ -558,7 +558,8 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         /// Registers a P2P peer's endpoint with the communicator so packets from
         /// that address are dispatched correctly.
         /// </summary>
-        public void AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId) => _tunnelCommunicator.AddP2PTunnel(tunnel, localId, remoteId);
+        /// <returns>False if the endpoint was rejected.</returns>
+        public bool AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId) => _tunnelCommunicator.AddP2PTunnel(tunnel, localId, remoteId);
 
         /// <summary>
         /// Removes a player pair's P2P endpoints from the communicator's routing tables,

@@ -248,7 +248,10 @@ public class V3TunnelCommunicator
                 if (keepEndpoint != null && ep.Equals(keepEndpoint))
                     continue;
 
-                if (_endpointToTunnel.TryRemove(ep, out var tunnel))
+                // Only remove the entry if it points to a P2P tunnel. A relay tunnel can have the
+                // same endpoint and must keep its entry.
+                if (_endpointToTunnel.TryGetValue(ep, out var tunnel) && tunnel is P2PTunnel &&
+                    _endpointToTunnel.TryRemove(ep, out _))
                 {
                     _tunnelToEndpoint.TryRemove(tunnel, out _);
                     removed++;
@@ -416,10 +419,19 @@ public class V3TunnelCommunicator
     /// are used to auto-learn additional endpoints if the peer sends from an address that
     /// wasn't in the original candidate list.
     /// </summary>
-    public void AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId)
+    /// <returns>False if the endpoint was rejected.</returns>
+    public bool AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId)
     {
         if (!IsInitialized)
-            return;
+            return false;
+
+        // Candidates come from the remote player, so never let one replace a relay tunnel
+        // that has the same endpoint.
+        if (_endpointToTunnel.TryGetValue(tunnel.PeerEndpoint, out CnCNetTunnel? existing) && existing is not P2PTunnel)
+        {
+            Logger.Log($"V3TunnelCommunicator: Ignoring P2P candidate {tunnel.PeerEndpoint} that matches relay tunnel {existing.Name}");
+            return false;
+        }
 
         bool isNewPath = _tunnelToEndpoint.TryAdd(tunnel, tunnel.PeerEndpoint);
         _endpointToTunnel[tunnel.PeerEndpoint] = tunnel;
@@ -429,6 +441,8 @@ public class V3TunnelCommunicator
 
         _p2pPeerNames[(localId, remoteId)] = tunnel.PeerName;
         _p2pEndpointsByPair.GetOrAdd((localId, remoteId), _ => new ConcurrentDictionary<IPEndPoint, byte>())[tunnel.PeerEndpoint] = 0;
+
+        return true;
     }
 
     /// <summary>

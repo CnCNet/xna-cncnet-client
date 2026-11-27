@@ -881,6 +881,12 @@ public class V3PlayerNegotiator : IDisposable
             case TunnelPacketType.P2PInfo:
                 if (payload.Length >= 6 && payload.Length % 6 == 0)
                 {
+                    if (payload.Length > MAX_P2P_CANDIDATES * 6)
+                    {
+                        Logger.Log($"V3PlayerNegotiator: Ignoring P2P candidate list from {_remotePlayer.Name} with more than {MAX_P2P_CANDIDATES} entries");
+                        break;
+                    }
+
                     var peerEps = DecodeP2PEndpoints(payload);
                     Logger.Log($"V3PlayerNegotiator: Received {peerEps.Count} P2P candidate(s) from {_remotePlayer.Name}: {string.Join(", ", peerEps)}");
                     _p2pPeerEndpointTcs.TrySetResult(peerEps);
@@ -1253,7 +1259,9 @@ public class V3PlayerNegotiator : IDisposable
         foreach (var ep in peerEps.GroupBy(e => e.ToString()).Select(g => g.First()))
         {
             var p2pTunnel = new P2PTunnel(ep, _remotePlayer.Name);
-            _tunnelHandler.AddP2PTunnel(p2pTunnel, _localPlayer.Id, _remotePlayer.Id);
+            if (!_tunnelHandler.AddP2PTunnel(p2pTunnel, _localPlayer.Id, _remotePlayer.Id))
+                continue;
+
             _remotePlayer.AddTunnelResult(p2pTunnel);
 
             lock (_tunnelsLock)
@@ -1265,6 +1273,49 @@ public class V3PlayerNegotiator : IDisposable
             tunnels.Add(p2pTunnel);
         }
         return tunnels;
+    }
+
+    // We send handshake and ping packets to every candidate address the remote player lists, so
+    // without a cap one P2PInfo packet could make us flood thousands of arbitrary addresses.
+    // Real clients list one address per local IPv4 adapter plus their public one, far below 16.
+    private const int MAX_P2P_CANDIDATES = 16;
+
+    private static bool IsUsableP2PAddress(IPAddress ip)
+    {
+        switch (ip.AddressFamily)
+        {
+            case AddressFamily.InterNetwork:
+                {
+                    var address = ip.GetAddressBytes();
+
+                    if (address[0] == 0)      // 0.0.0.0/8
+                        return false;
+
+                    if (address[0] == 127)    // loopback
+                        return false;
+
+                    if (address[0] == 169 && address[1] == 254) // link-local
+                        return false;
+
+                    if (address[0] >= 224)      // multicast, reserved and broadcast
+                        return false;
+
+                    return true;
+                }
+            case AddressFamily.InterNetworkV6:
+                {
+                    if (IPAddress.IsLoopback(ip))
+                        return false;
+
+                    if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast || ip.IsIPv6SiteLocal)
+                        return false;
+
+                    // TODO: we do not support IPv6 yet
+                    return false;
+                }
+            default:
+                return false;
+        }
     }
 
     private static byte[] EncodeP2PEndpoints(IReadOnlyList<IPEndPoint> eps)
@@ -1283,12 +1334,21 @@ public class V3PlayerNegotiator : IDisposable
     {
         var eps = new List<IPEndPoint>();
         var span = payload.Span;
+
         for (int i = 0; i + 6 <= span.Length; i += 6)
         {
             var ip = new IPAddress(span.Slice(i, 4).ToArray());
             ushort port = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(i + 4, 2));
+
+            if (port == 0 || !IsUsableP2PAddress(ip))
+            {
+                Logger.Log($"V3PlayerNegotiator: Ignoring invalid P2P candidate {ip}:{port}");
+                continue;
+            }
+
             eps.Add(new IPEndPoint(ip, port));
         }
+
         return eps;
     }
 
