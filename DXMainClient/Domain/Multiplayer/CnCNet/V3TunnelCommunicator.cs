@@ -531,10 +531,10 @@ public class V3TunnelCommunicator
     /// <param name="receivedTime">Timestamp when the packet was received.</param>
     /// <param name="tunnel">The tunnel that the packet arrived from.</param>
     /// <summary>
-    /// Invoked on the receive thread when a keepalive pong arrives, with the sender's
-    /// V3 ID and the measured round-trip time in milliseconds.
+    /// Invoked on the receive thread when a keepalive pong arrives, with the sender's and
+    /// receiver's V3 IDs, the measured round-trip time in milliseconds and the tunnel it arrived through.
     /// </summary>
-    public Action<uint, int>? KeepAlivePongReceived { get; set; }
+    public Action<uint, uint, int, CnCNetTunnel>? KeepAlivePongReceived { get; set; }
 
     /// <summary>
     /// Invoked on the receive thread when a peer asks us to probe our own negotiated
@@ -577,7 +577,7 @@ public class V3TunnelCommunicator
                     // The timestamp is our own Stopwatch value echoed back, so anything
                     // negative or absurd means a corrupt/forged payload — drop it.
                     if (rttMs >= 0 && rttMs <= 120000)
-                        KeepAlivePongReceived?.Invoke(parsed.SenderId, (int)Math.Round(rttMs));
+                        KeepAlivePongReceived?.Invoke(parsed.SenderId, parsed.ReceiverId, (int)Math.Round(rttMs), tunnel);
                 }
 
                 return;

@@ -53,6 +53,7 @@ public class V3KeepAliveMonitor
     private long _lastTickTicks;
     private long _lastRegistrationRefreshTicks;
     private readonly ConcurrentDictionary<uint, KeepAliveTracker> _trackers = new();
+    private readonly ConcurrentDictionary<uint, byte> _pendingPongCallbacks = new();
 
     public V3KeepAliveMonitor(V3TunnelCommunicator communicator, WindowManager windowManager)
     {
@@ -86,12 +87,15 @@ public class V3KeepAliveMonitor
         private long lastPingTicks;
 
         public CnCNetTunnel Tunnel;
+        // The path the latest ping was sent through; after a renegotiation it can be newer than Tunnel until the next tick.
+        public CnCNetTunnel PingTunnel;
         public int ConsecutiveMisses;
         public bool TimedOutReported;
 
         public KeepAliveTracker(CnCNetTunnel tunnel, long nowTicks)
         {
             Tunnel = tunnel;
+            PingTunnel = tunnel;
             lastPongTicks = nowTicks;
         }
 
@@ -239,6 +243,7 @@ public class V3KeepAliveMonitor
     private void SendKeepAlivePing(uint remoteId, CnCNetTunnel tunnel)
     {
         var tracker = _trackers.GetOrAdd(remoteId, _ => new KeepAliveTracker(tunnel, Stopwatch.GetTimestamp()));
+        tracker.PingTunnel = tunnel;
 
         var payload = new byte[8];
         long now = Stopwatch.GetTimestamp();
@@ -250,16 +255,32 @@ public class V3KeepAliveMonitor
 
     // Receive thread: record the pong, then hop to the game thread for the state
     // machine bookkeeping and the public event.
-    private void Communicator_KeepAlivePongReceived(uint remoteId, int rttMs)
+    private void Communicator_KeepAlivePongReceived(uint remoteId, uint receiverId, int rttMs, CnCNetTunnel tunnel)
     {
-        if (_trackers.TryGetValue(remoteId, out var tracker))
-            tracker.RecordPong(Stopwatch.GetTimestamp());
+        // Pongs are unauthenticated UDP, so only accept ones addressed to us from a peer we ping, through the path we ping it on.
+        if (receiverId != _localId ||
+            !_trackers.TryGetValue(remoteId, out var tracker) ||
+            !IsSamePath(tracker.PingTunnel, tunnel))
+        {
+            return;
+        }
 
-        _windowManager.AddCallback(new Action<uint, int>(DoPongReceived), remoteId, rttMs);
+        tracker.RecordPong(Stopwatch.GetTimestamp());
+
+        // A flood of pongs must not pile up UI callbacks, so keep at most one pending per peer.
+        if (_pendingPongCallbacks.TryAdd(remoteId, 0))
+            _windowManager.AddCallback(new Action<uint, int>(DoPongReceived), remoteId, rttMs);
     }
+
+    // A P2P peer may answer from an auto-learned endpoint, so any P2P path to the same peer counts too.
+    private static bool IsSamePath(CnCNetTunnel trackedTunnel, CnCNetTunnel receivedTunnel) =>
+        Equals(trackedTunnel, receivedTunnel) ||
+        (trackedTunnel is P2PTunnel tracked && receivedTunnel is P2PTunnel received && tracked.PeerName == received.PeerName);
 
     private void DoPongReceived(uint remoteId, int rttMs)
     {
+        _pendingPongCallbacks.TryRemove(remoteId, out _);
+
         if (_trackers.TryGetValue(remoteId, out var tracker))
         {
             tracker.ConsecutiveMisses = 0;
