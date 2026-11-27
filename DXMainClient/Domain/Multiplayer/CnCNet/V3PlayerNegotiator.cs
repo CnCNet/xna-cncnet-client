@@ -879,7 +879,8 @@ public class V3PlayerNegotiator : IDisposable
                 break;
 
             case TunnelPacketType.P2PInfo:
-                if (payload.Length >= 6 && payload.Length % 6 == 0)
+                // The remote player sends its direct-connection addresses several times, so only the first copy is decoded and logged.
+                if (!_p2pPeerEndpointTcs.Task.IsCompleted && payload.Length >= 6 && payload.Length % 6 == 0)
                 {
                     if (payload.Length > MAX_P2P_CANDIDATES * 6)
                     {
