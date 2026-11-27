@@ -31,6 +31,7 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         public static event EventHandler<SHA1EventArgs> MapDownloadStarted;
 
         private volatile static List<string> MapDownloadQueue = new List<string>();
+        private static readonly Dictionary<string, string> MapDownloadNames = new Dictionary<string, string>();
         private volatile static List<Map> MapUploadQueue = new List<Map>();
         private volatile static List<string> UploadedMaps = new List<string>();
 
@@ -95,6 +96,23 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             Map map = (Map)mapGameArray[0];
             string myGameId = (string)mapGameArray[1];
 
+            while (map != null)
+            {
+                UploadSingle(map, myGameId);
+
+                lock (locker)
+                {
+                    MapUploadQueue.Remove(map);
+                    map = MapUploadQueue.Count > 0 ? MapUploadQueue[0] : null;
+                }
+
+                if (map != null)
+                    Logger.Log("MapSharer: There are additional maps in the queue.");
+            }
+        }
+
+        private static void UploadSingle(Map map, string myGameId)
+        {
             MapUploadStarted?.Invoke(null, new MapEventArgs(map));
 
             Logger.Log("MapSharer: Starting upload of " + map.BaseFilePath);
@@ -124,24 +142,6 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
                 MapUploadFailed?.Invoke(null, new MapEventArgs(map));
 
                 Logger.Log("MapSharer: Uploading map " + map.BaseFilePath + " failed! Returned message: " + message);
-            }
-
-            lock (locker)
-            {
-                MapUploadQueue.Remove(map);
-
-                if (MapUploadQueue.Count > 0)
-                {
-                    Map nextMap = MapUploadQueue[0];
-
-                    object[] array = new object[2];
-                    array[0] = nextMap;
-                    array[1] = myGameId;
-
-                    Logger.Log("MapSharer: There are additional maps in the queue.");
-
-                    Upload(array);
-                }
             }
         }
 
@@ -265,6 +265,7 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
                 }
 
                 MapDownloadQueue.Add(sha1);
+                MapDownloadNames[sha1] = mapName;
 
                 if (MapDownloadQueue.Count == 1)
                 {
@@ -287,6 +288,27 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             string myGameId = (string)sha1AndGame[1];
             string mapName = (string)sha1AndGame[2];
 
+            while (sha1 != null)
+            {
+                DownloadSingle(sha1, myGameId, mapName);
+
+                lock (locker)
+                {
+                    MapDownloadQueue.Remove(sha1);
+                    MapDownloadNames.Remove(sha1);
+                    sha1 = MapDownloadQueue.Count > 0 ? MapDownloadQueue[0] : null;
+
+                    if (sha1 != null)
+                        mapName = MapDownloadNames[sha1];
+                }
+
+                if (sha1 != null)
+                    Logger.Log("MapSharer: Continuing custom map downloads.");
+            }
+        }
+
+        private static void DownloadSingle(string sha1, string myGameId, string mapName)
+        {
             Logger.Log("MapSharer: Preparing to download map " + sha1 + " with name: " + mapName);
 
             bool success;
@@ -303,32 +325,15 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
 
             string mapPath = DownloadMain(sha1, myGameId, mapName, out success);
 
-            lock (locker)
+            if (success)
             {
-                if (success)
-                {
-                    Logger.Log("MapSharer: Download of map " + sha1 + " completed succesfully.");
-                    MapDownloadComplete?.Invoke(null, new SHA1EventArgs(sha1, mapName));
-                }
-                else
-                {
-                    Logger.Log("MapSharer: Download of map " + sha1 + "failed! Reason: " + mapPath);
-                    MapDownloadFailed?.Invoke(null, new SHA1EventArgs(sha1, mapName));
-                }
-
-                MapDownloadQueue.Remove(sha1);
-
-                if (MapDownloadQueue.Count > 0)
-                {
-                    Logger.Log("MapSharer: Continuing custom map downloads.");
-
-                    object[] array = new object[3];
-                    array[0] = MapDownloadQueue[0];
-                    array[1] = myGameId;
-                    array[2] = mapName;
-
-                    Download(array);
-                }
+                Logger.Log("MapSharer: Download of map " + sha1 + " completed succesfully.");
+                MapDownloadComplete?.Invoke(null, new SHA1EventArgs(sha1, mapName));
+            }
+            else
+            {
+                Logger.Log("MapSharer: Download of map " + sha1 + "failed! Reason: " + mapPath);
+                MapDownloadFailed?.Invoke(null, new SHA1EventArgs(sha1, mapName));
             }
         }
 
