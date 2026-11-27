@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using ClientCore;
@@ -41,6 +42,12 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         // relay but will not carry games.
         private static readonly int[] SUPPORTED_TUNNEL_VERSIONS = [2, 3, CnCNetTunnel.MATCHMAKING_VERSION];
         private static TimeSpan tunnelRefreshInterval => TimeSpan.FromSeconds(CURRENT_TUNNEL_PING_INTERVAL);
+
+        // Each ping blocks a thread-pool thread until it is answered or times out, so limit how many run at once.
+        private const int MAX_CONCURRENT_PINGS = 16;
+        private static readonly SemaphoreSlim pingThrottle = new(MAX_CONCURRENT_PINGS, MAX_CONCURRENT_PINGS);
+
+        private const int MAX_TUNNELS = 1000;
 
         private readonly object _refreshLock = new();
         private bool _refreshInProgress = false;
@@ -251,17 +258,26 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             if (tunnelsWithSameAddress.Count == 0)
                 return Task.CompletedTask;
 
-            return Task.Run(() =>
+            return Task.Run(async () =>
             {
-                // One probe for the whole address; each tunnel then applies it to its own
-                // retention state, since they can have been unreachable for different lengths
-                // of time before being grouped here.
-                PingValue measuredPing = tunnelsWithSameAddress[0].MeasurePing();
+                await pingThrottle.WaitAsync().ConfigureAwait(false);
 
-                foreach (var tunnel in tunnelsWithSameAddress)
+                try
                 {
-                    tunnel.ApplyPingResult(measuredPing, PING_RETAINED_FAILURES);
-                    DoTunnelPinged(tunnel.Address, tunnel.Port);
+                    // One probe for the whole address; each tunnel then applies it to its own
+                    // retention state, since they can have been unreachable for different lengths
+                    // of time before being grouped here.
+                    PingValue measuredPing = tunnelsWithSameAddress[0].MeasurePing();
+
+                    foreach (var tunnel in tunnelsWithSameAddress)
+                    {
+                        tunnel.ApplyPingResult(measuredPing, PING_RETAINED_FAILURES);
+                        DoTunnelPinged(tunnel.Address, tunnel.Port);
+                    }
+                }
+                finally
+                {
+                    pingThrottle.Release();
                 }
             });
         }
@@ -372,6 +388,12 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             // skip first header item ("address;country;countrycode;name;password;clients;maxclients;official;latitude;longitude;version;distance")
             foreach (string serverInfo in serverList.Skip(1))
             {
+                if (returnValue.Count >= MAX_TUNNELS)
+                {
+                    Logger.Log($"Tunnel list has more than {MAX_TUNNELS} servers; ignoring the rest.");
+                    break;
+                }
+
                 try
                 {
                     CnCNetTunnel tunnel = CnCNetTunnel.Parse(serverInfo);
