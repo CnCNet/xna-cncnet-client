@@ -1579,6 +1579,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 if (converted > -1)
                 {
+                    if (converted >= ProgramConstants.AI_PLAYER_NAMES.Count)
+                    {
+                        Logger.Log("Ignored an AI player with an unknown AI level in the host's player options.");
+                        i += AI_PLAYER_OPTIONS_LENGTH;
+                        continue;
+                    }
+
                     pInfo.IsAI = true;
                     pInfo.AILevel = converted;
                     pInfo.Name = AILevelToName(converted);
