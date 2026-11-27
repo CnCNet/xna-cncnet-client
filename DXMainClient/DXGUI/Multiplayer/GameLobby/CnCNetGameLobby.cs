@@ -765,7 +765,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private void ApplyGameLobbySettings(string sender, string message)
         {
-            if (IsHost)
+            if (IsHost || sender != hostName)
                 return;
 
             string[] parts = message.Split(';');
@@ -775,6 +775,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             string newGameRoomName = parts[0];
             int newMaxPlayers = Conversions.IntFromString(parts[1], playerLimit);
+
+            if (newMaxPlayers < 1 || newMaxPlayers > MAX_PLAYER_COUNT)
+            {
+                Logger.Log("Ignored game room settings from the host with an invalid maximum player count: " + parts[1]);
+                return;
+            }
+
             int newSkillLevel = ClientConfiguration.Instance.NormalizeSkillLevel(
                 Conversions.IntFromString(parts[2], skillLevel));
             bool newIsCustomPassword = Convert.ToBoolean(Conversions.IntFromString(parts[3], 0));
