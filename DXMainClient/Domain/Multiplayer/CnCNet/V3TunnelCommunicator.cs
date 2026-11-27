@@ -538,16 +538,17 @@ public class V3TunnelCommunicator
 
     /// <summary>
     /// Invoked on the receive thread when a peer asks us to probe our own negotiated
-    /// paths (pre-launch connectivity check): the requester's V3 ID and the tunnel the
-    /// request arrived from (used to send the report back).
+    /// paths (pre-launch connectivity check): the requester's V3 ID, the V3 ID the request
+    /// is addressed to and the tunnel it arrived from (used to send the report back).
     /// </summary>
-    public Action<uint, CnCNetTunnel>? ProbeRequestReceived { get; set; }
+    public Action<uint, uint, CnCNetTunnel>? ProbeRequestReceived { get; set; }
 
     /// <summary>
     /// Invoked on the receive thread when a peer reports its probe result: the
-    /// reporter's V3 ID and the V3 IDs of peers it could not reach.
+    /// reporter's V3 ID, the V3 ID the report is addressed to, the V3 IDs of peers the
+    /// reporter could not reach and the tunnel the report arrived through.
     /// </summary>
-    public Action<uint, List<uint>>? ProbeReportReceived { get; set; }
+    public Action<uint, uint, List<uint>, CnCNetTunnel>? ProbeReportReceived { get; set; }
 
     private void ProcessReceivedPacket(ReadOnlyMemory<byte> data, long receivedTime, CnCNetTunnel tunnel)
     {
@@ -562,8 +563,13 @@ public class V3TunnelCommunicator
             // alike, and they never touch negotiator state.
             if (parsed.NegotiationType == TunnelPacketType.KeepAlivePing)
             {
-                SendPacket(tunnel, parsed.ReceiverId, parsed.SenderId,
-                    TunnelPacketType.KeepAlivePong, parsed.Payload.ToArray());
+                // A valid ping carries just the sender's 8-byte timestamp, so don't answer pings of any other size.
+                if (parsed.Payload.Length == sizeof(long))
+                {
+                    SendPacket(tunnel, parsed.ReceiverId, parsed.SenderId,
+                        TunnelPacketType.KeepAlivePong, parsed.Payload.ToArray());
+                }
+
                 return;
             }
 
@@ -587,7 +593,7 @@ public class V3TunnelCommunicator
             // keepalives: no per-pair handler, no negotiator state.
             if (parsed.NegotiationType == TunnelPacketType.ProbeRequest)
             {
-                ProbeRequestReceived?.Invoke(parsed.SenderId, tunnel);
+                ProbeRequestReceived?.Invoke(parsed.SenderId, parsed.ReceiverId, tunnel);
                 return;
             }
 
@@ -597,7 +603,7 @@ public class V3TunnelCommunicator
                 for (int i = 0; i + 4 <= parsed.Payload.Length; i += 4)
                     unresponsiveIds.Add(BinaryPrimitives.ReadUInt32LittleEndian(parsed.Payload.Span[i..]));
 
-                ProbeReportReceived?.Invoke(parsed.SenderId, unresponsiveIds);
+                ProbeReportReceived?.Invoke(parsed.SenderId, parsed.ReceiverId, unresponsiveIds, tunnel);
                 return;
             }
 

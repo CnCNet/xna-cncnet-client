@@ -443,8 +443,11 @@ public class V3KeepAliveMonitor
     // Receive thread. The probe takes seconds, so run it off-thread and cache the
     // result: the requester resends until a report arrives, and each resend should be
     // answered from cache instead of starting another probe.
-    private void Communicator_ProbeRequestReceived(uint senderId, CnCNetTunnel tunnel)
+    private void Communicator_ProbeRequestReceived(uint senderId, uint receiverId, CnCNetTunnel tunnel)
     {
+        if (receiverId != _localId)
+            return;
+
         var cached = _lastProbeReply;
         if (cached != null &&
             (Stopwatch.GetTimestamp() - cached.CompletedTicks) / (double)Stopwatch.Frequency < PROBE_REPLY_CACHE_SECONDS)
@@ -490,8 +493,18 @@ public class V3KeepAliveMonitor
     }
 
     // Receive thread. First report per peer wins; resent duplicates are ignored.
-    private void Communicator_ProbeReportReceived(uint senderId, List<uint> unresponsiveIds)
-        => _probeReports?.TryAdd(senderId, unresponsiveIds);
+    private void Communicator_ProbeReportReceived(uint senderId, uint receiverId, List<uint> unresponsiveIds, CnCNetTunnel tunnel)
+    {
+        // Reports are unauthenticated UDP, so only accept ones addressed to us from a current target, through its path.
+        var targets = _targets;
+        if (receiverId != _localId || targets == null ||
+            !targets.Any(t => t.remoteId == senderId && IsSamePath(t.tunnel, tunnel)))
+        {
+            return;
+        }
+
+        _probeReports?.TryAdd(senderId, unresponsiveIds);
+    }
 }
 
 /// <summary>
