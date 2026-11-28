@@ -139,6 +139,9 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private InvitationIndex invitationIndex;
 
+        private const int MAX_OUTSTANDING_INVITATIONS = 10;
+        private const int MAX_OUTSTANDING_INVITATIONS_PER_SENDER = 2;
+
         private GameFiltersPanel panelGameFilters;
 
         private Random random;
@@ -1333,6 +1336,14 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
             if (invitationIndex.ContainsKey(invitationIdentity))
             {
+                return;
+            }
+
+            if (invitationIndex.Count >= MAX_OUTSTANDING_INVITATIONS ||
+                invitationIndex.Keys.Count(k => k.Item1 == sender) >= MAX_OUTSTANDING_INVITATIONS_PER_SENDER)
+            {
+                Logger.Log("Ignoring game invitation from " + sender + " because too many invitations are outstanding.");
+
                 return;
             }
 
