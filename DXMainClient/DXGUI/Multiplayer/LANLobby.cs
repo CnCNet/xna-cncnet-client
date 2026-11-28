@@ -445,6 +445,9 @@ namespace DTAClient.DXGUI.Multiplayer
                             gameTexture = gameCollection.GameList[gameIndex].Texture;
 
                         user = playerManager.GetOrCreatePlayer(endPoint, name, gameTexture);
+
+                        if (user == null)
+                            return;
                     }
 
                     user.ClearTimeWithoutRefresh();
