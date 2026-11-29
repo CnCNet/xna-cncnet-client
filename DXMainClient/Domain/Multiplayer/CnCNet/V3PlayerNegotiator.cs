@@ -153,6 +153,16 @@ public class V3PlayerNegotiator : IDisposable
     private volatile CnCNetTunnel? _pendingChoiceTunnel;
     private bool _loggedIgnoredFailureNotification;
 
+    // The tunnel last reported through NegotiationResult.
+    private volatile CnCNetTunnel? _lastAnnouncedTunnel;
+
+    // How many times the other player changed the tunnel after the negotiation round had finished.
+    private int _tunnelChangeCountAfterNegotiation;
+
+    // A normal negotiation changes the tunnel after a finished round at most once, for the relay fallback
+    // after a failed P2P upgrade. The limit of 4 leaves room above that. Further tunnel changes are ignored.
+    private const int MAX_TUNNEL_CHANGE_COUNT_AFTER_NEGOTIATION = 4;
+
     public V3PlayerInfo RemotePlayer => _remotePlayer;
 
     public event EventHandler<TunnelChosenEventArgs>? NegotiationResult;
@@ -399,6 +409,7 @@ public class V3PlayerNegotiator : IDisposable
             NegotiationPing = negotiationPing,
             IsRelayFallback = isRelayFallback
         };
+        _lastAnnouncedTunnel = tunnel;
         NegotiationResult?.Invoke(this, args);
     }
 
@@ -805,6 +816,20 @@ public class V3PlayerNegotiator : IDisposable
                         break;
                     }
 
+                    bool isNegotiationFinished = _negotiationCompletionSource.Task.IsCompleted;
+                    bool isTunnelChange = isNegotiationFinished && tunnel != _lastAnnouncedTunnel;
+
+                    if (isTunnelChange)
+                    {
+                        if (_tunnelChangeCountAfterNegotiation >= MAX_TUNNEL_CHANGE_COUNT_AFTER_NEGOTIATION)
+                        {
+                            Logger.Log($"V3PlayerNegotiator: Ignoring tunnel choice from {_remotePlayer.Name} via {tunnel.Name}: too many tunnel changes after the negotiation finished");
+                            break;
+                        }
+
+                        _tunnelChangeCountAfterNegotiation++;
+                    }
+
                     // The chosen tunnel is the one this packet came through
                     int ping = -1;
                     if (payload.Length >= 4)
@@ -820,8 +845,6 @@ public class V3PlayerNegotiator : IDisposable
 
                     Logger.Log($"V3PlayerNegotiator: {_remotePlayer.Name} chose {tunnel.Name} (Ping: {ping}ms, P2P: {_remotePlayer.P2PEnabled})");
 
-                    _remotePlayer.Tunnel = tunnel;
-
                     // TunnelAck carries our own P2P flag so the decider knows whether to upgrade.
                     // Re-sent for every copy of the choice that arrives, not just the first: a
                     // repeat means the decider is still waiting, so the previous ack was lost.
@@ -830,8 +853,17 @@ public class V3PlayerNegotiator : IDisposable
                     _tunnelHandler.SendPacket(tunnel, _localPlayer.Id, _remotePlayer.Id,
                         TunnelPacketType.TunnelAck, [0x01, _p2pEnabled ? (byte)0x01 : (byte)0x00]);
 
-                    _negotiationCompletionSource.TrySetResult(true);
-                    RaiseNegotiationResult(tunnel, ping);
+                    // The other player can send the same tunnel choice many times, either legitimately or maliciously.
+                    // The if block below skips a repeated tunnel choice and only applies a tunnel choice that is either the first one of the negotiation round or that names a different tunnel than the last applied tunnel choice.
+                    // Without this skip, every repeat would update the lobby UI, and a malicious player could send thousands of repeats to make the lobby lag, which is not what we want.
+                    if (!isNegotiationFinished || isTunnelChange)
+                    {
+                        // _remotePlayer.Tunnel is set before TrySetResult. TrySetResult lets NegotiateAsync continue on another thread,
+                        // and NegotiateAsync only starts the P2P upgrade if _remotePlayer.Tunnel is set.
+                        _remotePlayer.Tunnel = tunnel;
+                        _negotiationCompletionSource.TrySetResult(true);
+                        RaiseNegotiationResult(tunnel, ping);
+                    }
                 }
                 break;
 
