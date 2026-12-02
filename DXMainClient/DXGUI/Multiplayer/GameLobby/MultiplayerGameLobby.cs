@@ -500,6 +500,24 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         }
 
         /// <summary>
+        /// Parses the difficulty index sent by the game host as text and applies it.
+        /// </summary>
+        protected void SetDifficultyFromHost(string value) =>
+            SetDifficultyFromHost(Conversions.IntFromString(value, ddDifficulty.SelectedIndex));
+
+        /// <summary>
+        /// Applies the difficulty index sent by the game host, ignoring indexes the drop-down doesn't have.
+        /// </summary>
+        protected void SetDifficultyFromHost(int index)
+        {
+            if (index < 0 || index >= ddDifficulty.Items.Count)
+                return;
+
+            ddDifficulty.SelectedIndex = index;
+            AddNotice(string.Format("The game host has set {0} to {1}".L10N("Client:Main:HostSetOption"), "Difficulty".L10N("Client:Main:DifficultyOptionName"), ddDifficulty.SelectedItem.Text));
+        }
+
+        /// <summary>
         /// Handles the dice rolling command.
         /// </summary>
         /// <param name="dieType">The parameters given for the command by the user.</param>
@@ -953,20 +971,25 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected virtual void GetReadyNotification()
         {
             AddNotice("The host wants to start the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyNotification"));
-            if (!IsHost && !Players.Find(p => p.Name == ProgramConstants.PLAYERNAME).Ready)
+
+            if (!IsHost && FindLocalPlayer()?.Ready == false)
                 sndGetReadySound.Play();
         }
 
         protected virtual void InsufficientPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with fewer than {1} players".L10N("Client:Main:InsufficientPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MinPlayers));
         }
 
         protected virtual void TooManyPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with more than {1} players.".L10N("Client:Main:TooManyPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MaxPlayers));
         }

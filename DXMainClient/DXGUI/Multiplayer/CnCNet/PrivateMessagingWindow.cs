@@ -425,11 +425,22 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             }
         }
 
-        private bool IsPlayerOnline(string playerName) => !string.IsNullOrEmpty(playerName) && connectionManager.UserList.Find(u => u.Name == playerName) != null;
+        private bool IsPlayerOnline(string playerName) => !string.IsNullOrEmpty(playerName) && connectionManager.UserList.FirstOrDefault(u => u.Name == playerName) != null;
 
         private void PrivateMessageHandler_PrivateMessageReceived(object sender, PrivateMessageEventArgs e)
         {
             if (UserINISettings.Instance.AllowPrivateMessagesFromState == (int)AllowPrivateMessagesFromEnum.None)
+                return;
+
+            bool isFriend = cncnetUserData.IsFriend(e.Sender);
+
+            if (UserINISettings.Instance.AllowPrivateMessagesFromState == (int)AllowPrivateMessagesFromEnum.Friends && !isFriend)
+                return;
+
+            // Exclude messages from users not in the current channel
+            if (!isFriend &&
+                UserINISettings.Instance.AllowPrivateMessagesFromState != (int)AllowPrivateMessagesFromEnum.All &&
+                connectionManager.MainChannel.Users.Find(e.Sender) == null)
                 return;
 
             PrivateMessageUser pmUser = privateMessageUsers.Find(u => u.IrcUser.Name == e.Sender);
@@ -453,16 +464,6 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                     lbUserList.SelectedIndex = FindItemIndexForName(selecterUserName);
                 }
             }
-
-            bool isFriend = cncnetUserData.IsFriend(pmUser.IrcUser.Name);
-            if (UserINISettings.Instance.AllowPrivateMessagesFromState == (int)AllowPrivateMessagesFromEnum.Friends && !isFriend)
-                return;
-
-            // Exclude messages from users not in the current channel
-            if (!isFriend &&
-                UserINISettings.Instance.AllowPrivateMessagesFromState != (int)AllowPrivateMessagesFromEnum.All &&
-                connectionManager.MainChannel.Users.Find(e.Sender) == null)
-                return;
 
             ChatMessage message = new ChatMessage(e.Sender, otherUserMessageColor, DateTime.Now, e.Message);
 
@@ -538,7 +539,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             PrivateMessageUser pmUser = privateMessageUsers.Find(u => u.IrcUser.Name == userName);
             if (pmUser == null)
             {
-                IRCUser iu = connectionManager.UserList.Find(u => u.Name == userName);
+                IRCUser iu = connectionManager.UserList.FirstOrDefault(u => u.Name == userName);
 
                 if (iu == null)
                 {
@@ -627,7 +628,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             ShowRecentPlayers(false);
             var friends = cncnetUserData.FriendList.Select(friendName =>
             {
-                var ircUser = connectionManager.UserList.Find(u => u.Name == friendName);
+                var ircUser = connectionManager.UserList.FirstOrDefault(u => u.Name == friendName);
 
                 return new
                 {

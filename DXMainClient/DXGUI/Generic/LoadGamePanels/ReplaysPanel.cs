@@ -619,6 +619,19 @@ public class ReplaysPanel : XNAPanel
         return new IniFile(stream, EncodingExt.UTF8NoBOM, applyBaseIni: false);
     }
 
+    // Replays only record new games, so playback never needs to load a save or write a replay.
+    private static readonly string[] BlockedReplaySettingsKeys = { "LoadSaveGame", "SaveGameName", "ReplayFileOut" };
+
+    private static void RemoveBlockedReplaySettings(IniFile spawnIni)
+    {
+        // The game matches INI names case-insensitively.
+        foreach (string sectionName in spawnIni.GetSections().Where(s => s.Trim().Equals("Settings", StringComparison.OrdinalIgnoreCase)))
+        {
+            spawnIni.GetSection(sectionName)?.Keys.RemoveAll(kvp =>
+                BlockedReplaySettingsKeys.Contains(kvp.Key,StringComparer.OrdinalIgnoreCase));
+        }
+    }
+
     private void PrepareMissionFiles(IniFile spawnIni)
     {
         CustomMissionHelper.DeleteSupplementalMissionFiles();
@@ -693,6 +706,8 @@ public class ReplaysPanel : XNAPanel
             UserINISettings.Instance.ReplayKeyframeStorageLimitMB.Value);
 
         spawnIni.SetBooleanValue("Settings", "EnableReplayRecording", false);
+
+        RemoveBlockedReplaySettings(spawnIni);
 
         spawnIni.RemoveSection(ReplayFileHashes.SECTION);
 
