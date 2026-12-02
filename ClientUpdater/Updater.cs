@@ -146,6 +146,8 @@ public static class Updater
     private static List<UpdateMirror> updateMirrors;
     private static string[] ignoreMasks = [".rtf", ".txt", "Theme.ini", "gui_settings.xml"];
 
+    private static readonly int[] DownloadRetryDelaysInSeconds = [2, 5, 10, 20];
+
     // File infos.
     private static readonly List<UpdaterFileInfo> FileInfosToDownload = new();
     private static readonly List<UpdaterFileInfo> ServerFileInfos = new();
@@ -437,6 +439,10 @@ public static class Updater
     internal static void DeleteFileAndWait(string filepath, int timeout = 10000)
     {
         FileInfo fileInfo = SafePath.GetFile(filepath);
+
+        if (!fileInfo.Exists)
+            return;
+
         using var fw = new FileSystemWatcher(fileInfo.DirectoryName, fileInfo.Name);
         using var mre = new ManualResetEventSlim();
 
@@ -1269,7 +1275,7 @@ public static class Updater
 
                         num++;
 
-                        if (num == 2)
+                        if (num > DownloadRetryDelaysInSeconds.Length)
                         {
                             Logger.Log("Updater: Too many retries for downloading file " +
                                 (info.Archived ? info.Filename + ARCHIVE_FILE_EXTENSION : info.Filename) + ". Update halted.");
@@ -1278,6 +1284,21 @@ public static class Updater
 
                             throw new("Too many retries for downloading file " +
                                       (info.Archived ? info.Filename + ARCHIVE_FILE_EXTENSION : info.Filename) + extraMsg);
+                        }
+
+                        int retryDelayInSeconds = DownloadRetryDelaysInSeconds[num - 1];
+                        Logger.Log("Updater: Retrying download of file " + currentFilename + " in " + retryDelayInSeconds + " seconds.");
+
+                        for (int waitedMs = 0; waitedMs < retryDelayInSeconds * 1000 && !terminateUpdate; waitedMs += 250)
+                            await Task.Delay(250).ConfigureAwait(false);
+
+                        if (terminateUpdate)
+                        {
+                            Logger.Log("Updater: Terminating update because of user request.");
+                            VersionState = VersionState.OUTDATED;
+                            ManualUpdateRequired = false;
+                            terminateUpdate = false;
+                            return;
                         }
                     }
                 }
@@ -1495,8 +1516,8 @@ public static class Updater
             CreatePath(SafePath.CombineFilePath(GamePath, filename));
             CreatePath(downloadFile.FullName);
 
-            if (downloadFile.Exists &&
-                (fileInfo.Archived ? fileInfo.Identifier : fileInfo.ArchiveIdentifier) == GetUniqueIdForFile(fileRelativePath))
+            if (decompressedFile.Exists &&
+                fileInfo.Identifier == GetUniqueIdForFile(SafePath.CombineFilePath(prefixPath, filename)))
             {
                 Logger.Log("Updater: File " + filename + " has already been downloaded, skipping downloading.");
             }
