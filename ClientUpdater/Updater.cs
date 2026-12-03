@@ -1537,6 +1537,12 @@ public static class Updater
                 fileInfo.Identifier == TryGetUniqueId(SafePath.CombineFilePath(prefixPath, filename)))
             {
                 Logger.Log("Updater: File " + filename + " has already been downloaded, skipping downloading.");
+
+                if (fileInfo.Archived && downloadFile.Exists)
+                {
+                    Logger.Log("Updater: Deleting leftover archive " + downloadFile.Name + ".");
+                    TryDeleteFileAndWait(downloadFile.FullName);
+                }
             }
             else
             {
