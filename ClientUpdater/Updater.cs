@@ -1579,7 +1579,7 @@ public static class Updater
                     Logger.Log("Updater: File is an archive.");
                     string archiveIdentifier = CheckFileIdentifiers(filename, fileRelativePath, fileInfo.ArchiveIdentifier);
 
-                    if (string.IsNullOrEmpty(archiveIdentifier))
+                    if (archiveIdentifier is null)
                     {
                         Logger.Log("Updater: Archive " + filename + extraExtension + " is intact. Unpacking...");
                         await CompressionHelper.DecompressFileAsync(downloadFile.FullName, decompressedFile.FullName).ConfigureAwait(false);
@@ -1612,7 +1612,7 @@ public static class Updater
             }
 
             string fileIdentifier = CheckFileIdentifiers(filename, SafePath.CombineFilePath(prefixPath, filename), fileInfo.Identifier);
-            if (string.IsNullOrEmpty(fileIdentifier))
+            if (fileIdentifier is null)
             {
                 Logger.Log("Updater: File " + filename + " is intact.");
 
@@ -1706,7 +1706,7 @@ public static class Updater
     /// <param name="fileInfoFilename">Filename in file info.</param>
     /// <param name="localFilename">Filename on system.</param>
     /// <param name="fileInfoIdentifier">Current file identifier.</param>
-    /// <returns>File identifier if check is successful, otherwise null.</returns>
+    /// <returns>Null if the file is intact, otherwise the actual file identifier.</returns>
     private static string CheckFileIdentifiers(string fileInfoFilename, string localFilename, string fileInfoIdentifier)
     {
         if (ContainsAnyMask(fileInfoFilename))
