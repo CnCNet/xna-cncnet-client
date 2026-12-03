@@ -24,7 +24,6 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
     {
         private const int REQUEST_TIMEOUT = 10000; // In milliseconds
         private const int PING_TIMEOUT = 1000;
-        private const int MAX_PORT_LIST_LENGTH = 4096;
 
         public CnCNetTunnel() { }
 
@@ -266,7 +265,7 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
                 string addressString = $"http://{Address}:{Port}/request?clients={playerCount}";
                 Logger.Log($"Downloading from {addressString}");
 
-                string data = new TimedHttpClient(REQUEST_TIMEOUT).GetString(addressString, MAX_PORT_LIST_LENGTH);
+                string data = new TimedHttpClient(REQUEST_TIMEOUT).GetString(addressString);
 
                 data = data.Replace("[", String.Empty);
                 data = data.Replace("]", String.Empty);
@@ -276,22 +275,8 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
 
                 foreach (string _port in portIDs)
                 {
-                    int port = Convert.ToInt32(_port);
-
-                    if (port is < 1 or > IPEndPoint.MaxPort)
-                    {
-                        Logger.Log($"The tunnel server returned an invalid port: {_port}");
-                        return new List<int>();
-                    }
-
-                    playerPorts.Add(port);
-                    Logger.Log($"Added port {port}");
-                }
-
-                if (playerPorts.Count != playerCount)
-                {
-                    Logger.Log($"The tunnel server returned {playerPorts.Count} ports for {playerCount} players.");
-                    return new List<int>();
+                    playerPorts.Add(Convert.ToInt32(_port));
+                    Logger.Log($"Added port {_port}");
                 }
 
                 return playerPorts;

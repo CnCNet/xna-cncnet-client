@@ -1,7 +1,6 @@
 #nullable enable
 using System.IO;
 using System.Net.Http;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -50,39 +49,6 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         /// </summary>
         public string GetString(string url)
             => GetStringAsync(url).GetAwaiter().GetResult();
-
-        /// <summary>
-        /// Downloads the resource at the specified URL as a UTF-8 string.
-        /// Throws <see cref="InvalidDataException"/> if the body is larger than <paramref name="maxBytes"/>.
-        /// </summary>
-        public async Task<string> GetStringAsync(string url, int maxBytes)
-        {
-            using var cts = new CancellationTokenSource(timeoutMilliseconds);
-
-            using var response = await sharedHttpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            using var buffer = new MemoryStream();
-            byte[] chunk = new byte[4096];
-            int read;
-
-            while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, cts.Token).ConfigureAwait(false)) > 0)
-            {
-                if (buffer.Length + read > maxBytes)
-                    throw new InvalidDataException("The response is too large.");
-
-                buffer.Write(chunk, 0, read);
-            }
-
-            return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-        }
-
-        /// <summary>
-        /// Synchronous wrapper for <see cref="GetStringAsync(string, int)"/>.
-        /// </summary>
-        public string GetString(string url, int maxBytes)
-            => GetStringAsync(url, maxBytes).GetAwaiter().GetResult();
 
         /// <summary>
         /// Downloads the resource at the specified URL as a byte array.
