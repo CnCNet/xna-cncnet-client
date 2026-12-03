@@ -1534,6 +1534,7 @@ public static class Updater
             CreatePath(downloadFile.FullName);
 
             if (decompressedFile.Exists &&
+                !string.IsNullOrEmpty(fileInfo.Identifier) &&
                 fileInfo.Identifier == TryGetUniqueId(SafePath.CombineFilePath(prefixPath, filename)))
             {
                 Logger.Log("Updater: File " + filename + " has already been downloaded, skipping downloading.");
