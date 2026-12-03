@@ -1523,20 +1523,31 @@ public static class Updater
             }
             else
             {
-                Logger.Log("Updater: Downloading file " + filename + extraExtension);
+                bool archiveAlreadyDownloaded = fileInfo.Archived &&
+                                                downloadFile.Exists &&
+                                                fileInfo.ArchiveIdentifier == TryGetUniqueId(fileRelativePath);
 
-                FileStream fileStream = new FileStream(downloadFile.FullName, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
-                using (fileStream)
+                if (archiveAlreadyDownloaded)
                 {
-                    Stream stream = await SharedHttpClient.GetStreamAsync(new Uri(uriString)).ConfigureAwait(false);
-                    using (stream)
-                    {
-                        await stream.CopyToAsync(fileStream).ConfigureAwait(false);
-                    }
+                    Logger.Log("Updater: Archive " + filename + extraExtension + " has already been downloaded, skipping downloading.");
                 }
+                else
+                {
+                    Logger.Log("Updater: Downloading file " + filename + extraExtension);
 
-                OnFileDownloadCompleted?.Invoke(fileInfo.Archived ? filename + extraExtension : null);
-                Logger.Log("Updater: Download of file " + filename + extraExtension + " finished - verifying.");
+                    FileStream fileStream = new FileStream(downloadFile.FullName, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                    using (fileStream)
+                    {
+                        Stream stream = await SharedHttpClient.GetStreamAsync(new Uri(uriString)).ConfigureAwait(false);
+                        using (stream)
+                        {
+                            await stream.CopyToAsync(fileStream).ConfigureAwait(false);
+                        }
+                    }
+
+                    OnFileDownloadCompleted?.Invoke(fileInfo.Archived ? filename + extraExtension : null);
+                    Logger.Log("Updater: Download of file " + filename + extraExtension + " finished - verifying.");
+                }
 
                 if (fileInfo.Archived)
                 {
