@@ -65,7 +65,7 @@ namespace DTAClient.DXGUI.Generic
             tabControl.AddTab("CnCNet".L10N("Client:DTAConfig:TabCnCNet"), tabWidth);
             tabControl.AddTab("Storage".L10N("Client:DTAConfig:TabStorage"), tabWidth);
             tabControl.AddTab("Updater".L10N("Client:DTAConfig:TabUpdater"), tabWidth);
-            tabControl.AddTab("Components".L10N("Client:DTAConfig:TabComponents"), tabWidth);
+            tabControl.AddTab("Addons".L10N("Client:DTAConfig:TabAddons"), tabWidth);
 
             tabControl.SelectedTabIndex = DISPLAY_INDEX;
             tabControl.SelectedIndexChanged += TabControl_SelectedIndexChanged;
