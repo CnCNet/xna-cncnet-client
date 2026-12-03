@@ -1553,6 +1553,7 @@ public static class Updater
                 if (archiveAlreadyDownloaded)
                 {
                     Logger.Log("Updater: Archive " + filename + extraExtension + " has already been downloaded, skipping downloading.");
+                    OnFileDownloadCompleted?.Invoke(fileInfo.Archived ? filename + extraExtension : null);
                 }
                 else
                 {
