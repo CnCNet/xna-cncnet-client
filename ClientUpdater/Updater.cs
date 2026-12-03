@@ -1583,6 +1583,8 @@ public static class Updater
                     {
                         Logger.Log("Updater: Archive " + filename + extraExtension + " is intact. Unpacking...");
                         await CompressionHelper.DecompressFileAsync(downloadFile.FullName, decompressedFile.FullName).ConfigureAwait(false);
+
+                        // this delete must throw on failure, otherwise the archive stays in the Updater directory and the second-stage updater copies it into the game directory
                         downloadFile.Delete();
                     }
                     else
