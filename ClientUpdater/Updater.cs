@@ -458,6 +458,23 @@ public static class Updater
     }
 
     /// <summary>
+    /// Attempts to delete file and waits until it has been deleted, ignoring failures.
+    /// </summary>
+    /// <param name="filepath">File to delete.</param>
+    /// <param name="timeout">Maximum time to wait in milliseconds.</param>
+    internal static void TryDeleteFileAndWait(string filepath, int timeout = 10000)
+    {
+        try
+        {
+            DeleteFileAndWait(filepath, timeout);
+        }
+        catch (Exception exception)
+        {
+            Logger.Log("Updater: Failed to delete " + filepath + ": " + exception.Message);
+        }
+    }
+
+    /// <summary>
     /// Creates all directories required for file path.
     /// </summary>
     /// <param name="filePath">File path.</param>
@@ -1517,7 +1534,7 @@ public static class Updater
             CreatePath(downloadFile.FullName);
 
             if (decompressedFile.Exists &&
-                fileInfo.Identifier == GetUniqueIdForFile(SafePath.CombineFilePath(prefixPath, filename)))
+                fileInfo.Identifier == TryGetUniqueId(SafePath.CombineFilePath(prefixPath, filename)))
             {
                 Logger.Log("Updater: File " + filename + " has already been downloaded, skipping downloading.");
             }
@@ -1564,7 +1581,7 @@ public static class Updater
                     {
                         string errorMsg = "Downloaded archive " + filename + extraExtension + " has a non-matching identifier: " + archiveIdentifier + " against " + fileInfo.ArchiveIdentifier;
                         Logger.Log("Updater: " + errorMsg);
-                        DeleteFileAndWait(downloadFile.FullName);
+                        TryDeleteFileAndWait(downloadFile.FullName);
 
                         return errorMsg;
                     }
@@ -1596,14 +1613,14 @@ public static class Updater
 
             string msg = "Downloaded file " + filename + " has a non-matching identifier: " + fileIdentifier + " against " + fileInfo.Identifier;
             Logger.Log("Updater: " + msg);
-            DeleteFileAndWait(decompressedFile.FullName);
+            TryDeleteFileAndWait(decompressedFile.FullName);
 
             return msg;
         }
         catch (Exception exception)
         {
             Logger.Log("Updater: An error occurred while downloading file " + filename + ": " + exception.Message);
-            DeleteFileAndWait(decompressedFile.FullName);
+            TryDeleteFileAndWait(decompressedFile.FullName);
 
             return exception.Message;
         }
