@@ -26,6 +26,9 @@ public static class SpawnIniWriter
 
     /// <summary>Builds spawn.ini for a new match.</summary>
     public static IniFile WriteMatch(MatchLaunchRequest request, SpawnIniDialect dialect)
+        => WriteMatch(request, dialect, request.Recording);
+
+    private static IniFile WriteMatch(MatchLaunchRequest request, SpawnIniDialect dialect, ReplayRecording? recording)
     {
         var spawnIni = new IniFile();
 
@@ -46,7 +49,7 @@ public static class SpawnIniWriter
         spawnIni.SetStringValue(SETTINGS, "MapSHA1", request.MapSHA1);
         spawnIni.SetStringValue(SETTINGS, "BroadcastedGameOptionValues", request.BroadcastedGameOptionValues);
 
-        WriteRecording(spawnIni, request.Recording);
+        WriteRecording(spawnIni, recording);
 
         return spawnIni;
     }
@@ -111,11 +114,13 @@ public static class SpawnIniWriter
 
     /// <summary>
     /// Builds spawn.ini for loading a multiplayer saved game from the request the match was
-    /// started with, pointing the game at the players' current network endpoints.
+    /// started with, pointing the game at the players' current network endpoints. Replays only
+    /// record new matches, so a loaded match is not recorded.
     /// </summary>
     public static IniFile WriteSavedMatch(SavedMatchLaunchRequest request, SpawnIniDialect dialect)
     {
-        IniFile spawnIni = WriteMatch(request.Match, dialect);
+        ReplayRecording? recording = request.Match.Recording == null ? null : new ReplayRecording { Enabled = false };
+        IniFile spawnIni = WriteMatch(request.Match, dialect, recording);
 
         spawnIni.SetStringValue(SETTINGS, "SaveGameName", request.SaveGameName);
         spawnIni.SetBooleanValue(SETTINGS, "LoadSaveGame", true);
