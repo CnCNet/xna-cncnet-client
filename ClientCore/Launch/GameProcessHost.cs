@@ -4,6 +4,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 using Rampastring.Tools;
 
@@ -87,8 +88,15 @@ public static class GameProcessHost
             startedExecutableName = gameFileInfo.Name;
         }
 
+        // A game that exits right away is only reported as exited after it is reported as started.
+        var startReported = new ManualResetEventSlim(false);
+
         process.EnableRaisingEvents = true;
-        process.Exited += (sender, _) => OnProcessExited((Process)sender!, session);
+        process.Exited += (sender, _) =>
+        {
+            startReported.Wait();
+            OnProcessExited((Process)sender!, session);
+        };
 
         Logger.Log("Launch executable: " + process.StartInfo.FileName);
         Logger.Log("Launch arguments: " + process.StartInfo.Arguments);
@@ -127,6 +135,10 @@ public static class GameProcessHost
         catch (Exception ex)
         {
             Logger.Log("GameProcessHost: A game-started handler failed: " + ex);
+        }
+        finally
+        {
+            startReported.Set();
         }
 
         Logger.Log("Waiting for qres.dat or " + gameExecutableName + " to exit.");
