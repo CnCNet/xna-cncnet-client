@@ -146,6 +146,8 @@ public static class Updater
     private static List<UpdateMirror> updateMirrors;
     private static string[] ignoreMasks = [".rtf", ".txt", "Theme.ini", "gui_settings.xml"];
 
+    private static readonly int[] DownloadRetryDelaysInSeconds = [2, 5, 10, 20];
+
     // File infos.
     private static readonly List<UpdaterFileInfo> FileInfosToDownload = new();
     private static readonly List<UpdaterFileInfo> ServerFileInfos = new();
@@ -437,6 +439,10 @@ public static class Updater
     internal static void DeleteFileAndWait(string filepath, int timeout = 10000)
     {
         FileInfo fileInfo = SafePath.GetFile(filepath);
+
+        if (!fileInfo.Exists)
+            return;
+
         using var fw = new FileSystemWatcher(fileInfo.DirectoryName, fileInfo.Name);
         using var mre = new ManualResetEventSlim();
 
@@ -449,6 +455,23 @@ public static class Updater
             fileInfo.IsReadOnly = false;
         fileInfo.Delete();
         mre.Wait(timeout);
+    }
+
+    /// <summary>
+    /// Attempts to delete file and waits until it has been deleted, ignoring failures.
+    /// </summary>
+    /// <param name="filepath">File to delete.</param>
+    /// <param name="timeout">Maximum time to wait in milliseconds.</param>
+    internal static void TryDeleteFileAndWait(string filepath, int timeout = 10000)
+    {
+        try
+        {
+            DeleteFileAndWait(filepath, timeout);
+        }
+        catch (Exception exception)
+        {
+            Logger.Log("Updater: Failed to delete " + filepath + ": " + exception.Message);
+        }
     }
 
     /// <summary>
@@ -1269,7 +1292,7 @@ public static class Updater
 
                         num++;
 
-                        if (num == 2)
+                        if (num > DownloadRetryDelaysInSeconds.Length)
                         {
                             Logger.Log("Updater: Too many retries for downloading file " +
                                 (info.Archived ? info.Filename + ARCHIVE_FILE_EXTENSION : info.Filename) + ". Update halted.");
@@ -1278,6 +1301,21 @@ public static class Updater
 
                             throw new("Too many retries for downloading file " +
                                       (info.Archived ? info.Filename + ARCHIVE_FILE_EXTENSION : info.Filename) + extraMsg);
+                        }
+
+                        int retryDelayInSeconds = DownloadRetryDelaysInSeconds[num - 1];
+                        Logger.Log("Updater: Retrying download of file " + currentFilename + " in " + retryDelayInSeconds + " seconds.");
+
+                        for (int waitedMs = 0; waitedMs < retryDelayInSeconds * 1000 && !terminateUpdate; waitedMs += 250)
+                            await Task.Delay(250).ConfigureAwait(false);
+
+                        if (terminateUpdate)
+                        {
+                            Logger.Log("Updater: Terminating update because of user request.");
+                            VersionState = VersionState.OUTDATED;
+                            ManualUpdateRequired = false;
+                            terminateUpdate = false;
+                            return;
                         }
                     }
                 }
@@ -1495,44 +1533,65 @@ public static class Updater
             CreatePath(SafePath.CombineFilePath(GamePath, filename));
             CreatePath(downloadFile.FullName);
 
-            if (downloadFile.Exists &&
-                (fileInfo.Archived ? fileInfo.Identifier : fileInfo.ArchiveIdentifier) == GetUniqueIdForFile(fileRelativePath))
+            if (decompressedFile.Exists &&
+                !string.IsNullOrEmpty(fileInfo.Identifier) &&
+                fileInfo.Identifier == TryGetUniqueId(SafePath.CombineFilePath(prefixPath, filename)))
             {
                 Logger.Log("Updater: File " + filename + " has already been downloaded, skipping downloading.");
+
+                if (fileInfo.Archived && downloadFile.Exists)
+                {
+                    Logger.Log("Updater: Deleting leftover archive " + downloadFile.Name + ".");
+                    TryDeleteFileAndWait(downloadFile.FullName);
+                }
             }
             else
             {
-                Logger.Log("Updater: Downloading file " + filename + extraExtension);
+                bool archiveAlreadyDownloaded = fileInfo.Archived &&
+                                                downloadFile.Exists &&
+                                                fileInfo.ArchiveIdentifier == TryGetUniqueId(fileRelativePath);
 
-                FileStream fileStream = new FileStream(downloadFile.FullName, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
-                using (fileStream)
+                if (archiveAlreadyDownloaded)
                 {
-                    Stream stream = await SharedHttpClient.GetStreamAsync(new Uri(uriString)).ConfigureAwait(false);
-                    using (stream)
-                    {
-                        await stream.CopyToAsync(fileStream).ConfigureAwait(false);
-                    }
+                    Logger.Log("Updater: Archive " + filename + extraExtension + " has already been downloaded, skipping downloading.");
+                    OnFileDownloadCompleted?.Invoke(fileInfo.Archived ? filename + extraExtension : null);
                 }
+                else
+                {
+                    Logger.Log("Updater: Downloading file " + filename + extraExtension);
 
-                OnFileDownloadCompleted?.Invoke(fileInfo.Archived ? filename + extraExtension : null);
-                Logger.Log("Updater: Download of file " + filename + extraExtension + " finished - verifying.");
+                    FileStream fileStream = new FileStream(downloadFile.FullName, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                    using (fileStream)
+                    {
+                        Stream stream = await SharedHttpClient.GetStreamAsync(new Uri(uriString)).ConfigureAwait(false);
+                        using (stream)
+                        {
+                            await stream.CopyToAsync(fileStream).ConfigureAwait(false);
+                        }
+                    }
+
+                    OnFileDownloadCompleted?.Invoke(fileInfo.Archived ? filename + extraExtension : null);
+                    Logger.Log("Updater: Download of file " + filename + extraExtension + " finished - verifying.");
+                }
 
                 if (fileInfo.Archived)
                 {
                     Logger.Log("Updater: File is an archive.");
                     string archiveIdentifier = CheckFileIdentifiers(filename, fileRelativePath, fileInfo.ArchiveIdentifier);
 
-                    if (string.IsNullOrEmpty(archiveIdentifier))
+                    if (archiveIdentifier is null)
                     {
                         Logger.Log("Updater: Archive " + filename + extraExtension + " is intact. Unpacking...");
                         await CompressionHelper.DecompressFileAsync(downloadFile.FullName, decompressedFile.FullName).ConfigureAwait(false);
+
+                        // this delete must throw on failure, otherwise the archive stays in the Updater directory and the second-stage updater copies it into the game directory
                         downloadFile.Delete();
                     }
                     else
                     {
                         string errorMsg = "Downloaded archive " + filename + extraExtension + " has a non-matching identifier: " + archiveIdentifier + " against " + fileInfo.ArchiveIdentifier;
                         Logger.Log("Updater: " + errorMsg);
-                        DeleteFileAndWait(downloadFile.FullName);
+                        TryDeleteFileAndWait(downloadFile.FullName);
 
                         return errorMsg;
                     }
@@ -1555,7 +1614,7 @@ public static class Updater
             }
 
             string fileIdentifier = CheckFileIdentifiers(filename, SafePath.CombineFilePath(prefixPath, filename), fileInfo.Identifier);
-            if (string.IsNullOrEmpty(fileIdentifier))
+            if (fileIdentifier is null)
             {
                 Logger.Log("Updater: File " + filename + " is intact.");
 
@@ -1564,14 +1623,14 @@ public static class Updater
 
             string msg = "Downloaded file " + filename + " has a non-matching identifier: " + fileIdentifier + " against " + fileInfo.Identifier;
             Logger.Log("Updater: " + msg);
-            DeleteFileAndWait(decompressedFile.FullName);
+            TryDeleteFileAndWait(decompressedFile.FullName);
 
             return msg;
         }
         catch (Exception exception)
         {
             Logger.Log("Updater: An error occurred while downloading file " + filename + ": " + exception.Message);
-            DeleteFileAndWait(decompressedFile.FullName);
+            TryDeleteFileAndWait(decompressedFile.FullName);
 
             return exception.Message;
         }
@@ -1649,7 +1708,7 @@ public static class Updater
     /// <param name="fileInfoFilename">Filename in file info.</param>
     /// <param name="localFilename">Filename on system.</param>
     /// <param name="fileInfoIdentifier">Current file identifier.</param>
-    /// <returns>File identifier if check is successful, otherwise null.</returns>
+    /// <returns>Null if the file is intact, otherwise the actual file identifier.</returns>
     private static string CheckFileIdentifiers(string fileInfoFilename, string localFilename, string fileInfoIdentifier)
     {
         if (ContainsAnyMask(fileInfoFilename))

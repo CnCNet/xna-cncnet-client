@@ -33,8 +33,6 @@ namespace DTAClient.DXGUI.Campaign
 
         private const string SETTINGS_PATH = "Client/CampaignSettings.ini";
 
-        private static string[] DifficultyNames = new string[] { "Easy", "Medium", "Hard" };
-
         private static string[] DifficultyIniPaths = new string[]
         {
             "INI/Map Code/Difficulty Easy.ini",
@@ -443,7 +441,7 @@ namespace DTAClient.DXGUI.Campaign
 
             MissionLaunchRequest request = BuildMissionRequest(mission);
 
-            string difficultyName = DifficultyNames[trbDifficultySelector.Value];
+            string difficultyName = ProgramConstants.DIFFICULTY_NAMES[trbDifficultySelector.Value];
 
             UserINISettings.Instance.Difficulty.Value = trbDifficultySelector.Value;
             UserINISettings.Instance.SaveSettings();

@@ -266,7 +266,7 @@ public class V3TunnelNegotiationManager
             v3PlayerInfo.Tunnel = e.ChosenTunnel;
 
             if (e.IsRelayFallback)
-                host.AddNotice(string.Format("Direct connection with {0} could not be established; using relay server {1}.".L10N("Client:Main:P2PRelayFallback"), e.PlayerName, e.ChosenTunnel.Name), Color.Orange);
+                host.AddNotice(string.Format("Direct connection with {0} could not be established. Using relay server {1}.".L10N("Client:Main:P2PRelayFallback"), e.PlayerName, e.ChosenTunnel.Name), Color.Orange);
 
             // Only re-broadcast when the pair's ping/status actually changed, so a P2P
             // upgrade is propagated to everyone while a round-2 that simply re-confirms
@@ -350,6 +350,9 @@ public class V3TunnelNegotiationManager
     /// </summary>
     public void HandleNegotiationReportMessage(string sender, string data)
     {
+        if (host.Players.All(p => p.Name != sender))
+            return;
+
         foreach (var entry in data.Split('|'))
         {
             string[] parts = entry.Split(':');
@@ -360,7 +363,7 @@ public class V3TunnelNegotiationManager
                 continue;
 
             var v3Player = _v3PlayerInfos.FirstOrDefault(p => p.Id == id);
-            if (v3Player == null)
+            if (v3Player == null || v3Player.Name == sender)
                 continue;
 
             if (!int.TryParse(parts[1], out int statusInt) || !Enum.IsDefined(typeof(NegotiationStatus), statusInt))
@@ -559,7 +562,7 @@ public class V3TunnelNegotiationManager
         // The lobby can change while the check runs (join/leave, renegotiation).
         if (!AreAllNegotiationsSuccessful())
         {
-            host.AddNotice("Player connections changed during the check; launch cancelled.".L10N("Client:Main:LaunchCheckStateChanged"), Color.Yellow);
+            host.AddNotice("Player connections changed during the check. Launch cancelled.".L10N("Client:Main:LaunchCheckStateChanged"), Color.Yellow);
             return;
         }
 
