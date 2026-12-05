@@ -260,23 +260,31 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string fileName = Path.GetFileName(e.FullPath);
 
             if (fileName == "SAVEGAME.NET")
-            {
-                if (!gameSaved)
-                {
-                    bool success = SavedGameManager.InitSavedGames();
-
-                    if (!success)
-                        return;
-                }
-
-                gameSaved = true;
-
-                SavedGameManager.RenameSavedGame();
-            }
+                HandleUnrenamedSave();
             else if (SavedMatchStore.IsMultiplayerSaveFile(fileName))
-            {
                 SavedMatchStore.PromotePending();
+        }
+
+        /// <summary>
+        /// Gives a save the game wrote as SAVEGAME.NET its numbered name, clearing the previous
+        /// match's saves first if this is the match's first save.
+        /// </summary>
+        private void HandleUnrenamedSave()
+        {
+            if (!SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET").Exists)
+                return;
+
+            if (!gameSaved)
+            {
+                bool success = SavedGameManager.InitSavedGames();
+
+                if (!success)
+                    return;
             }
+
+            gameSaved = true;
+
+            SavedGameManager.RenameSavedGame();
         }
 
         protected override void StartGame()
@@ -292,10 +300,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected override void GameProcessExited()
         {
-            gameSaved = false;
-
             if (fsw != null)
                 fsw.EnableRaisingEvents = false;
+
+            HandleUnrenamedSave();
+            gameSaved = false;
 
             PlayerInfo pInfo = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
             pInfo.IsInGame = false;
