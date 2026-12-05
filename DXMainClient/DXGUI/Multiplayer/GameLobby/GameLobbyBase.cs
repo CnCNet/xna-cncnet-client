@@ -1790,7 +1790,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             return new CoopSetup
             {
-                DifficultyLevel = GameModeMap.CoopDifficultyLevel,
+                DifficultyLevel = GetCurrentCoopDifficultyLevel(),
                 AllyHouses = allyHouses,
                 EnemyHouses = enemyHouses,
             };
@@ -1870,6 +1870,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 CustomLoadScreen = LoadingScreenController.GetLoadScreenName(houseInfos[localIndex].InternalSideIndex.ToString()),
                 CoachMode = GetPvPTeamCount() > 1,
                 DisableAutoSurrender = GetGameType() == GameType.Coop,
+                CoopDifficultyLevel = GetCurrentCoopDifficultyLevel(),
                 Network = GetMatchNetwork(),
                 OptionLayers = optionLayers,
                 MapSettings = new MatchMapSettings
