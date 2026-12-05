@@ -231,6 +231,8 @@ public sealed class SavedMatchInfo
 
     public string UIGameMode => spawnIni.GetStringValue(SETTINGS, "UIGameMode", string.Empty);
 
+    public int CoopDifficultyLevel => spawnIni.GetIntValue(SETTINGS, "CoopDifficultyLevel", -1);
+
     /// <summary>The name of another player, numbered from 1, or the given default when unknown.</summary>
     public string GetOtherPlayerName(int otherIndex, string defaultValue)
         => spawnIni.GetStringValue("Other" + otherIndex, "Name", defaultValue);

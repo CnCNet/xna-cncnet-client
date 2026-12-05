@@ -414,6 +414,10 @@ namespace DTAClient.DXGUI.Multiplayer
             uniqueGameId = savedMatch.GetGameIDNumber(-1);
 
             int playerCount = savedMatch.GetPlayerCount(0);
+            CoopDifficulty = savedMatch.CoopDifficultyLevel;
+
+            if (CoopDifficulty >= 0 && CoopDifficulty < ProgramConstants.DIFFICULTY_NAMES.Count)
+                lblMapNameValue.Text += $" ({ProgramConstants.DIFFICULTY_NAMES[CoopDifficulty]})";
 
             SavedGamePlayer localPlayer = new SavedGamePlayer();
             localPlayer.Name = ProgramConstants.PLAYERNAME;
