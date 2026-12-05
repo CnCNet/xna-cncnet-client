@@ -287,7 +287,7 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             _tunnelCommunicator.AddTunnels(Tunnels);
 
             var pingable = Tunnels
-                .Where(t => t.IsMatchmaking || UserINISettings.Instance.PingUnofficialCnCNetTunnels || t.Official || t.Recommended)
+                .Where(t => UserINISettings.Instance.PingUnofficialCnCNetTunnels || t.Official || t.Recommended)
                 .ToList();
 
             // V3 tunnels and matchmaking servers answer the UDP ping on their own port, which
