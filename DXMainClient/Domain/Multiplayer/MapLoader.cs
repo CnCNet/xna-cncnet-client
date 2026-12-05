@@ -47,6 +47,9 @@ namespace DTAClient.Domain.Multiplayer
         private readonly object mapModificationLock = new object();
         private const int _mapChangeRetryCount = 3;
 
+        private readonly Lazy<MapTileDataCache> tileDataCache = new(() => MapTileDataCache.Load(
+            AutoMapOverlayDefinition.ParseSection(ClientConfiguration.Instance.GetAutoMapOverlaysSection())));
+
         // Mutable buffer used only during the initial map-loading pass. After
         // LoadMapsInternalAsync publishes the first snapshot, it is set to null
         // and every subsequent update goes through ReplaceGameModeSnapshot under
@@ -154,6 +157,9 @@ namespace DTAClient.Domain.Multiplayer
             await LoadMultiMapsAsync(mpMapsIni);
             await LoadCustomMapsAsync();
 
+            tileDataCache.Value.RemoveUnused();
+            tileDataCache.Value.Save();
+
             Logger.Log("MapLoader: Post-processing game mode map collections.");
             PublishSnapshot(_initialGameModes);
             _initialGameModes = null;
@@ -221,6 +227,9 @@ namespace DTAClient.Domain.Multiplayer
 
                 if (success && map != null)
                 {
+                    tileDataCache.Value.Apply(map);
+                    tileDataCache.Value.Save();
+
                     lock (mapModificationLock)
                     {
                         List<GameMode> gameModeSnapshot = CloneGameModeSnapshot();
@@ -281,6 +290,9 @@ namespace DTAClient.Domain.Multiplayer
 
                 if (success && newMap != null)
                 {
+                    tileDataCache.Value.Apply(newMap);
+                    tileDataCache.Value.Save();
+
                     lock (mapModificationLock)
                     {
                         List<GameMode> gameModeSnapshot = CloneGameModeSnapshot();
@@ -331,6 +343,9 @@ namespace DTAClient.Domain.Multiplayer
                 string baseFilePath = GetBaseFilePathFromFullPath(filePath);
                 if (string.IsNullOrEmpty(baseFilePath))
                     return;
+
+                tileDataCache.Value.Remove(baseFilePath);
+                tileDataCache.Value.Save();
 
                 lock (mapModificationLock)
                 {
@@ -443,6 +458,8 @@ namespace DTAClient.Domain.Multiplayer
                     if (!map.InitializeFromMpMapsINI(mpMapsIni))
                         return null;
 
+                    tileDataCache.Value.Apply(map);
+
                     return map;
                 }
                 catch (Exception ex)
@@ -539,16 +556,21 @@ namespace DTAClient.Domain.Multiplayer
                         .Replace(Path.DirectorySeparatorChar, '/')
                         .Replace(Path.AltDirectorySeparatorChar, '/');
 
+                    Map map;
                     if (customMapCache.Items.TryGetValue(normalizedPath, out var cachedItem) && !cachedItem.IsOutdated())
                     {
-                        // Use cached map
-                        return normalizedPath;
+                        map = cachedItem.Map;
+                    }
+                    else
+                    {
+                        // Not in cache or outdated
+                        map = new Map(normalizedPath, true);
+                        if (!map.InitializeFromCustomMap())
+                            return normalizedPath;
+                        customMapCache.Items[normalizedPath] = new CustomMapCache.Item(map);
                     }
 
-                    // Not in cache or outdated
-                    var map = new Map(normalizedPath, true);
-                    if (map.InitializeFromCustomMap())
-                        customMapCache.Items[normalizedPath] = new CustomMapCache.Item(map);
+                    tileDataCache.Value.Apply(map);
 
                     return normalizedPath;
                 })).ToArray();
@@ -696,6 +718,9 @@ namespace DTAClient.Domain.Multiplayer
 
             if (map.InitializeFromCustomMap())
             {
+                tileDataCache.Value.Apply(map);
+                tileDataCache.Value.Save();
+
                 lock (mapModificationLock)
                 {
                     List<GameMode> gameModeSnapshot = CloneGameModeSnapshot();
@@ -708,7 +733,14 @@ namespace DTAClient.Domain.Multiplayer
                         return null;
                     }
 
-                    AddMapToGameModes(map, gameModeSnapshot, true);
+                    if (!AddMapToGameModes(map, gameModeSnapshot, true))
+                    {
+                        Logger.Log("LoadCustomMap: Map " + customMapFile.FullName + " was not added to any game mode.");
+                        resultMessage = string.Format("Loading map {0} failed!".L10N("Client:MapLoader:MapLoadingFailed"), Path.GetFileNameWithoutExtension(customMapFile.Name));
+
+                        return null;
+                    }
+
                     ReplaceGameModeSnapshot(gameModeSnapshot);
                 }
 
@@ -744,8 +776,11 @@ namespace DTAClient.Domain.Multiplayer
         /// <param name="map">Map to add.</param>
         /// <param name="gameModes">Game modes collection.</param>
         /// <param name="enableLogging">If set to true, a message for each game mode the map is added to is output to the log file.</param>
-        private void AddMapToGameModes(Map map, List<GameMode> gameModes, bool enableLogging)
+        /// <returns>True if the map was added to at least one game mode.</returns>
+        private bool AddMapToGameModes(Map map, List<GameMode> gameModes, bool enableLogging)
         {
+            bool added = false;
+
             foreach (string gameMode in map.GameModes)
             {
                 if (!GameModeAliases.TryGetValue(gameMode, out string[] gameModeAliases))
@@ -763,11 +798,18 @@ namespace DTAClient.Domain.Multiplayer
                         gameModes.Add(gm);
                     }
 
+                    // Custom maps can come from other players, so don't add one to a game mode in which it is invalid.
+                    if (!map.Official && !new GameModeMap(gm, map).CheckIsValid())
+                        continue;
+
                     gm.Maps.Add(map);
+                    added = true;
                     if (enableLogging)
                         Logger.Log("AddMapToGameModes: Added map " + map.UntranslatedName + " to game mode " + gm.Name);
                 }
             }
+
+            return added;
         }
 
         /// <summary>

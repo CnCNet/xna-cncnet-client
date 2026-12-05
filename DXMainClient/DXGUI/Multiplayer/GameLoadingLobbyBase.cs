@@ -66,6 +66,8 @@ namespace DTAClient.DXGUI.Multiplayer
         protected XNAClientButton btnLoadGame;
         protected XNAClientButton btnLeaveGame;
 
+        protected int CoopDifficulty;
+
         private List<MultiplayerColor> MPColors = new List<MultiplayerColor>();
 
         private string loadedGameID;
@@ -81,6 +83,8 @@ namespace DTAClient.DXGUI.Multiplayer
 
         public override void Initialize()
         {
+            CoopDifficulty = -1;
+
             Name = "GameLoadingLobby";
             ClientRectangle = new Rectangle(0, 0, 590, 510);
             BackgroundTexture = AssetLoader.LoadTexture("loadmpsavebg.png");
@@ -275,7 +279,7 @@ namespace DTAClient.DXGUI.Multiplayer
         {
             AddNotice("The game host wants to load the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyPlease"));
 
-            if (!IsHost && !Players.Find(p => p.Name == ProgramConstants.PLAYERNAME).Ready)
+            if (!IsHost && Players.Find(p => p.Name == ProgramConstants.PLAYERNAME)?.Ready == false)
                 sndGetReadySound.Play();
 #if WINFORMS
 
@@ -290,6 +294,12 @@ namespace DTAClient.DXGUI.Multiplayer
 
         protected void LoadGame()
         {
+            if (ProgramConstants.IsInGame || GameSessionManager.IsGameRunning)
+            {
+                Logger.Log("LoadGame: Ignoring game start while a game is already running.");
+                return;
+            }
+
             PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
 
             if (localPlayer == null)
@@ -404,6 +414,10 @@ namespace DTAClient.DXGUI.Multiplayer
             uniqueGameId = savedMatch.GetGameIDNumber(-1);
 
             int playerCount = savedMatch.GetPlayerCount(0);
+            CoopDifficulty = savedMatch.CoopDifficultyLevel;
+
+            if (CoopDifficulty >= 0 && CoopDifficulty < ProgramConstants.DIFFICULTY_NAMES.Count)
+                lblMapNameValue.Text += $" ({ProgramConstants.DIFFICULTY_NAMES[CoopDifficulty]})";
 
             SavedGamePlayer localPlayer = new SavedGamePlayer();
             localPlayer.Name = ProgramConstants.PLAYERNAME;

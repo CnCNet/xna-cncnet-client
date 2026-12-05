@@ -27,6 +27,8 @@ public static class SavedMatchStore
     private const string PENDING_MATCH_FILE_NAME = "match.pending.json";
     private const string MULTIPLAYER_SAVE_PATTERN = "SVGM_*.NET";
 
+    private const string UNRENAMED_SAVE_FILE_NAME = "SAVEGAME.NET";
+
     private static readonly JsonSerializerOptions jsonOptions = new() { WriteIndented = true };
 
     private static DirectoryInfo SavedGamesDirectory => SafePath.GetDirectory(ProgramConstants.GamePath, SAVED_GAMES_DIRECTORY);
@@ -100,7 +102,8 @@ public static class SavedMatchStore
     internal static void CompletePending(DateTime matchStartedAt, DirectoryInfo directory)
     {
         bool saved = directory.Exists && directory.EnumerateFiles(MULTIPLAYER_SAVE_PATTERN)
-            .Any(file => file.LastWriteTime >= matchStartedAt);
+            .Append(SafePath.GetFile(directory.FullName, UNRENAMED_SAVE_FILE_NAME))
+            .Any(file => file.Exists && file.LastWriteTime >= matchStartedAt);
 
         if (saved)
         {
@@ -137,7 +140,25 @@ public static class SavedMatchStore
     }
 
     /// <summary>Returns the saved match's request, or null when there is none or it can't be read.</summary>
-    public static MatchLaunchRequest? LoadRequest() => LoadRequest(SavedGamesDirectory);
+    public static MatchLaunchRequest? LoadRequest()
+    {
+        MatchLaunchRequest? request = LoadRequest(SavedGamesDirectory);
+
+        if (request == null)
+            return null;
+
+        try
+        {
+            SpawnIniWriter.WriteMatch(request, SpawnIniDialect.ForClientType(ClientConfiguration.Instance.ClientGameType));
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("SavedMatchStore: the saved match's launch request is incomplete: " + ex.Message);
+            return null;
+        }
+
+        return request;
+    }
 
     internal static MatchLaunchRequest? LoadRequest(DirectoryInfo directory)
     {
@@ -152,7 +173,7 @@ public static class SavedMatchStore
         {
             request = Deserialize(File.ReadAllText(matchFile.FullName));
         }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException or IOException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
             Logger.Log("SavedMatchStore: could not read the saved match's launch request: " + ex.Message);
             return null;
@@ -230,6 +251,8 @@ public sealed class SavedMatchInfo
     public string MapID => spawnIni.GetStringValue(SETTINGS, "MapID", string.Empty);
 
     public string UIGameMode => spawnIni.GetStringValue(SETTINGS, "UIGameMode", string.Empty);
+
+    public int CoopDifficultyLevel => spawnIni.GetIntValue(SETTINGS, "CoopDifficultyLevel", -1);
 
     /// <summary>The name of another player, numbered from 1, or the given default when unknown.</summary>
     public string GetOtherPlayerName(int otherIndex, string defaultValue)

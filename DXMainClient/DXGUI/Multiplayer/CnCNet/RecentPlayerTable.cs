@@ -1,8 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
+
 using DTAClient.Online;
+
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
+
 using ClientCore.Extensions;
 
 namespace DTAClient.DXGUI.Multiplayer.CnCNet
@@ -21,7 +25,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         public override void Initialize()
         {
             AllowRightClickUnselect = false;
-            
+
             base.Initialize();
 
             AddColumn("Player".L10N("Client:Main:RecentPlayerPlayer"));
@@ -31,7 +35,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         public void AddRecentPlayer(RecentPlayer recentPlayer)
         {
-            IRCUser iu = connectionManager.UserList.Find(u => u.Name == recentPlayer.PlayerName);
+            IRCUser iu = connectionManager.UserList.FirstOrDefault(u => u.Name == recentPlayer.PlayerName);
             bool isOnline = true;
 
             if (iu == null)
@@ -83,7 +87,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         {
             if (HoveredIndex < 0 || HoveredIndex >= ItemCount)
                 return;
-            
+
             SelectedIndex = HoveredIndex;
 
             var selectedItem = GetItem(0, SelectedIndex);

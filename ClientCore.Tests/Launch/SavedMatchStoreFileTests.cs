@@ -60,6 +60,19 @@ public sealed class SavedMatchStoreFileTests : IDisposable
     }
 
     [Fact]
+    public void SaveNotYetRenamedCountsAsSaved()
+    {
+        StoreSavedMatch(MatchScenarios.SkirmishWithTeams(), earlier);
+
+        SavedMatchStore.RecordLaunch(MatchScenarios.LanHousesFollowColorOrder(), directory);
+        WriteFile("SAVEGAME.NET", "new save", matchStart.AddMinutes(5));
+        SavedMatchStore.CompletePending(matchStart, directory);
+
+        Assert.False(File.Exists(PathOf("match.pending.json")));
+        Assert.Equal("Alice", LoadRequest()?.LocalPlayerName);
+    }
+
+    [Fact]
     public void SaveHookPromotesRightAway()
     {
         SavedMatchStore.RecordLaunch(MatchScenarios.LanHousesFollowColorOrder(), directory);

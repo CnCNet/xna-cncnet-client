@@ -100,7 +100,22 @@ namespace DTAClient.Online
         /// <summary>
         /// The list of all users that we can see on the IRC network.
         /// </summary>
-        public List<IRCUser> UserList = new List<IRCUser>();
+        public IReadOnlyList<IRCUser> UserList => userList.AsReadOnly();
+
+        /// <summary>
+        /// The list of all users that we can see on the IRC network.
+        /// </summary>
+        /// <remarks>
+        /// This list must stay sorted by <see cref="IRCUser.CompareTo"/> whenever
+        /// <see cref="userListNeedsSort"/> is false, because new users are inserted with a binary search.
+        /// Code that adds or renames a user must keep that order, or set <see cref="userListNeedsSort"/>.
+        /// </remarks>
+        private List<IRCUser> userList = [];
+
+        /// <remarks>
+        /// Set when a change may have broken the name order of UserList
+        /// </remarks>
+        private bool userListNeedsSort;
 
         private Connection connection;
 
@@ -448,7 +463,7 @@ namespace DTAClient.Online
                 }
             }
 
-            UserList.Clear();
+            userList.Clear();
 
             MainChannel.AddMessage(new ChatMessage(Color.Red, "Connection to CnCNet has been lost.".L10N("Client:Main:ConnectToCncNetHasLost")));
             connected = false;
@@ -499,12 +514,17 @@ namespace DTAClient.Online
             MainChannel.AddMessage(new ChatMessage("You have disconnected from CnCNet.".L10N("Client:Main:CncNetDisconnected")));
             connected = false;
 
-            UserList.Clear();
+            userList.Clear();
 
             Disconnected?.Invoke(this, EventArgs.Empty);
         }
 
         public void OnErrorReceived(string errorMessage)
+        {
+            wm.AddCallback(new Action<string>(DoErrorReceived), errorMessage);
+        }
+
+        private void DoErrorReceived(string errorMessage)
         {
             MainChannel.AddMessage(new ChatMessage(Color.Red, errorMessage));
         }
@@ -551,6 +571,24 @@ namespace DTAClient.Online
             PrivateMessageReceived?.Invoke(this, e);
         }
 
+        public void OnUserIdentReceived(string userName, string ident)
+        {
+            wm.AddCallback(new Action<string, string>(DoUserIdentReceived), userName, ident);
+        }
+
+        /// <summary>
+        /// Sets the ident of a user in the user list if it isn't known yet, e.g. for users added from a NAMES reply.
+        /// </summary>
+        private void DoUserIdentReceived(string userName, string ident)
+        {
+            if (string.IsNullOrEmpty(ident))
+                return;
+
+            IRCUser user = userList.Find(u => u.Name == userName);
+            if (user != null && string.IsNullOrEmpty(user.Ident))
+                user.Ident = ident;
+        }
+
         public void OnReconnectAttempt()
         {
             wm.AddCallback(new Action(DoReconnectAttempt), null);
@@ -591,7 +629,7 @@ namespace DTAClient.Online
 
             // Check if we already know this user from another channel
             // Avoid LINQ here for performance reasons
-            foreach (var user in UserList)
+            foreach (var user in userList)
             {
                 if (user.Name == name)
                 {
@@ -649,8 +687,18 @@ namespace DTAClient.Online
 
         private void AddUserToGlobalUserList(IRCUser user)
         {
-            UserList.Add(user);
-            UserList = UserList.OrderBy(u => u.Name).ToList();
+            if (userListNeedsSort)
+            {
+                userList.Add(user);
+                userList = userList.OrderBy(u => u).ToList();
+                userListNeedsSort = false;
+            }
+            else
+            {
+                int index = userList.BinarySearch(user);
+                userList.Insert(index < 0 ? ~index : index, user);
+            }
+
             UserAdded?.Invoke(this, new UserEventArgs(user));
         }
 
@@ -728,27 +776,27 @@ namespace DTAClient.Online
         /// <param name="channelName">The name of the channel.</param>
         public void RemoveChannelFromUser(string userName, string channelName)
         {
-            var userIndex = UserList.FindIndex(user => user.Name.ToLower() == userName.ToLower());
+            var userIndex = userList.FindIndex(user => user.Name.ToLower() == userName.ToLower());
             if (userIndex > -1)
             {
-                var ircUser = UserList[userIndex];
+                var ircUser = userList[userIndex];
                 ircUser.Channels.Remove(channelName);
 
                 if (ircUser.Channels.Count == 0)
                 {
-                    UserList.RemoveAt(userIndex);
+                    userList.RemoveAt(userIndex);
                     UserRemoved?.Invoke(this, new UserNameIndexEventArgs(userIndex, userName));
                 }
             }
         }
 
-        public void OnUserListReceived(string channelName, string[] userList)
+        public void OnUserListReceived(string channelName, string[] incomingUserList)
         {
             wm.AddCallback(new UserListDelegate(DoUserListReceived),
-                channelName, userList);
+                channelName, incomingUserList);
         }
 
-        private void DoUserListReceived(string channelName, string[] userList)
+        private void DoUserListReceived(string channelName, string[] incomingUserList)
         {
             Channel channel = FindChannel(channelName);
 
@@ -757,7 +805,7 @@ namespace DTAClient.Online
 
             var channelUserList = new List<ChannelUser>();
 
-            foreach (string userName in userList)
+            foreach (string userName in incomingUserList)
             {
                 string name = userName;
                 bool isAdmin = false;
@@ -775,14 +823,14 @@ namespace DTAClient.Online
                 }
 
                 // Check if we already know the IRC user from another channel
-                IRCUser ircUser = UserList.Find(u => u.Name == name);
+                IRCUser ircUser = userList.Find(u => u.Name == name);
 
                 // If the user isn't familiar to us already,
                 // create a new user instance and add it to the global user list
                 if (ircUser == null)
                 {
                     ircUser = new IRCUser(name);
-                    UserList.Add(ircUser);
+                    userList.Add(ircUser);
                 }
 
                 var channelUser = new ChannelUser(ircUser);
@@ -793,7 +841,7 @@ namespace DTAClient.Online
                 channelUserList.Add(channelUser);
             }
 
-            UserList = UserList.OrderBy(u => u.Name).ToList();
+            userList = userList.OrderBy(u => u.Name).ToList();
             MultipleUsersAdded?.Invoke(this, EventArgs.Empty);
 
             channel.OnUserListReceived(channelUserList);
@@ -808,11 +856,11 @@ namespace DTAClient.Online
         {
             new List<Channel>(channels).ForEach(ch => ch.OnUserQuitIRC(userName));
 
-            int userIndex = UserList.FindIndex(user => user.Name == userName);
+            int userIndex = userList.FindIndex(user => user.Name == userName);
 
             if (userIndex > -1)
             {
-                UserList.RemoveAt(userIndex);
+                userList.RemoveAt(userIndex);
                 UserRemoved?.Invoke(this, new UserNameIndexEventArgs(userIndex, userName));
             }
         }
@@ -871,7 +919,7 @@ namespace DTAClient.Online
                     return;
             }
 
-            var user = UserList.Find(u => u.Name == userName);
+            var user = userList.Find(u => u.Name == userName);
             if (user != null)
             {
                 user.GameID = gameIndex;
@@ -950,7 +998,7 @@ namespace DTAClient.Online
 
         private void DoUserNicknameChange(string oldNickname, string newNickname)
         {
-            IRCUser user = UserList.Find(u => u.Name.ToUpper() == oldNickname.ToUpper());
+            IRCUser user = userList.Find(u => u.Name.ToUpper() == oldNickname.ToUpper());
             if (user == null)
             {
                 Logger.Log("DoUserNicknameChange: Failed to find user with nickname " + oldNickname);
@@ -958,6 +1006,11 @@ namespace DTAClient.Online
             }
             string realOldNickname = user.Name; // To make sure that case matches
             user.Name = newNickname;
+
+            // userList may now be out of name order. Don't re-sort it here; adding the next user re-sorts it.
+            // Re-sorting here would make the private messaging window remove the wrong users from its list,
+            // since it removes them by userList index and rebuilds that list when a user is added, not on a re-sort.
+            userListNeedsSort = true;
 
             channels.ForEach(ch => ch.OnUserNameChanged(realOldNickname, newNickname));
         }

@@ -26,14 +26,17 @@ namespace ClientCore
 
         public const string QRES_EXECUTABLE = "qres.dat";
 
-        public const string CNCNET_PROTOCOL_REVISION = "A";
-        public const string LAN_PROTOCOL_REVISION = "RL8";
+        public const string CNCNET_PROTOCOL_REVISION = "B";
+        public const string LAN_PROTOCOL_REVISION = "RL9";
         public const int LAN_PORT = 1234;
         public const int LAN_INGAME_PORT = 1234;
         public const int LAN_LOBBY_PORT = 1232;
         public const int LAN_GAME_LOBBY_PORT = 1233;
         public const char LAN_DATA_SEPARATOR = (char)01;
         public const char LAN_MESSAGE_SEPARATOR = (char)02;
+
+        // A LAN peer that sends a single message longer than this is disconnected; valid messages are much shorter
+        public const int LAN_MAX_MESSAGE_BUFFER_LENGTH = 65536;
 
         public const string SPAWNMAP_INI = "spawnmap.ini";
         public const string SPAWNER_SETTINGS = "spawn.ini";
@@ -111,6 +114,7 @@ namespace ClientCore
 
         // Static fields might be initialized before the translation file is loaded. Change to readonly properties here.
         public static List<string> AI_PLAYER_NAMES => new List<string> { "Easy AI".L10N("Client:Main:EasyAIName"), "Medium AI".L10N("Client:Main:MediumAIName"), "Hard AI".L10N("Client:Main:HardAIName") };
+        public static List<string> DIFFICULTY_NAMES => new List<string> { "Easy".L10N("Client:Main:DifficultyEasy"), "Medium".L10N("Client:Main:DifficultyMedium"), "Hard".L10N("Client:Main:DifficultyHard") };
 
         public static string LogFileName { get; set; }
 

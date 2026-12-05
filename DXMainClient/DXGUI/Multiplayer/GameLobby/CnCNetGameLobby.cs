@@ -1,26 +1,31 @@
-using ClientCore;
-using ClientGUI;
-using DTAClient.Domain.Multiplayer;
-using DTAClient.Domain;
-using DTAClient.DXGUI.Generic;
-using DTAClient.DXGUI.Multiplayer.CnCNet;
-using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
-using DTAClient.Online;
-using DTAClient.Online.EventArguments;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
-using Rampastring.Tools;
-using Rampastring.XNAUI;
-using Rampastring.XNAUI.XNAControls;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using DTAClient.Domain.Multiplayer.CnCNet;
+
+using ClientCore;
 using ClientCore.Extensions;
 using ClientCore.Launch;
+
+using ClientGUI;
+
+using DTAClient.Domain;
+using DTAClient.Domain.Multiplayer;
+using DTAClient.Domain.Multiplayer.CnCNet;
+using DTAClient.DXGUI.Generic;
+using DTAClient.DXGUI.Multiplayer.CnCNet;
+using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
+using DTAClient.Online;
+using DTAClient.Online.EventArguments;
+
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+using Rampastring.Tools;
+using Rampastring.XNAUI;
+using Rampastring.XNAUI.XNAControls;
 using System.Net;
 
 namespace DTAClient.DXGUI.Multiplayer.GameLobby
@@ -199,6 +204,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private string lastMapSHA1;
 
         /// <summary>
+        /// The SHA1 of the map the local player last agreed to download through map sharing.
+        /// </summary>
+        private string confirmedMapDownloadSHA1;
+
+        /// <summary>
         /// The map name of the latest selected map.
         /// Used for map sharing.
         /// </summary>
@@ -251,7 +261,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             gameLobbySettingsWindow.Disable();
             gameLobbySettingsWindow.SettingsChanged += GameLobbySettingsWindow_SettingsChanged;
 
-            MapLoader.MapChanged += MapLoader_MapChanged;
             mapSharingConfirmationPanel = new MapSharingConfirmationPanel(WindowManager);
             MapPreviewBox.AddChild(mapSharingConfirmationPanel);
             mapSharingConfirmationPanel.MapDownloadConfirmed += MapSharingConfirmationPanel_MapDownloadConfirmed;
@@ -762,7 +771,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private void ApplyGameLobbySettings(string sender, string message)
         {
-            if (IsHost)
+            if (IsHost || sender != hostName)
                 return;
 
             string[] parts = message.Split(';');
@@ -772,6 +781,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             string newGameRoomName = parts[0];
             int newMaxPlayers = Conversions.IntFromString(parts[1], playerLimit);
+
+            if (newMaxPlayers < 1 || newMaxPlayers > MAX_PLAYER_COUNT)
+            {
+                Logger.Log("Ignored game room settings from the host with an invalid maximum player count: " + parts[1]);
+                return;
+            }
+
             int newSkillLevel = ClientConfiguration.Instance.NormalizeSkillLevel(
                 Conversions.IntFromString(parts[2], skillLevel));
             bool newIsCustomPassword = Convert.ToBoolean(Conversions.IntFromString(parts[3], 0));
@@ -859,9 +875,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             tunnelHandler.CurrentTunnel = null;
             tunnelHandler.CurrentTunnelPinged -= TunnelHandler_CurrentTunnelPinged;
-
-            if (MapLoader != null)
-                MapLoader.MapChanged -= MapLoader_MapChanged;
 
             GameLeft?.Invoke(this, EventArgs.Empty);
 
@@ -1214,7 +1227,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             cncnetUserData.AddRecentPlayers(Players.Select(p => p.Name), channel.UIName);
 
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -1225,7 +1238,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             SendStartV3ToPlayers();
             cncnetUserData.AddRecentPlayers(Players.Select(p => p.Name), channel.UIName);
-            StartGame();
+            StartGameOrShowError();
         }
 
         private void SendStartV2ToPlayers(List<int> playerPorts)
@@ -1428,7 +1441,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     return;
             }
 
-            if (!(start == 0 || (GameModeMap?.AllowedStartingLocations?.Contains(start) ?? true)))
+            if (start != 0 && GameModeMap?.AllowedStartingLocations.Contains(start) != true)
                 return;
 
             if (team < 0 || team > 4)
@@ -1529,6 +1542,17 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         }
 
         /// <summary>
+        /// Handles player extra option messages received from the game host.
+        /// </summary>
+        protected override void ApplyPlayerExtraOptions(string sender, string message)
+        {
+            if (sender != hostName || IsHost)
+                return;
+
+            base.ApplyPlayerExtraOptions(sender, message);
+        }
+
+        /// <summary>
         /// Handles player option messages received from the game host.
         /// </summary>
         private void ApplyPlayerOptions(string sender, string message)
@@ -1549,6 +1573,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string[] parts = message.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < parts.Length;)
             {
+                if (Players.Count + AIPlayers.Count >= MAX_PLAYER_COUNT)
+                    break;
+
                 PlayerInfo pInfo = new PlayerInfo();
 
                 string pName = parts[i];
@@ -1556,6 +1583,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 if (converted > -1)
                 {
+                    if (converted >= ProgramConstants.AI_PLAYER_NAMES.Count)
+                    {
+                        Logger.Log("Ignored an AI player with an unknown AI level in the host's player options.");
+                        i += AI_PLAYER_OPTIONS_LENGTH;
+                        continue;
+                    }
+
                     pInfo.IsAI = true;
                     pInfo.AILevel = converted;
                     pInfo.Name = AILevelToName(converted);
@@ -1568,7 +1602,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     // ignore the player
                     // They've either left the channel or got kicked before the
                     // player options message reached us
-                    if (channel.Users.Find(pName) == null)
+                    // Also ignore a repeated name, since duplicate names make Players.ToDictionary throw
+                    if (channel.Users.Find(pName) == null || Players.Exists(p => p.Name == pName))
                     {
                         i += HUMAN_PLAYER_OPTIONS_LENGTH;
                         continue;
@@ -1891,6 +1926,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             sb.Append(Convert.ToInt32(RemoveStartingLocations));
             sb.Append(Map?.UntranslatedName ?? string.Empty);
             sb.Append((int)_tunnelMode);
+            sb.Append(ddDifficulty?.SelectedIndex ?? -1);
 
             channel.SendCTCPMessage(sb.ToString(), QueuedMessageType.GAME_SETTINGS_MESSAGE, 11);
         }
@@ -1909,7 +1945,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             int partIndex = checkBoxIntegerCount + DropDowns.Count;
 
-            if (parts.Length < partIndex + 10)
+            if (parts.Length < partIndex + 11 ||
+                (parts[partIndex + 1].Length > 0 && !MapSharer.IsValidSHA1(parts[partIndex + 1])))
             {
                 AddNotice(("The game host has sent an invalid game options message! " +
                     "The game host's game version might be different from yours.").L10N("Client:Main:HostGameOptionInvalid"), Color.Red);
@@ -2038,7 +2075,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 GameLobbyDropDown dd = DropDowns[i - checkBoxIntegerCount];
 
-                if (ddSelectedIndex < -1 || ddSelectedIndex >= dd.Items.Count)
+                if (ddSelectedIndex < 0 || ddSelectedIndex >= dd.Items.Count)
                     continue;
 
                 if (dd.SelectedIndex != ddSelectedIndex)
@@ -2073,6 +2110,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             {
                 int tunnelMode = Conversions.IntFromString(parts[partIndex + 9], (int)TunnelMode.V3Static);
                 HandleTunnelModeChange((TunnelMode)tunnelMode, false);
+            }
+
+            if (parts.Length > partIndex + 10 && GameMode != null && GameMode.UseDifficultyDropDown == true && ddDifficulty != null)
+            {
+                SetDifficultyFromHost(parts[partIndex + 10]);
             }
         }
 
@@ -2156,6 +2198,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             Logger.Log("Map sharing confirmed.");
             AddNotice("Attempting to download map.".L10N("Client:Main:DownloadingMap"));
             mapSharingConfirmationPanel.SetDownloadingStatus();
+            confirmedMapDownloadSHA1 = lastMapSHA1;
             MapSharer.DownloadMap(lastMapSHA1, localGame, lastMapName);
         }
 
@@ -2219,6 +2262,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             if (sender != hostName)
                 return;
+
+            if (ProgramConstants.IsInGame)
+            {
+                Logger.Log("NonHostLaunchGameV2: Ignoring game start while still in a running game.");
+                NotifyStartFailed();
+
+                return;
+            }
 
             if (Map == null)
             {
@@ -2288,7 +2339,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
 
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -2345,7 +2396,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
 
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -2356,7 +2407,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private void NotifyStartFailed()
         {
             AddNotice(("Failed to process the game start message from the host. The game was started " +
-                "without you; the host's player list may be out of sync with yours. Try rejoining the game.").L10N("Client:Main:StartMessageInvalid"),
+                "without you. The host's player list may be out of sync with yours. Try rejoining the game.").L10N("Client:Main:StartMessageInvalid"),
                 ERROR_MESSAGE_COLOR);
         }
 
@@ -2606,7 +2657,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 }
                 else
                     AddNotice(string.Format(
-                        "Cannot unlock game; the player limit ({0}) has been reached.".L10N("Client:Main:RoomCantUnlockAsLimit"), playerLimit));
+                        "Cannot unlock game. The player limit ({0}) has been reached.".L10N("Client:Main:RoomCantUnlockAsLimit"), playerLimit));
             }
         }
 
@@ -2650,7 +2701,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             var pInfo = Players[playerIndex];
 
-            var user = connectionManager.UserList.Find(u => u.Name == pInfo.Name);
+            var user = connectionManager.UserList.FirstOrDefault(u => u.Name == pInfo.Name);
 
             if (user != null)
             {
@@ -2788,27 +2839,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string mapFileName = MapSharer.GetMapFileName(e.SHA1, e.MapName);
             Logger.Log("Map " + mapFileName + " downloaded successfully.");
 
-            // MapLoader_MapChanged will fire when it's processed.
-        }
-
-        private void MapLoader_MapChanged(object sender, MapChangedEventArgs e)
-        {
-            if (e.ChangeType != MapChangeType.Added)
-                return;
-
-            bool isFromChatCommand = chatCommandDownloadedMaps.Contains(e.Map.SHA1);
-            bool isFromHostSharing = lastMapSHA1 == e.Map.SHA1 && !isFromChatCommand;
-
-            if (!isFromChatCommand && !isFromHostSharing)
-                return;
-
-            AddNotice($"Map {e.Map.Name} loaded successfully.");
-
-            GameModeMap = GameModeMaps.FirstOrDefault(gmm => gmm.Map.SHA1 == e.Map.SHA1);
-            ChangeMap(GameModeMap);
-
-            if (isFromChatCommand)
-                chatCommandDownloadedMaps.Remove(e.Map.SHA1);
+            // HandleMapAdded will select the map once the map loader has loaded the downloaded file.
         }
 
         protected override void HandleMapAdded(Map addedMap)
@@ -2983,7 +3014,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             hostUploadedMaps.Add(sha1);
 
-            if (lastMapSHA1 == sha1 && Map == null)
+            if (lastMapSHA1 == sha1 && Map == null && confirmedMapDownloadSHA1 == sha1 && UserINISettings.Instance.EnableMapSharing)
             {
                 Logger.Log("The game host has uploaded the map into the database. Re-attempting download...");
                 MapSharer.DownloadMap(sha1, localGame, lastMapName);
@@ -3040,6 +3071,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             // Remove erroneous "?". These sneak in when someone double-clicks a map ID and copies it from the cncnet search endpoint.
             // There is some weird whitespace that gets copied to chat as a "?" at the end of the hash. It's hard to spot, so just hold the user's hand.
             sha1 = sha1.Replace("?", "");
+
+            if (!MapSharer.IsValidSHA1(sha1))
+            {
+                message = string.Format("\"{0}\" is not a valid map ID.".L10N("Client:Main:DownloadMapCommandInvalidSha1"), sha1);
+                AddNotice(message, Color.Yellow);
+                Logger.Log(message);
+
+                return;
+            }
 
             // See if the user already has this map, with any filename, before attempting to download it.
             GameModeMap loadedMap = GameModeMaps.FirstOrDefault(gmm => gmm.Map.SHA1 == sha1);
@@ -3139,9 +3179,12 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string gameOptionValues = GetPackedGameOptionValuesString();
             sb.Append(";");
             sb.Append(gameOptionValues);
+            sb.Append(";");
+            sb.Append(ddDifficulty?.SelectedIndex ?? -1);
 
             broadcastChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.SYSTEM_MESSAGE, 20);
         }
+
 
         #endregion
 
