@@ -2287,6 +2287,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 LaunchErrorMessage.Show(WindowManager, result);
 
                 // A game that didn't start is cleaned up as if it had exited.
+                matchStatistics = null;
                 GameProcessExited_Callback();
             }
 
