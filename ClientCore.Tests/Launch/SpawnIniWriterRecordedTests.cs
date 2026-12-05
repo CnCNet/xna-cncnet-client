@@ -107,4 +107,18 @@ public class SpawnIniWriterRecordedTests
         Assert.Equal("old.shp", spawnIni.GetStringValue("Settings", "CustomLoadScreen", string.Empty));
         Assert.Equal("True", spawnIni.GetStringValue("Settings", "ReplaySpectator", string.Empty));
     }
+
+    [Fact]
+    public void ReplayDropsSaveGameAndReplayOutputKeys()
+    {
+        IniFile recorded = Parse("[settings]", "Name=Alice", "loadsavegame=Yes", "SaveGameName=../x.sav", "ReplayFileOut=../out.yrpl");
+
+        IniFile spawnIni = SpawnIniWriter.WriteReplay(new ReplayLaunchRequest { RecordedSpawnIni = recorded, ReplayFile = "Replays/a.yrpl" });
+
+        foreach (string key in new[] { "LoadSaveGame", "SaveGameName", "ReplayFileOut" })
+        {
+            foreach (string section in spawnIni.GetSections())
+                Assert.DoesNotContain(spawnIni.GetSectionKeys(section) ?? [], k => k.Equals(key, System.StringComparison.OrdinalIgnoreCase));
+        }
+    }
 }
