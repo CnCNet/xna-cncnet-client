@@ -591,94 +591,94 @@ namespace ClientCore
         /// Kept small: a tunnel that has actually gone away should stop advertising a stale
         /// latency quickly.
         /// </remarks>
-        public int V3RetainedPingFailures => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "RetainedPingFailures", 2);
+        public int V3RetainedPingFailures => Math.Max(0, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "RetainedPingFailures", 2));
 
         /// <summary>
         /// Most V3 UDP pings (sender 0, receiver 0) sent to one tunnel per minute. Tunnel servers
         /// answer at most 20 per IP per minute, shared by everyone behind the same public address,
         /// so a client must stay well under that.
         /// </summary>
-        public int V3MaxPingsPerTunnelPerMinute => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "MaxPingsPerTunnelPerMinute", 6);
+        public int V3MaxPingsPerTunnelPerMinute => Math.Max(1, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "MaxPingsPerTunnelPerMinute", 6));
 
         /// <summary>
         /// How long (ms) to wait for a V3 UDP ping reply before counting it as lost.
         /// </summary>
-        public int V3UdpPingTimeoutMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "UdpPingTimeoutMs", 1500);
+        public int V3UdpPingTimeoutMs => Math.Max(100, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "UdpPingTimeoutMs", 1500));
 
         /// <summary>
         /// Interval (ms) between heartbeats on each active path while in the lobby.
         /// </summary>
-        public int V3HeartbeatIntervalLobbyMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "HeartbeatIntervalLobbyMs", 500);
+        public int V3HeartbeatIntervalLobbyMs => Math.Max(50, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "HeartbeatIntervalLobbyMs", 500));
 
         /// <summary>
         /// Interval (ms) between heartbeats on each active path while a game is running.
         /// </summary>
-        public int V3HeartbeatIntervalGameMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "HeartbeatIntervalGameMs", 250);
+        public int V3HeartbeatIntervalGameMs => Math.Max(50, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "HeartbeatIntervalGameMs", 250));
 
         /// <summary>
         /// Silence (ms) on a pair's path in the lobby before fallback tunnels are brought up
         /// alongside it.
         /// </summary>
-        public int V3SuspectAfterLobbyMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "SuspectAfterLobbyMs", 2000);
+        public int V3SuspectAfterLobbyMs => Math.Max(200, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "SuspectAfterLobbyMs", 2000));
 
         /// <summary>
         /// Silence (ms) on a pair's path in the lobby before it is abandoned for a fallback.
         /// </summary>
-        public int V3CommitAfterLobbyMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "CommitAfterLobbyMs", 5000);
+        public int V3CommitAfterLobbyMs => Math.Max(200, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "CommitAfterLobbyMs", 5000));
 
         /// <summary>
         /// Silence (ms) on a pair's path in game before fallback tunnels are brought up alongside
         /// it. Game traffic is copied onto the first fallback that answers, so this is roughly how
         /// long a dead tunnel stalls the game.
         /// </summary>
-        public int V3SuspectAfterGameMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "SuspectAfterGameMs", 1000);
+        public int V3SuspectAfterGameMs => Math.Max(200, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "SuspectAfterGameMs", 1000));
 
         /// <summary>
         /// Silence (ms) on a pair's path in game before it is abandoned for a fallback. Longer
         /// than <see cref="V3SuspectAfterGameMs"/> so a short burst of loss does not move the pair.
         /// </summary>
-        public int V3CommitAfterGameMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "CommitAfterGameMs", 3000);
+        public int V3CommitAfterGameMs => Math.Max(200, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "CommitAfterGameMs", 3000));
 
         /// <summary>
         /// How many tunnels of the ranked list are brought up at once when a pair first connects.
         /// </summary>
-        public int V3BringUpBatchSize => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "BringUpBatchSize", 4);
+        public int V3BringUpBatchSize => Math.Max(1, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "BringUpBatchSize", 4));
 
         /// <summary>
         /// How long (ms) a bring-up batch has for any of its tunnels to answer before the next
         /// batch is tried.
         /// </summary>
-        public int V3BringUpBatchTimeoutMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "BringUpBatchTimeoutMs", 6000);
+        public int V3BringUpBatchTimeoutMs => Math.Max(100, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "BringUpBatchTimeoutMs", 6000));
 
         /// <summary>
         /// How long (ms) the decider keeps measuring a bring-up batch after its first tunnel
         /// answers, so the choice is made on a few round trips rather than on whichever answered
         /// first.
         /// </summary>
-        public int V3BringUpSettleMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "BringUpSettleMs", 2000);
+        public int V3BringUpSettleMs => Math.Max(0, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "BringUpSettleMs", 2000));
 
         /// <summary>
         /// How many fallback tunnels are brought up at once when a pair's path goes quiet.
         /// </summary>
-        public int V3FailoverBatchSize => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "FailoverBatchSize", 2);
+        public int V3FailoverBatchSize => Math.Max(1, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "FailoverBatchSize", 2));
 
         /// <summary>
         /// How long (ms) a failover batch has to answer before the next one is tried. Answering
         /// takes about one and a half round trips through the fallback.
         /// </summary>
-        public int V3FailoverBatchTimeoutMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "FailoverBatchTimeoutMs", 2000);
+        public int V3FailoverBatchTimeoutMs => Math.Max(100, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "FailoverBatchTimeoutMs", 2000));
 
         /// <summary>
         /// How long (ms) the decider waits after the first fallback answers before promoting the
         /// best one, so a slightly slower but better-ranked candidate is not passed over.
         /// </summary>
-        public int V3FailoverSettleMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "FailoverSettleMs", 300);
+        public int V3FailoverSettleMs => Math.Max(0, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "FailoverSettleMs", 300));
 
         /// <summary>
         /// How many tunnels the agreed ranked list for a pair holds. The head is brought up first;
         /// the rest are the pair's fallbacks.
         /// </summary>
-        public int V3RankedListSize => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "RankedListSize", 16);
+        public int V3RankedListSize => Math.Max(1, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "RankedListSize", 16));
 
         /// <summary>
         /// Delays (seconds, comma-separated) between automatic retries of a pair that could not
@@ -707,7 +707,7 @@ namespace ClientCore
         /// How long (seconds) a fallback must keep predicting better than the current path before
         /// it is trialled.
         /// </summary>
-        public int V3DegradeSustainSeconds => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "DegradeSustainSeconds", 10);
+        public int V3DegradeSustainSeconds => Math.Max(1, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "DegradeSustainSeconds", 10));
 
         /// <summary>
         /// Packet loss (percent) on the current path, measured over the last 10 seconds, at which
@@ -719,12 +719,12 @@ namespace ClientCore
         /// How long (ms) a trialled tunnel is measured, carrying a copy of the pair's traffic,
         /// before the decider decides whether to move to it.
         /// </summary>
-        public int V3TrialDurationMs => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "TrialDurationMs", 5000);
+        public int V3TrialDurationMs => Math.Max(1000, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "TrialDurationMs", 5000));
 
         /// <summary>
         /// Minimum time (seconds) between path changes of one pair, other than for failures.
         /// </summary>
-        public int V3SwitchCooldownSeconds => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "SwitchCooldownSeconds", 30);
+        public int V3SwitchCooldownSeconds => Math.Max(0, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "SwitchCooldownSeconds", 30));
 
         /// <summary>
         /// How many degradation switches within five minutes stop further degradation switching
@@ -741,19 +741,19 @@ namespace ClientCore
         /// How often (seconds) the two sides of a pair swap fresh tunnel ping tables over their
         /// working path, so the fallback list stays current.
         /// </summary>
-        public int V3PingTableIntervalSeconds => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "PingTableIntervalSeconds", 30);
+        public int V3PingTableIntervalSeconds => Math.Max(5, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "PingTableIntervalSeconds", 30));
 
         /// <summary>
         /// How often (seconds) a pair in the lobby sends a short burst at game packet rate to
         /// measure loss under load. 0 disables it.
         /// </summary>
-        public int V3LoadProbeIntervalSeconds => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "LoadProbeIntervalSeconds", 120);
+        public int V3LoadProbeIntervalSeconds => Math.Max(10, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "LoadProbeIntervalSeconds", 120));
 
         /// <summary>
         /// How long (seconds) a pair whose peer has gone silent everywhere keeps retrying before
         /// it is reported as failed.
         /// </summary>
-        public int V3PeerLostSeconds => networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "PeerLostSeconds", 15);
+        public int V3PeerLostSeconds => Math.Max(5, networkDefinitionsIni.GetIntValue(V3_TUNNEL_NEGOTIATION, "PeerLostSeconds", 15));
 
         #endregion
 
@@ -776,12 +776,12 @@ namespace ClientCore
         /// the attempt counts as failed and is retried later. Sized to absorb the gap between the
         /// two peers starting, not the round trip itself.
         /// </summary>
-        public int V3MatchmakingExchangeTimeoutMs => networkDefinitionsIni.GetIntValue(V3_MATCHMAKING, "ExchangeTimeoutMs", 15000);
+        public int V3MatchmakingExchangeTimeoutMs => Math.Max(1000, networkDefinitionsIni.GetIntValue(V3_MATCHMAKING, "ExchangeTimeoutMs", 15000));
 
         /// <summary>
         /// Delay (ms) between repeats of the table while waiting for the ranked list.
         /// </summary>
-        public int V3MatchmakingRetryIntervalMs => networkDefinitionsIni.GetIntValue(V3_MATCHMAKING, "RetryIntervalMs", 400);
+        public int V3MatchmakingRetryIntervalMs => Math.Max(50, networkDefinitionsIni.GetIntValue(V3_MATCHMAKING, "RetryIntervalMs", 400));
 
         /// <summary>
         /// How long (ms) the swap waits on the matchmaking servers before also sending the table
