@@ -40,6 +40,8 @@ public sealed class MatchLaunchRequest : LaunchRequest
     /// <summary>Whether to turn off the game's automatic surrender, as co-op games do.</summary>
     public bool DisableAutoSurrender { get; init; }
 
+    public int CoopDifficultyLevel { get; init; }
+
     /// <summary>Network settings, or null for a skirmish.</summary>
     public MatchNetwork? Network { get; init; }
 

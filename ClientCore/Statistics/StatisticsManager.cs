@@ -317,6 +317,12 @@ namespace ClientCore.Statistics
                 return;
             }
 
+            if (!ms.Players.TrueForAll(p => p.IsValid()))
+            {
+                Logger.Log("Skipping adding match to statistics because it contains invalid player statistics.");
+                return;
+            }
+
             if (addMatch)
             {
                 Statistics.Add(ms);

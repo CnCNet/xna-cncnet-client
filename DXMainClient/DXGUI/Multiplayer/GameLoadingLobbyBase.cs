@@ -66,6 +66,8 @@ namespace DTAClient.DXGUI.Multiplayer
         protected XNAClientButton btnLoadGame;
         protected XNAClientButton btnLeaveGame;
 
+        protected int CoopDifficulty;
+
         private List<MultiplayerColor> MPColors = new List<MultiplayerColor>();
 
         private string loadedGameID;
@@ -81,6 +83,8 @@ namespace DTAClient.DXGUI.Multiplayer
 
         public override void Initialize()
         {
+            CoopDifficulty = -1;
+
             Name = "GameLoadingLobby";
             ClientRectangle = new Rectangle(0, 0, 590, 510);
             BackgroundTexture = AssetLoader.LoadTexture("loadmpsavebg.png");
@@ -275,7 +279,7 @@ namespace DTAClient.DXGUI.Multiplayer
         {
             AddNotice("The game host wants to load the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyPlease"));
 
-            if (!IsHost && !Players.Find(p => p.Name == ProgramConstants.PLAYERNAME).Ready)
+            if (!IsHost && Players.Find(p => p.Name == ProgramConstants.PLAYERNAME)?.Ready == false)
                 sndGetReadySound.Play();
 #if WINFORMS
 
@@ -290,7 +294,20 @@ namespace DTAClient.DXGUI.Multiplayer
 
         protected void LoadGame()
         {
+            if (ProgramConstants.IsInGame || GameSessionManager.IsGameRunning)
+            {
+                Logger.Log("LoadGame: Ignoring game start while a game is already running.");
+                return;
+            }
+
             string savedSpawnIniPath = SafePath.CombineFilePath(ProgramConstants.GamePath, "Saved Games", "spawnSG.ini");
+            if (!File.Exists(savedSpawnIniPath))
+            {
+                Logger.Log("LoadGame: " + savedSpawnIniPath + " does not exist.");
+                AddNotice(string.Format("Unable to load the game: {0} is missing.".L10N("Client:Main:SpawnSGMissing"), savedSpawnIniPath), Color.Red);
+                return;
+            }
+
             PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
 
             if (localPlayer == null)
@@ -401,6 +418,10 @@ namespace DTAClient.DXGUI.Multiplayer
             uniqueGameId = spawnSGIni.GetIntValue("Settings", "GameID", -1);
 
             int playerCount = spawnSGIni.GetIntValue("Settings", "PlayerCount", 0);
+            CoopDifficulty = spawnSGIni.GetIntValue("Settings", "CoopDifficulty", -1);
+
+            if (CoopDifficulty >= 0 && CoopDifficulty < ProgramConstants.DIFFICULTY_NAMES.Count)
+                lblMapNameValue.Text += $" ({ProgramConstants.DIFFICULTY_NAMES[CoopDifficulty]})";
 
             SavedGamePlayer localPlayer = new SavedGamePlayer();
             localPlayer.Name = ProgramConstants.PLAYERNAME;
