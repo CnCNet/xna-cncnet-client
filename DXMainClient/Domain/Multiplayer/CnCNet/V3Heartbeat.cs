@@ -12,7 +12,18 @@ namespace DTAClient.Domain.Multiplayer.CnCNet;
 /// </summary>
 internal static class V3Clock
 {
-    public static long NowMs => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
+    private static readonly long Frequency = Stopwatch.Frequency;
+
+    // Split so the multiplication cannot overflow: timestamp * 1000 would after about 106 days of
+    // uptime on platforms with a 1 GHz Stopwatch.
+    public static long NowMs
+    {
+        get
+        {
+            long timestamp = Stopwatch.GetTimestamp();
+            return timestamp / Frequency * 1000 + timestamp % Frequency * 1000 / Frequency;
+        }
+    }
 }
 
 /// <summary>
