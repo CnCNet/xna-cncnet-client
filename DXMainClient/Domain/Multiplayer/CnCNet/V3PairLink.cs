@@ -82,6 +82,23 @@ public sealed class LinkStatusChange
 /// only reads <see cref="SendPaths"/> and <see cref="FindAcceptingPath"/>, which are lock-free
 /// snapshots. Events are raised outside the lock, on either thread.</para>
 /// </remarks>
+/// <summary>A pair moving from one path to another.</summary>
+public sealed class LinkPathChange
+{
+    /// <summary>The path the pair was on, or null for the first connection.</summary>
+    public CnCNetTunnel? From { get; init; }
+
+    public required CnCNetTunnel To { get; init; }
+
+    public required string Reason { get; init; }
+
+    /// <summary>The old path's score (round trip plus the loss penalty) when the move was decided on scores.</summary>
+    public int? FromScoreMs { get; init; }
+
+    /// <summary>The new path's score when the move was decided on scores.</summary>
+    public int? ToScoreMs { get; init; }
+}
+
 public sealed class V3PairLink
 {
     private enum LinkState
@@ -299,7 +316,7 @@ public sealed class V3PairLink
     public event Action<V3PairLink, LinkStatusChange>? StatusChanged;
 
     /// <summary>The pair moved to another path: old tunnel (null when first connecting), new tunnel, reason.</summary>
-    public event Action<V3PairLink, CnCNetTunnel?, CnCNetTunnel, string>? PathChanged;
+    public event Action<V3PairLink, LinkPathChange>? PathChanged;
 
     /// <summary>The measured round trip (ms) moved; raised at most once a second.</summary>
     public event Action<V3PairLink, int>? PingUpdated;
@@ -1053,7 +1070,7 @@ public sealed class V3PairLink
         {
             _failedLossTrials = 0;
             RecordDegradeSwitch(now);
-            Promote(trial, $"better route ({trialScore:F0} against {primaryScore:F0})", now);
+            Promote(trial, "better route", now, primaryScore, trialScore);
         }
         else
         {
@@ -1142,7 +1159,7 @@ public sealed class V3PairLink
             // An intermittent direct path would otherwise bounce the pair between it and the relay
             // for as long as it keeps coming back; the freeze stops that like any other flapping.
             RecordDegradeSwitch(now);
-            Promote(direct, $"direct connection ({directScore:F0} against {primaryScore:F0})", now);
+            Promote(direct, "direct connection", now, primaryScore, directScore);
         }
     }
 
@@ -1408,7 +1425,7 @@ public sealed class V3PairLink
         => confirmed.Where(p => p.RttMs.HasValue).OrderBy(p => p.GetScore(now, PACKET_LOSS_WEIGHT)).FirstOrDefault() ?? confirmed[0];
 
     /// <summary>Makes <paramref name="path"/> the pair's path. The decider announces it with a new epoch.</summary>
-    private void Promote(V3LinkPath path, string reason, long now)
+    private void Promote(V3LinkPath path, string reason, long now, double? fromScore = null, double? toScore = null)
     {
         var old = _primary;
 
@@ -1462,10 +1479,21 @@ public sealed class V3PairLink
             _sendTableNext = true;
         }
 
-        Logger.Log($"V3PairLink: {Remote.Name} now on {path.Tunnel.Name}{(old != null && old != path ? $" (was {old.Tunnel.Name})" : string.Empty)}: {reason}");
+        var change = new LinkPathChange
+        {
+            From = old?.Tunnel,
+            To = path.Tunnel,
+            Reason = reason,
+            FromScoreMs = fromScore.HasValue ? (int)Math.Round(fromScore.Value) : null,
+            ToScoreMs = toScore.HasValue ? (int)Math.Round(toScore.Value) : null
+        };
 
-        var oldTunnel = old?.Tunnel;
-        _pendingEvents.Add(() => PathChanged?.Invoke(this, oldTunnel, path.Tunnel, reason));
+        string scores = change.FromScoreMs.HasValue && change.ToScoreMs.HasValue
+            ? $" ({change.ToScoreMs} ms against {change.FromScoreMs} ms)"
+            : string.Empty;
+        Logger.Log($"V3PairLink: {Remote.Name} now on {path.Tunnel.Name}{(old != null && old != path ? $" (was {old.Tunnel.Name})" : string.Empty)}: {reason}{scores}");
+
+        _pendingEvents.Add(() => PathChanged?.Invoke(this, change));
 
         if (path.RttMs.HasValue)
             _pingMs = (int)Math.Round(path.RttMs.Value);
@@ -1867,7 +1895,10 @@ public sealed class V3PairLink
                     if (_state == LinkState.BringingUp)
                         RecordHandshakeOutcomes(_paths.Values.Where(p => p.Active).ToList(), now);
 
-                    Promote(target, reason, now);
+                    // Our own measurements of both paths, where we have them, for the lobby notice.
+                    double? fromScore = _primary?.RttMs.HasValue == true ? _primary.GetScore(now, PACKET_LOSS_WEIGHT) : null;
+                    double? toScore = target.RttMs.HasValue ? target.GetScore(now, PACKET_LOSS_WEIGHT) : null;
+                    Promote(target, reason, now, fromScore, toScore);
                 }
             }
         }

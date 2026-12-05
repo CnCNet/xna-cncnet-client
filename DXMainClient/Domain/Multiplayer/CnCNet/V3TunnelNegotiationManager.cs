@@ -185,7 +185,7 @@ public class V3TunnelNegotiationManager
             UserINISettings.Instance.EnableP2P, message => PostLinkEvent(() => host.SendTunnelTable(message)));
 
         link.StatusChanged += (l, change) => PostLinkEvent(() => HandleLinkStatus(l, change));
-        link.PathChanged += (l, from, to, reason) => PostLinkEvent(() => HandleLinkPathChanged(l, from, to, reason));
+        link.PathChanged += (l, change) => PostLinkEvent(() => HandleLinkPathChanged(l, change));
         link.PingUpdated += (l, ping) => PostLinkEvent(() => HandleLinkPing(l, ping));
 
         player.Link = link;
@@ -327,7 +327,7 @@ public class V3TunnelNegotiationManager
         host.OnNegotiationStateChanged();
     }
 
-    private void HandleLinkPathChanged(V3PairLink link, CnCNetTunnel? from, CnCNetTunnel to, string reason)
+    private void HandleLinkPathChanged(V3PairLink link, LinkPathChange change)
     {
         var v3Player = link.Remote;
         if (v3Player.Link != link || !_v3PlayerInfos.Contains(v3Player))
@@ -335,10 +335,15 @@ public class V3TunnelNegotiationManager
 
         // Only moves between paths are news; the first connection is reported by its status.
         // In game nobody can read the lobby, so the log has it.
-        if (from != null && !ProgramConstants.IsInGame)
+        if (change.From != null && !ProgramConstants.IsInGame)
         {
-            host.AddNotice(string.Format("Connection with {0} moved from {1} to {2} ({3}).".L10N("Client:Main:LinkPathChanged"),
-                v3Player.Name, from.Name, to.Name, reason), Color.Gray);
+            string notice = change.FromScoreMs.HasValue && change.ToScoreMs.HasValue
+                ? string.Format("Connection with {0} moved from {1} ({2} ms) to {3} ({4} ms): {5}.".L10N("Client:Main:LinkPathChangedWithPing"),
+                    v3Player.Name, change.From.Name, change.FromScoreMs, change.To.Name, change.ToScoreMs, change.Reason)
+                : string.Format("Connection with {0} moved from {1} to {2}: {3}.".L10N("Client:Main:LinkPathChanged"),
+                    v3Player.Name, change.From.Name, change.To.Name, change.Reason);
+
+            host.AddNotice(notice, Color.Gray);
         }
 
         var playerInfo = host.Players.FirstOrDefault(p => p.Name == v3Player.Name);
