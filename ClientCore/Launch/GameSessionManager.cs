@@ -24,8 +24,9 @@ public static class GameSessionManager
     public static event Action? GameStarted;
 
     /// <summary>
-    /// Raised when the game exits, on the thread the exit is detected on. Also raised on the
-    /// launching thread when the operating system fails to start the game process.
+    /// Raised when the game exits, on the thread the exit is detected on, and never before
+    /// <see cref="GameStarted"/>. Also raised on the launching thread when the operating system
+    /// fails to start the game process.
     /// </summary>
     public static event Action? GameExited;
 
@@ -46,10 +47,7 @@ public static class GameSessionManager
 
     internal static void OnGameStarted(GameSession session)
     {
-        // A game that exits right away may already have been reported as exited.
-        if (session.IsRunning)
-            Current = session;
-
+        Current = session;
         GameStarted?.Invoke();
     }
 
