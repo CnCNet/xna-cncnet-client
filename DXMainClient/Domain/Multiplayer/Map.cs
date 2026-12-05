@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -185,9 +184,17 @@ namespace DTAClient.Domain.Multiplayer
 
         /// <summary>
         /// The pixel coordinates of the map's player starting locations.
+        /// Always recomputed from waypoints so that WaypointLevels are applied correctly.
         /// </summary>
-        [JsonInclude]
+        [JsonIgnore]
         public List<Point> startingLocations;
+
+        /// <summary>
+        /// Terrain height of each waypoint's cell, from <see cref="MapTileData"/>.
+        /// Index matches the waypoints list. Null until tile data has been applied.
+        /// </summary>
+        [JsonIgnore]
+        public int[] WaypointLevels;
 
         [JsonInclude]
         public List<TeamStartMappingPreset> TeamStartMappingPresets = new List<TeamStartMappingPreset>();
@@ -288,6 +295,7 @@ namespace DTAClient.Domain.Multiplayer
                     if (parts.Length is < 3 or > 5)
                     {
                         Logger.Log($"Invalid format for ExtraTexture{i} in map " + BaseFilePath);
+                        i++;
                         continue;
                     }
 
@@ -401,16 +409,36 @@ namespace DTAClient.Domain.Multiplayer
             {
                 startingLocations = new List<Point>();
 
-                foreach (string waypoint in waypoints)
+                for (int i = 0; i < waypoints.Count; i++)
                 {
                     if (MainClientConstants.USE_ISOMETRIC_CELLS)
-                        startingLocations.Add(GetIsometricWaypointCoords(waypoint, actualSize, localSize, previewSize));
+                    {
+                        int levelOverride = WaypointLevels != null && i < WaypointLevels.Length
+                            ? WaypointLevels[i]
+                            : -1;
+                        startingLocations.Add(GetIsometricWaypointCoords(waypoints[i], actualSize, localSize, previewSize, levelOverride));
+                    }
                     else
-                        startingLocations.Add(GetTDRAWaypointCoords(waypoint, x, y, width, height, previewSize));
+                    {
+                        startingLocations.Add(GetTDRAWaypointCoords(waypoints[i], x, y, width, height, previewSize));
+                    }
                 }
             }
 
             return startingLocations;
+        }
+
+        /// <summary>
+        /// Applies tile data read from the map file: corrects start locations for terrain height
+        /// and adds the detected building icons.
+        /// </summary>
+        public void ApplyTileData(MapTileData tileData)
+        {
+            WaypointLevels = tileData.WaypointLevels;
+            startingLocations = null; // force recompute with correct levels
+
+            if (tileData.BuildingOverlays != null && tileData.BuildingOverlays.Count > 0)
+                extraTextures.AddRange(tileData.BuildingOverlays);
         }
 
         public Point MapPointToMapPreviewPoint(Point mapPoint, Point previewSize, int level)
@@ -507,9 +535,6 @@ namespace DTAClient.Domain.Multiplayer
                 {
                     Bases = Convert.ToInt32(Conversions.BooleanFromString(bases, false));
                 }
-
-                localSize = iniFile.GetStringValue("Map", "LocalSize", "0,0,0,0").Split(',');
-                actualSize = iniFile.GetStringValue("Map", "Size", "0,0,0,0").Split(',');
 
                 if (MainClientConstants.USE_ISOMETRIC_CELLS)
                 {
@@ -620,9 +645,15 @@ namespace DTAClient.Domain.Multiplayer
         {
             Encoding mapIniEncoding = MapCodeHelper.GetMapEncoding(CompleteFilePath);
 
-            var mapIni = new IniFile(CompleteFilePath, mapIniEncoding);
+            // Custom maps can come from other players, so don't let them include local INI files
+            var mapIni = new IniFile(CompleteFilePath, mapIniEncoding, applyBaseIni: Official);
 
-            if (!string.IsNullOrEmpty(ExtraININame))
+            // Custom maps can come from other players, so ignore an ExtraIniName that is not a plain file name in INI/Map Code
+            if (!string.IsNullOrEmpty(ExtraININame) && !Official && !IsPlainFileName(ExtraININame))
+            {
+                Logger.Log("Ignoring invalid ExtraIniName \"" + ExtraININame + "\" in custom map " + BaseFilePath);
+            }
+            else if (!string.IsNullOrEmpty(ExtraININame))
             {
                 string extraIniPath = SafePath.CombineFilePath(ProgramConstants.GamePath, "INI", "Map Code", ExtraININame);
                 Encoding extraIniEncoding = MapCodeHelper.GetMapEncoding(extraIniPath);
@@ -632,6 +663,9 @@ namespace DTAClient.Domain.Multiplayer
 
             return mapIni;
         }
+
+        private static bool IsPlainFileName(string fileName)
+            => fileName == fileName.ToWin32FileName() && fileName != "." && fileName != "..";
 
         /// <summary>Returns the spawn.ini [Settings] keys this map forces.</summary>
         public IReadOnlyList<KeyValuePair<string, string>> GetForcedSpawnIniOptions() => ForcedSpawnIniOptions;
@@ -680,49 +714,89 @@ namespace DTAClient.Domain.Multiplayer
         }
 
         /// <summary>
+        /// Extracts isometric cell (x, y) from the numeric part of a waypoint string (e.g. "102063").
+        /// Last 3 digits are X, the remainder is Y.
+        /// Returns (0, 0) if the string is too short or cannot be parsed.
+        /// </summary>
+        internal static (int x, int y) ParseWaypointCellCoords(string waypointNumStr)
+        {
+            if (waypointNumStr.Length < 4)
+                return (0, 0);
+            int xIdx = waypointNumStr.Length - 3;
+            int y = 0;
+            bool ok = int.TryParse(waypointNumStr.Substring(xIdx), NumberStyles.Integer, CultureInfo.InvariantCulture, out int x) &&
+                      int.TryParse(waypointNumStr.Substring(0, xIdx), NumberStyles.Integer, CultureInfo.InvariantCulture, out y);
+            return ok ? (x, y) : (0, 0);
+        }
+
+        /// <summary>
         /// Converts a waypoint's coordinate string into pixel coordinates on the preview image.
         /// </summary>
+        /// <param name="levelOverride">
+        /// When >= 0, overrides the level from the waypoint string (used when tile data
+        /// has been read from the map file). Pass -1 to use the level embedded in the waypoint string.
+        /// </param>
         /// <returns>The waypoint's location on the map preview as a point.</returns>
         private static Point GetIsometricWaypointCoords(string waypoint, string[] actualSizeValues, string[] localSizeValues,
-            Point previewSizePoint)
+            Point previewSizePoint, int levelOverride = -1)
         {
             string[] parts = waypoint.Split(',');
+            var (isoTileX, isoTileY) = ParseWaypointCellCoords(parts[0]);
 
-            int xCoordIndex = parts[0].Length - 3;
-
-            int isoTileY = Convert.ToInt32(parts[0].Substring(0, xCoordIndex), CultureInfo.InvariantCulture);
-            int isoTileX = Convert.ToInt32(parts[0].Substring(xCoordIndex), CultureInfo.InvariantCulture);
-
-            int level = 0;
-
-            if (parts.Length > 1)
-                level = Conversions.IntFromString(parts[1], 0);
+            int level = levelOverride >= 0
+                ? levelOverride
+                : (parts.Length > 1 ? Conversions.IntFromString(parts[1], 0) : 0);
 
             return GetIsoTilePixelCoord(isoTileX, isoTileY, actualSizeValues, localSizeValues, previewSizePoint, level);
         }
 
         private static Point GetIsoTilePixelCoord(int isoTileX, int isoTileY, string[] actualSizeValues, string[] localSizeValues, Point previewSizePoint, int level)
         {
-            int rx = isoTileX - isoTileY + Convert.ToInt32(actualSizeValues[2], CultureInfo.InvariantCulture) - 1;
-            int ry = isoTileX + isoTileY - Convert.ToInt32(actualSizeValues[2], CultureInfo.InvariantCulture) - 1;
+            if (!TryParseMapSizeValues(actualSizeValues, out int[] actualSize) ||
+                !TryParseMapSizeValues(localSizeValues, out int[] localSize))
+            {
+                return Point.Zero;
+            }
+
+            int rx = isoTileX - isoTileY + actualSize[2] - 1;
+            int ry = isoTileX + isoTileY - actualSize[2] - 1;
 
             int pixelPosX = rx * MainClientConstants.MAP_CELL_SIZE_X / 2;
             int pixelPosY = ry * MainClientConstants.MAP_CELL_SIZE_Y / 2 - level * MainClientConstants.MAP_CELL_SIZE_Y / 2;
 
-            pixelPosX = pixelPosX - (Convert.ToInt32(localSizeValues[0], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_X);
-            pixelPosY = pixelPosY - (Convert.ToInt32(localSizeValues[1], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_Y);
+            pixelPosX = pixelPosX - (localSize[0] * MainClientConstants.MAP_CELL_SIZE_X);
+            pixelPosY = pixelPosY - (localSize[1] * MainClientConstants.MAP_CELL_SIZE_Y);
 
             // Calculate map size
-            int mapSizeX = Convert.ToInt32(localSizeValues[2], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_X;
-            int mapSizeY = Convert.ToInt32(localSizeValues[3], CultureInfo.InvariantCulture) * MainClientConstants.MAP_CELL_SIZE_Y;
+            int mapSizeX = localSize[2] * MainClientConstants.MAP_CELL_SIZE_X;
+            int mapSizeY = localSize[3] * MainClientConstants.MAP_CELL_SIZE_Y;
+
+            if (mapSizeX <= 0 || mapSizeY <= 0)
+                return Point.Zero;
 
             double ratioX = Convert.ToDouble(pixelPosX) / mapSizeX;
             double ratioY = Convert.ToDouble(pixelPosY) / mapSizeY;
 
-            int pixelX = Convert.ToInt32(ratioX * previewSizePoint.X);
-            int pixelY = Convert.ToInt32(ratioY * previewSizePoint.Y);
+            int pixelX = Convert.ToInt32(Math.Clamp(ratioX * previewSizePoint.X, int.MinValue, int.MaxValue));
+            int pixelY = Convert.ToInt32(Math.Clamp(ratioY * previewSizePoint.Y, int.MinValue, int.MaxValue));
 
             return new Point(pixelX, pixelY);
+        }
+
+        private static bool TryParseMapSizeValues(string[] values, out int[] result)
+        {
+            result = new int[4];
+
+            if (values == null || values.Length < 4)
+                return false;
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (!int.TryParse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out result[i]))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -731,24 +805,8 @@ namespace DTAClient.Domain.Multiplayer
         public void OpenContainingFolder()
         {
             FileInfo mapFileInfo = SafePath.GetFile(CompleteFilePath);
-            if (!mapFileInfo.Exists)
-                return;
-
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                // https://stackoverflow.com/questions/13680415/how-to-open-explorer-with-a-specific-file-selected
-                ProcessLauncher.StartShellProcess("explorer.exe", $"/select,\"{mapFileInfo.FullName}\"");
-            }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-            {
-                // https://stackoverflow.com/questions/39214539/opening-finder-from-terminal-with-file-selected
-                ProcessLauncher.StartShellProcess("open", $"-R \"{mapFileInfo.FullName}\"");
-            }
-            else
-            {
-                // Linux: no standard way to select a file, just open the folder
-                ProcessLauncher.StartShellProcess(mapFileInfo.Directory?.FullName);
-            }
+            if (mapFileInfo.Exists)
+                ProcessLauncher.OpenContainingFolder(mapFileInfo.FullName);
         }
 
         public override bool Equals(object other)

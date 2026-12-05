@@ -222,6 +222,10 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private int GetTunnelRating(CnCNetTunnel tunnel)
         {
+            // A tunnel with an invalid client count or capacity gets the worst rating, so it is never picked automatically.
+            if (tunnel.MaxClients <= 0 || tunnel.Clients < 0 || tunnel.Clients > tunnel.MaxClients)
+                return int.MaxValue;
+
             double usageRatio = (double)tunnel.Clients / tunnel.MaxClients;
 
             if (usageRatio == 0)
@@ -229,7 +233,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
             usageRatio *= 100.0;
 
-            return Convert.ToInt32(Math.Pow(tunnel.Ping.Milliseconds, 2.0) * usageRatio);
+            return (int)Math.Min(Math.Pow(tunnel.Ping.Milliseconds, 2.0) * usageRatio, int.MaxValue);
         }
 
         public CnCNetTunnel GetSelectedTunnel()

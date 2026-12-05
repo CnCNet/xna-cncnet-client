@@ -18,11 +18,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers
         {
             if (message.StartsWith(CommandName))
             {
-                string intPart = message.Substring(CommandName.Length + 1);
-                int value;
-                bool success = int.TryParse(intPart, out value);
+                string intPart = message.Substring(CommandName.Length);
 
-                action(sender, value, innerAction);
+                if (int.TryParse(intPart, out int value))
+                    action(sender, value, innerAction);
+
                 return true;
             }
 

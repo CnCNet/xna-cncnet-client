@@ -28,6 +28,7 @@ internal class LANMessageDeduplicator : IDisposable
     // Background cleanup
     private readonly Timer cleanupTimer;
     private const double CLEANUP_INTERVAL_SECONDS = 30.0;
+    private const int MAX_UNEXPIRED_STORED_MESSAGE_IDS = 10000;
 
     private int disposed = 0;
 
@@ -107,6 +108,13 @@ internal class LANMessageDeduplicator : IDisposable
             // If no message ID provided, consider it not a duplicate
             // This maintains backward compatibility with old clients
             isDuplicate = false;
+            return;
+        }
+
+        // If we have reached the maximum number of stored message IDs, we skip adding new ones to avoid unbounded memory growth.
+        if (receivedMessageIds.Count >= MAX_UNEXPIRED_STORED_MESSAGE_IDS)
+        {
+            isDuplicate = receivedMessageIds.ContainsKey(messageId);
             return;
         }
 
