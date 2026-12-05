@@ -115,6 +115,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private bool gameSaved = false;
 
+        private DateTime gameStartTime;
+
         protected bool LastMapChangeWasInvalid { get; set; } = false;
 
         /// <summary>
@@ -295,6 +297,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (UserINISettings.Instance.StopGameLobbyMessageAudio)
                 sndMessageSound.Enabled = false;
 
+            gameStartTime = DateTime.Now;
             base.StartGame();
         }
 
@@ -303,7 +306,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (fsw != null)
                 fsw.EnableRaisingEvents = false;
 
-            HandleUnrenamedSave();
+            FileInfo unrenamedSave = SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET");
+
+            if (unrenamedSave.Exists && unrenamedSave.LastWriteTime >= gameStartTime)
+                HandleUnrenamedSave();
+
             gameSaved = false;
 
             PlayerInfo pInfo = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);

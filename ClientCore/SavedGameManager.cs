@@ -147,6 +147,7 @@ namespace ClientCore
                 if (tryCount > 40)
                 {
                     Logger.Log("Renaming saved game failed 40 times! Aborting.");
+                    saveRenameInProgress = false;
                     return;
                 }
 

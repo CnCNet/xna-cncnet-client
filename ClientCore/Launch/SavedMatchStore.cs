@@ -32,6 +32,9 @@ public static class SavedMatchStore
 
     private static readonly JsonSerializerOptions jsonOptions = new() { WriteIndented = true };
 
+    // The save watcher and the game's exit run on different threads and can both promote the pending match.
+    private static readonly object pendingLock = new();
+
     private static DirectoryInfo SavedGamesDirectory => SafePath.GetDirectory(ProgramConstants.GamePath, SAVED_GAMES_DIRECTORY);
 
     private static FileInfo MatchFile(DirectoryInfo directory) => SafePath.GetFile(directory.FullName, MATCH_FILE_NAME);
@@ -80,24 +83,27 @@ public static class SavedMatchStore
 
     internal static void PromotePending(DirectoryInfo directory)
     {
-        FileInfo pendingFile = PendingMatchFile(directory);
-
-        if (!pendingFile.Exists)
-            return;
-
-        try
+        lock (pendingLock)
         {
-            FileInfo matchFile = MatchFile(directory);
+            FileInfo pendingFile = PendingMatchFile(directory);
 
-            if (matchFile.Exists)
-                matchFile.Delete();
+            if (!pendingFile.Exists)
+                return;
 
-            pendingFile.MoveTo(matchFile.FullName);
-            Logger.Log("SavedMatchStore: stored the launch request of the saved match.");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Logger.Log("SavedMatchStore: could not store the launch request of the saved match: " + ex.Message);
+            try
+            {
+                FileInfo matchFile = MatchFile(directory);
+
+                if (matchFile.Exists)
+                    matchFile.Delete();
+
+                pendingFile.MoveTo(matchFile.FullName);
+                Logger.Log("SavedMatchStore: stored the launch request of the saved match.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Logger.Log("SavedMatchStore: could not store the launch request of the saved match: " + ex.Message);
+            }
         }
     }
 
@@ -109,23 +115,26 @@ public static class SavedMatchStore
 
     internal static void CompletePending(DateTime matchStartedAt, DirectoryInfo directory)
     {
-        bool saved = directory.Exists && directory.EnumerateFiles(MULTIPLAYER_SAVE_PATTERN)
-            .Append(SafePath.GetFile(directory.FullName, UNRENAMED_SAVE_FILE_NAME))
-            .Any(file => file.Exists && file.LastWriteTime >= matchStartedAt);
+        lock (pendingLock)
+        {
+            try
+            {
+                bool saved = directory.Exists && directory.EnumerateFiles(MULTIPLAYER_SAVE_PATTERN)
+                    .Append(SafePath.GetFile(directory.FullName, UNRENAMED_SAVE_FILE_NAME))
+                    .Any(file => file.Exists && file.LastWriteTime >= matchStartedAt);
 
-        if (saved)
-        {
-            PromotePending(directory);
-            return;
-        }
+                if (saved)
+                {
+                    PromotePending(directory);
+                    return;
+                }
 
-        try
-        {
-            PendingMatchFile(directory).Delete();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Logger.Log("SavedMatchStore: could not discard the unsaved match's launch request: " + ex.Message);
+                PendingMatchFile(directory).Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Logger.Log("SavedMatchStore: could not finish the match's launch request: " + ex.Message);
+            }
         }
     }
 
