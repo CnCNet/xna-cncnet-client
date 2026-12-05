@@ -228,7 +228,12 @@ public class V3TunnelNegotiationManager
     {
         link.Dispose(notice);
         tunnelHandler.LinkScheduler.Unregister(link);
-        tunnelHandler.CleanupP2PPair(link.Local.Id, link.Remote.Id);
+
+        // The direct routes are kept per pair of IDs, which a newer link to the same player shares.
+        bool replaced = tunnelHandler.LinkScheduler.Links.Any(l => l != link && !l.IsDisposed &&
+            l.Local.Id == link.Local.Id && l.Remote.Id == link.Remote.Id);
+        if (!replaced)
+            tunnelHandler.CleanupP2PPair(link.Local.Id, link.Remote.Id);
     }
 
     private void FlushDeferredLinkDisposals()
