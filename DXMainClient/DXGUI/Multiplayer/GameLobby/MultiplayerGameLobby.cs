@@ -147,7 +147,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             NegotiationTextures = new Texture2D[2]
             {
                 AssetLoader.LoadTexture("negotiating.png"),
-                AssetLoader.LoadTexture("negotiation-failed.png")
+                AssetLoader.LoadTexture("negotiationFailed.png")
             };
 
             InitPlayerOptionDropdowns();
@@ -497,6 +497,24 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 else
                     AddNotice("The game host has disabled completely random starting locations.".L10N("Client:Main:HostDisabledRandomStartLocation"));
             }
+        }
+
+        /// <summary>
+        /// Parses the difficulty index sent by the game host as text and applies it.
+        /// </summary>
+        protected void SetDifficultyFromHost(string value) =>
+            SetDifficultyFromHost(Conversions.IntFromString(value, ddDifficulty.SelectedIndex));
+
+        /// <summary>
+        /// Applies the difficulty index sent by the game host, ignoring indexes the drop-down doesn't have.
+        /// </summary>
+        protected void SetDifficultyFromHost(int index)
+        {
+            if (index < 0 || index >= ddDifficulty.Items.Count)
+                return;
+
+            ddDifficulty.SelectedIndex = index;
+            AddNotice(string.Format("The game host has set {0} to {1}".L10N("Client:Main:HostSetOption"), "Difficulty".L10N("Client:Main:DifficultyOptionName"), ddDifficulty.SelectedItem.Text));
         }
 
         /// <summary>
@@ -953,20 +971,25 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected virtual void GetReadyNotification()
         {
             AddNotice("The host wants to start the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyNotification"));
-            if (!IsHost && !Players.Find(p => p.Name == ProgramConstants.PLAYERNAME).Ready)
+
+            if (!IsHost && FindLocalPlayer()?.Ready == false)
                 sndGetReadySound.Play();
         }
 
         protected virtual void InsufficientPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with fewer than {1} players".L10N("Client:Main:InsufficientPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MinPlayers));
         }
 
         protected virtual void TooManyPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with more than {1} players.".L10N("Client:Main:TooManyPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MaxPlayers));
         }
@@ -1126,7 +1149,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 texture = negotiationStatus.Value switch
                 {
                     NegotiationStatus.InProgress => NegotiationTextures[0], // negotiating.png
-                    NegotiationStatus.Failed => NegotiationTextures[1],     // negotiation-failed.png
+                    NegotiationStatus.Failed => NegotiationTextures[1],     // negotiationFailed.png
                     NegotiationStatus.Succeeded => GetTextureForPing(pInfo.Ping), // Show ping icon on success
                     _ => GetTextureForPing(pInfo.Ping) // NotStarted or unknown
                 };

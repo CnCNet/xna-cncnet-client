@@ -4,11 +4,11 @@ This document describes optional, non-breaking changes. While not mandatory, ado
 
 Breaking changes are not covered here; see [Migration.md](Migration.md) instead.
 
-## 2.14.0
+## 3.0.0
 
 - The client now supports V3 tunnels, which allow automatic tunnel selection per pair of players, direct P2P connections, and switching to another tunnel during a game when the current one dies, or degrades. The default tunnel mode is Dynamic (V3) and P2P is disabled by default - configured through the options window.
 
-- A new "Enable direct P2P connections" checkbox is added to the CnCNet tab in the Options window. When enabled, the client will attempt to establish direct P2P connections with other players. This can improve latency and reduce server load, but may not work in all network environments.
+- A new "Allow P2P connections" checkbox is added to the CnCNet tab in the Options window. When enabled, the client will attempt to establish direct P2P connections with other players. This can improve latency and reduce server load, but may not work in all network environments.
 
 - The client now supports the Tiberian Dawn and Dune 2000 game type. Specify `[Settings]->ClientGameType=TD` or `[Settings]->ClientGameType=D2K` in `ClientDefinitions.ini` to use the corresponding game type.
 

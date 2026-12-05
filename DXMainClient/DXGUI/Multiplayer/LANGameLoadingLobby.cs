@@ -3,6 +3,7 @@ using ClientGUI;
 using DTAClient.Domain;
 using DTAClient.Domain.LAN;
 using DTAClient.Domain.Multiplayer;
+using DTAClient.Domain.Multiplayer.CnCNet;
 using DTAClient.Domain.Multiplayer.LAN;
 using DTAClient.DXGUI.Multiplayer.GameLobby;
 using DTAClient.Online;
@@ -23,6 +24,8 @@ namespace DTAClient.DXGUI.Multiplayer
     {
         private const double DROPOUT_TIMEOUT = 20.0;
         private const double GAME_BROADCAST_INTERVAL = 2.0;
+
+        private const int HANDSHAKE_TIMEOUT_MS = 10000;
 
         private const string OPTIONS_COMMAND = "OPTS";
         private const string GAME_LAUNCH_COMMAND = "START";
@@ -101,6 +104,7 @@ namespace DTAClient.DXGUI.Multiplayer
         private bool started = false;
         private volatile bool leaving;
         private int sessionId;
+        private readonly LANHandshakeLimiter handshakeLimiter = new LANHandshakeLimiter();
 
         public bool SetUp(bool isHost,
             IPEndPoint hostEndPoint, TcpClient client,
@@ -200,17 +204,39 @@ namespace DTAClient.DXGUI.Multiplayer
 
                 Logger.Log("New client connected from " + ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString());
 
+                if (!handshakeLimiter.TryBegin())
+                {
+                    Logger.Log("Dropping client because there are too many pending connections.");
+                    client.Close();
+                    continue;
+                }
+
                 LANPlayerInfo lpInfo = new LANPlayerInfo(encoding);
                 lpInfo.SetClient(client);
 
-                Thread thread = new Thread(new ParameterizedThreadStart(HandleClientConnection));
-                thread.Start(lpInfo);
+                Thread thread = new Thread(() =>
+                {
+                    try
+                    {
+                        HandleClientConnection(lpInfo);
+                    }
+                    finally
+                    {
+                        handshakeLimiter.End();
+                    }
+                })
+                {
+                    IsBackground = true
+                };
+                thread.Start();
             }
         }
 
         private void HandleClientConnection(object clientInfo)
         {
             var lpInfo = (LANPlayerInfo)clientInfo;
+
+            lpInfo.TcpClient.ReceiveTimeout = HANDSHAKE_TIMEOUT_MS;
 
             byte[] message = new byte[1024];
 
@@ -246,12 +272,16 @@ namespace DTAClient.DXGUI.Multiplayer
                 string name = parts[1].Trim();
                 int loadedGameId = Conversions.IntFromString(parts[2], -1);
 
-                if (parts[0] == "JOIN" && !string.IsNullOrEmpty(name)
+                if (parts[0] == "JOIN" && NameValidator.IsValidLANPlayerName(name)
                     && loadedGameId == this.loadedGameId)
                 {
                     lpInfo.Name = name;
 
+                    // Remove the read timeout set when the client was waiting for JOIN. Now that players have joined, they might be silent for much longer.
+                    lpInfo.TcpClient.ReceiveTimeout = 0;
+
                     AddCallback(new Action<LANPlayerInfo>(AddPlayer), lpInfo);
+
                     return;
                 }
 
@@ -395,6 +425,20 @@ namespace DTAClient.DXGUI.Multiplayer
                             commands.Add(msg.Substring(0, index));
                             msg = msg.Substring(index + 1);
                         }
+                    }
+
+                    if (overMessage.Length > ProgramConstants.LAN_MAX_MESSAGE_BUFFER_LENGTH)
+                    {
+                        Logger.Log("The server sent an oversized message.");
+                        overMessage = string.Empty;
+
+                        AddCallback(() =>
+                        {
+                            if (sessionId == mySessionId)
+                                LeaveGame();
+                        });
+
+                        break;
                     }
 
                     foreach (string cmd in commands)
@@ -601,6 +645,9 @@ namespace DTAClient.DXGUI.Multiplayer
                 string pName = parts[baseIndex];
                 bool ready = Conversions.IntFromString(parts[baseIndex + 1], -1) > 0;
                 string ipAddress = parts[baseIndex + 2];
+
+                if (!IPAddress.TryParse(ipAddress, out _))
+                    return;
 
                 LANPlayerInfo pInfo = new LANPlayerInfo(encoding);
                 pInfo.Name = pName;

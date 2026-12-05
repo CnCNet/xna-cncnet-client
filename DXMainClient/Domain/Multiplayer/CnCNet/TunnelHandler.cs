@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using ClientCore;
@@ -42,6 +43,12 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         private static readonly int[] SUPPORTED_TUNNEL_VERSIONS = [2, 3, CnCNetTunnel.MATCHMAKING_VERSION];
         private static TimeSpan tunnelRefreshInterval => TimeSpan.FromSeconds(CURRENT_TUNNEL_PING_INTERVAL);
 
+        // Each ping blocks a thread-pool thread until it is answered or times out, so limit how many run at once.
+        private const int MAX_CONCURRENT_PINGS = 16;
+        private static readonly SemaphoreSlim pingThrottle = new(MAX_CONCURRENT_PINGS, MAX_CONCURRENT_PINGS);
+
+        private const int MAX_TUNNELS = 1000;
+
         private readonly object _refreshLock = new();
         private bool _refreshInProgress = false;
         private readonly V3TunnelCommunicator _tunnelCommunicator;
@@ -66,7 +73,7 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             _p2pEndpointDiscovery = new P2PEndpointDiscovery(_tunnelCommunicator);
 
             _tunnelCommunicator.ProbeRequestReceived = AnswerProbeRequest;
-            _tunnelCommunicator.ProbeReportReceived = (reporterId, unreachable) => ProbeReportReceived?.Invoke(reporterId, unreachable);
+            _tunnelCommunicator.ProbeReportReceived = OnProbeReportReceived;
         }
 
         public List<CnCNetTunnel> Tunnels { get; private set; } = [];
@@ -118,7 +125,8 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
 
         /// <summary>
         /// A peer answered a pre-launch probe: its V3 ID and the V3 IDs of the players it cannot
-        /// currently reach. Raised on the communicator's receive thread.
+        /// currently reach. Raised on the communicator's receive thread, and only for a report
+        /// addressed to us that arrived on one of the reporter's own paths.
         /// </summary>
         public event Action<uint, List<uint>> ProbeReportReceived;
 
@@ -129,11 +137,14 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
 
         // Receive thread. Answered at once from the links' own state: every pair is monitored all
         // the time, so there is nothing to probe.
-        private void AnswerProbeRequest(uint requesterId, CnCNetTunnel tunnel)
+        private void AnswerProbeRequest(uint requesterId, uint receiverId, CnCNetTunnel tunnel)
         {
             var links = LinkScheduler.Links;
-            var requesterLink = links.FirstOrDefault(l => l.Remote.Id == requesterId && !l.IsDisposed);
-            if (requesterLink == null)
+            var requesterLink = FindLiveLink(links, receiverId, requesterId);
+
+            // Only answer on the requester's own path, so nobody else can ask for our state or
+            // make us send to a tunnel of their choosing.
+            if (requesterLink?.FindAcceptingPath(tunnel) == null)
                 return;
 
             var unreachable = links
@@ -147,6 +158,19 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
 
             _tunnelCommunicator.SendPacket(tunnel, requesterLink.Local.Id, requesterId, TunnelPacketType.ProbeReport, payload);
         }
+
+        // Receive thread.
+        private void OnProbeReportReceived(uint reporterId, uint receiverId, List<uint> unreachableIds, CnCNetTunnel tunnel)
+        {
+            var reporterLink = FindLiveLink(LinkScheduler.Links, receiverId, reporterId);
+            if (reporterLink?.FindAcceptingPath(tunnel) == null)
+                return;
+
+            ProbeReportReceived?.Invoke(reporterId, unreachableIds);
+        }
+
+        private static V3PairLink FindLiveLink(IEnumerable<V3PairLink> links, uint localId, uint remoteId)
+            => links.FirstOrDefault(l => !l.IsDisposed && l.Local.Id == localId && l.Remote.Id == remoteId);
 
         /// <summary>
         /// The relay tunnels this client may use for game traffic: every V3 tunnel, subject to the
@@ -337,15 +361,24 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
 
             return Task.Run(async () =>
             {
-                // One probe for the whole address; each tunnel then applies it to its own
-                // retention state, since they can have been unreachable for different lengths
-                // of time before being grouped here.
-                PingValue measuredPing = await tunnelsWithSameAddress[0].MeasurePingAsync().ConfigureAwait(false);
+                await pingThrottle.WaitAsync().ConfigureAwait(false);
 
-                foreach (var tunnel in tunnelsWithSameAddress)
+                try
                 {
-                    tunnel.ApplyPingResult(measuredPing, PING_RETAINED_FAILURES);
-                    DoTunnelPinged(tunnel.Address, tunnel.Port);
+                    // One probe for the whole address; each tunnel then applies it to its own
+                    // retention state, since they can have been unreachable for different lengths
+                    // of time before being grouped here.
+                    PingValue measuredPing = await tunnelsWithSameAddress[0].MeasurePingAsync().ConfigureAwait(false);
+
+                    foreach (var tunnel in tunnelsWithSameAddress)
+                    {
+                        tunnel.ApplyPingResult(measuredPing, PING_RETAINED_FAILURES);
+                        DoTunnelPinged(tunnel.Address, tunnel.Port);
+                    }
+                }
+                finally
+                {
+                    pingThrottle.Release();
                 }
             });
         }
@@ -469,6 +502,12 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             // skip first header item ("address;country;countrycode;name;password;clients;maxclients;official;latitude;longitude;version;distance")
             foreach (string serverInfo in serverList.Skip(1))
             {
+                if (returnValue.Count >= MAX_TUNNELS)
+                {
+                    Logger.Log($"Tunnel list has more than {MAX_TUNNELS} servers; ignoring the rest.");
+                    break;
+                }
+
                 try
                 {
                     CnCNetTunnel tunnel = CnCNetTunnel.Parse(serverInfo);
@@ -637,7 +676,8 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         /// Registers a P2P peer's endpoint with the communicator so packets from
         /// that address are dispatched correctly.
         /// </summary>
-        public void AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId) => _tunnelCommunicator.AddP2PTunnel(tunnel, localId, remoteId);
+        /// <returns>False if the endpoint was rejected.</returns>
+        public bool AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId) => _tunnelCommunicator.AddP2PTunnel(tunnel, localId, remoteId);
 
         /// <summary>
         /// Removes a player pair's P2P endpoints from the communicator's routing tables,

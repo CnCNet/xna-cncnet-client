@@ -81,6 +81,8 @@ public class V3TunnelCommunicator
     // Maximum size of a single UDP datagram payload, used to size the receive buffer.
     private const int MAX_DATAGRAM_SIZE = 65507;
 
+    private const int SHUTDOWN_JOIN_TIMEOUT_MS = 1000;
+
     private UdpClient? _udpClient;
     private Thread? _receiveThread;
     private volatile bool _running;
@@ -157,7 +159,8 @@ public class V3TunnelCommunicator
             Logger.Log("V3TunnelCommunicator: Shut down");
         }
 
-        receiveThread?.Join();
+        // Wait with a timeout: Shutdown can run on the UI thread while the receive thread waits for a UI-thread callback.
+        receiveThread?.Join(SHUTDOWN_JOIN_TIMEOUT_MS);
     }
 
     /// <summary>
@@ -253,7 +256,10 @@ public class V3TunnelCommunicator
                 if (keepEndpoint != null && ep.Equals(keepEndpoint))
                     continue;
 
-                if (_endpointToTunnel.TryRemove(ep, out var tunnel))
+                // Only remove the entry if it points to a P2P tunnel. A relay tunnel can have the
+                // same endpoint and must keep its entry.
+                if (_endpointToTunnel.TryGetValue(ep, out var tunnel) && tunnel is P2PTunnel &&
+                    _endpointToTunnel.TryRemove(ep, out _))
                 {
                     _tunnelToEndpoint.TryRemove(tunnel, out _);
                     removed++;
@@ -452,10 +458,19 @@ public class V3TunnelCommunicator
     /// are used to auto-learn additional endpoints if the peer sends from an address that
     /// wasn't in the original candidate list.
     /// </summary>
-    public void AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId)
+    /// <returns>False if the endpoint was rejected.</returns>
+    public bool AddP2PTunnel(P2PTunnel tunnel, uint localId, uint remoteId)
     {
         if (!IsInitialized)
-            return;
+            return false;
+
+        // Candidates come from the remote player, so never let one replace a relay tunnel
+        // that has the same endpoint.
+        if (_endpointToTunnel.TryGetValue(tunnel.PeerEndpoint, out CnCNetTunnel? existing) && existing is not P2PTunnel)
+        {
+            Logger.Log($"V3TunnelCommunicator: Ignoring P2P candidate {tunnel.PeerEndpoint} that matches relay tunnel {existing.Name}");
+            return false;
+        }
 
         bool isNewPath = _tunnelToEndpoint.TryAdd(tunnel, tunnel.PeerEndpoint);
         _endpointToTunnel[tunnel.PeerEndpoint] = tunnel;
@@ -465,6 +480,8 @@ public class V3TunnelCommunicator
 
         _p2pPeerNames[(localId, remoteId)] = tunnel.PeerName;
         _p2pEndpointsByPair.GetOrAdd((localId, remoteId), _ => new ConcurrentDictionary<IPEndPoint, byte>())[tunnel.PeerEndpoint] = 0;
+
+        return true;
     }
 
     /// <summary>
@@ -574,16 +591,17 @@ public class V3TunnelCommunicator
 
     /// <summary>
     /// Invoked on the receive thread when a peer asks which of our pairs are currently
-    /// unreachable (pre-launch connectivity check): the requester's V3 ID and the tunnel the
-    /// request arrived from (used to send the report back).
+    /// unreachable (pre-launch connectivity check): the requester's V3 ID, the V3 ID the request
+    /// is addressed to and the tunnel it arrived from (used to send the report back).
     /// </summary>
-    public Action<uint, CnCNetTunnel>? ProbeRequestReceived { get; set; }
+    public Action<uint, uint, CnCNetTunnel>? ProbeRequestReceived { get; set; }
 
     /// <summary>
     /// Invoked on the receive thread when a peer reports its probe result: the
-    /// reporter's V3 ID and the V3 IDs of peers it could not reach.
+    /// reporter's V3 ID, the V3 ID the report is addressed to, the V3 IDs of peers the
+    /// reporter could not reach and the tunnel the report arrived through.
     /// </summary>
-    public Action<uint, List<uint>>? ProbeReportReceived { get; set; }
+    public Action<uint, uint, List<uint>, CnCNetTunnel>? ProbeReportReceived { get; set; }
 
     private void ProcessReceivedPacket(ReadOnlyMemory<byte> data, long receivedTime, CnCNetTunnel tunnel)
     {
@@ -605,7 +623,7 @@ public class V3TunnelCommunicator
             // the one whose handler would otherwise receive them.
             if (parsed.NegotiationType == TunnelPacketType.ProbeRequest)
             {
-                ProbeRequestReceived?.Invoke(parsed.SenderId, tunnel);
+                ProbeRequestReceived?.Invoke(parsed.SenderId, parsed.ReceiverId, tunnel);
                 return;
             }
 
@@ -615,7 +633,7 @@ public class V3TunnelCommunicator
                 for (int i = 0; i + 4 <= parsed.Payload.Length; i += 4)
                     unresponsiveIds.Add(BinaryPrimitives.ReadUInt32LittleEndian(parsed.Payload.Span[i..]));
 
-                ProbeReportReceived?.Invoke(parsed.SenderId, unresponsiveIds);
+                ProbeReportReceived?.Invoke(parsed.SenderId, parsed.ReceiverId, unresponsiveIds, tunnel);
                 return;
             }
 

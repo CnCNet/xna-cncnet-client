@@ -58,7 +58,15 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
                 string[] detailedAddress = address.Split(new char[] { ':' });
 
                 tunnel.Address = detailedAddress[0];
+
+                if (!IPAddress.TryParse(tunnel.Address, out _))
+                    throw new FormatException($"Invalid tunnel address '{tunnel.Address}'");
+
                 tunnel.Port = int.Parse(detailedAddress[1]);
+
+                if (tunnel.Port <= IPEndPoint.MinPort || tunnel.Port > IPEndPoint.MaxPort)
+                    throw new FormatException($"Invalid tunnel port '{tunnel.Port}'");
+
                 tunnel.Country = parts[1];
                 tunnel.CountryCode = parts[2];
                 tunnel.Name = parts[3];
@@ -336,6 +344,13 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
                         : PingValue.Unknown;
                 }
                 catch (PingException ex)
+                {
+                    Logger.Log($"Caught an exception when pinging {Name} tunnel server: {ex.ToString()}");
+                    return PingValue.Unknown;
+                }
+                // Not only PingException: Wine Mono throws a bare SocketException when raw ICMP sockets are not permitted.
+                // Leave the result unknown instead of failing the ping task.
+                catch (Exception ex)
                 {
                     Logger.Log($"Caught an exception when pinging {Name} tunnel server: {ex.ToString()}");
                     return PingValue.Unknown;

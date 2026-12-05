@@ -407,6 +407,9 @@ public class V3TunnelNegotiationManager
     /// </summary>
     public void HandleNegotiationReportMessage(string sender, string data)
     {
+        if (host.Players.All(p => p.Name != sender))
+            return;
+
         foreach (var entry in data.Split('|'))
         {
             string[] parts = entry.Split(':');
@@ -417,7 +420,7 @@ public class V3TunnelNegotiationManager
                 continue;
 
             var v3Player = _v3PlayerInfos.FirstOrDefault(p => p.Id == id);
-            if (v3Player == null)
+            if (v3Player == null || v3Player.Name == sender)
                 continue;
 
             if (!int.TryParse(parts[1], out int statusInt) || !Enum.IsDefined(typeof(NegotiationStatus), statusInt))
@@ -660,7 +663,7 @@ public class V3TunnelNegotiationManager
         // The lobby can change while the check runs (join/leave, renegotiation).
         if (!AreAllNegotiationsSuccessful())
         {
-            host.AddNotice("Player connections changed during the check; launch cancelled.".L10N("Client:Main:LaunchCheckStateChanged"), Color.Yellow);
+            host.AddNotice("Player connections changed during the check. Launch cancelled.".L10N("Client:Main:LaunchCheckStateChanged"), Color.Yellow);
             return;
         }
 

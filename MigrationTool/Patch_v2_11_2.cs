@@ -10,8 +10,9 @@ internal class Patch_v2_11_2 : Patch
 {
     public Patch_v2_11_2(string clientPath) : base(clientPath)
     {
-        ClientVersion = Version.v2_11_2;
     }
+
+    public override ClientVersion PatchVersion => ClientVersion.V2_11_2;
 
     public override void Apply()
     {
@@ -30,8 +31,8 @@ internal class Patch_v2_11_2 : Patch
         }
 
         // Add ClientDefinitions.ini->[Settings]->ShowDevelopmentBuildWarnings
-        AddKeyWithLog(clientDefsIni, "Settings", "ShowDevelopmentBuildWarnings", "true");
-        clientDefsIni.WriteIniFile();
+        if (AddKeyWithLog(clientDefsIni, "Settings", "ShowDevelopmentBuildWarnings", "true"))
+            clientDefsIni.WriteIniFile();
 
     }
 }

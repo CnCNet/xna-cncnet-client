@@ -225,6 +225,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private MatchStatistics matchStatistics;
 
+        private bool gameProcessExitQueued;
+
         private bool disableGameOptionUpdateBroadcast = false;
 
         protected EventHandler<MultiplayerNameRightClickedEventArgs> MultiplayerNameRightClicked;
@@ -699,9 +701,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 PlayerExtraOptionsPanel.Enable();
         }
 
-        protected void ApplyPlayerExtraOptions(string sender, string message)
+        protected virtual void ApplyPlayerExtraOptions(string sender, string message)
         {
-            var playerExtraOptions = PlayerExtraOptions.FromMessage(message);
+            PlayerExtraOptions playerExtraOptions;
+            try
+            {
+                playerExtraOptions = PlayerExtraOptions.FromMessage(message);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"Ignoring invalid player extra options from {sender ?? "the host"}: {ex.Message}");
+                return;
+            }
 
             if (PlayerExtraOptionsPanel != null)
             {
@@ -1611,13 +1622,19 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 // Co-Op map disallowed side logic
 
                 foreach (int disallowedSideIndex in GameModeMap.CoopInfo.DisallowedPlayerSides)
-                    returnValue[disallowedSideIndex] = true;
+                {
+                    if (disallowedSideIndex >= 0 && disallowedSideIndex < SideCount)
+                        returnValue[disallowedSideIndex] = true;
+                }
             }
 
             if (GameMode != null)
             {
                 foreach (int disallowedSideIndex in GameMode.DisallowedPlayerSides)
-                    returnValue[disallowedSideIndex] = true;
+                {
+                    if (disallowedSideIndex >= 0 && disallowedSideIndex < SideCount)
+                        returnValue[disallowedSideIndex] = true;
+                }
             }
 
             foreach (var checkBox in CheckBoxes)
@@ -2272,7 +2289,41 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             UpdateDiscordPresence(true);
         }
 
-        private void GameProcessExited_Callback() => AddCallback(new Action(GameProcessExited), null);
+        /// <summary>Starts the game, showing a lobby notice instead of crashing the client if that fails.</summary>
+        protected void StartGameOrShowError()
+        {
+            gameProcessExitQueued = false;
+
+            try
+            {
+                StartGame();
+            }
+            catch (Exception ex)
+            {
+                HandleGameStartFailure(ex);
+            }
+        }
+
+        private void HandleGameStartFailure(Exception ex)
+        {
+            Logger.Log($"Launching the game failed: {ex}");
+
+            // A game process that started, or whose exit is already queued, runs GameProcessExited by itself.
+            if (GameProcessLogic.IsGameProcessRunning || gameProcessExitQueued)
+                return;
+
+            // No match was played, so keep it out of the statistics.
+            matchStatistics = null;
+            GameProcessExited();
+
+            AddNotice(string.Format("Failed to launch the game: {0}".L10N("Client:Main:GameLaunchFailed"), ex.Message), Color.Red);
+        }
+
+        private void GameProcessExited_Callback()
+        {
+            gameProcessExitQueued = true;
+            AddCallback(new Action(GameProcessExited), null);
+        }
 
         protected virtual void GameProcessExited()
         {
@@ -2285,6 +2336,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             Logger.Log("GameProcessExited: Adding match to statistics.");
 
             StatisticsManager.Instance.AddMatchAndSaveDatabase(true, matchStatistics);
+
+            // Clear the saved match so a later call of this method without a new StartGame doesn't add it to the statistics database again
+            matchStatistics = null;
 
             ClearReadyStatuses();
 
@@ -2692,7 +2746,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 // Co-Op map disallowed color logic
                 foreach (int disallowedColorIndex in GameModeMap.CoopInfo.DisallowedPlayerColors)
                 {
-                    if (disallowedColorIndex >= MPColors.Count)
+                    if (disallowedColorIndex < 0 || disallowedColorIndex >= MPColors.Count)
                         continue;
 
                     foreach (var ddColor in ddPlayerColors)
