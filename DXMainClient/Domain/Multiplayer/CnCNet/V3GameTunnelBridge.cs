@@ -117,16 +117,9 @@ public class V3GameTunnelBridge
                 return true;
             }
 
+            // A sender's count never restarts within one bridge, so anything older than the window
+            // is a late copy of something already delivered or skipped.
             int behind = -ahead;
-
-            // Far behind the window is a sender that restarted its count, not a duplicate.
-            if (behind >= 1024)
-            {
-                _newest = sequence;
-                _seen = 1;
-                return true;
-            }
-
             if (behind >= 64)
                 return false;
 
