@@ -110,10 +110,24 @@ public static class GameProcessHost
         if (Environment.ProcessorCount > 1 && SingleCoreAffinity
             && (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux)))
         {
-            process.ProcessorAffinity = (IntPtr)2;
+            try
+            {
+                process.ProcessorAffinity = (IntPtr)2;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("GameProcessHost: Could not set the game's processor affinity: " + ex.Message);
+            }
         }
 
-        GameSessionManager.OnGameStarted(session);
+        try
+        {
+            GameSessionManager.OnGameStarted(session);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("GameProcessHost: A game-started handler failed: " + ex);
+        }
 
         Logger.Log("Waiting for qres.dat or " + gameExecutableName + " to exit.");
 
