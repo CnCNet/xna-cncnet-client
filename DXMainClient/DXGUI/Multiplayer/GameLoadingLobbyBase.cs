@@ -301,6 +301,13 @@ namespace DTAClient.DXGUI.Multiplayer
             }
 
             string savedSpawnIniPath = SafePath.CombineFilePath(ProgramConstants.GamePath, "Saved Games", "spawnSG.ini");
+            if (!File.Exists(savedSpawnIniPath))
+            {
+                Logger.Log("LoadGame: " + savedSpawnIniPath + " does not exist.");
+                AddNotice(string.Format("Unable to load the game: {0} is missing.".L10N("Client:Main:SpawnSGMissing"), savedSpawnIniPath), Color.Red);
+                return;
+            }
+
             PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
 
             if (localPlayer == null)
