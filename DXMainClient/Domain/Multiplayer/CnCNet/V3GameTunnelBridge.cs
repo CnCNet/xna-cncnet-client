@@ -25,6 +25,9 @@ namespace DTAClient.Domain.Multiplayer.CnCNet;
 /// 2-byte sequence number after the game's payload, and the receiving bridge drops any sequence
 /// number it has already delivered before stripping the trailer and passing the datagram on. The
 /// game never sees the trailer or the duplicates.</para>
+///
+/// <para>In static mode there are no links: every player's traffic goes through the tunnel the
+/// host chose, unframed, as it always has.</para>
 /// </remarks>
 public class V3GameTunnelBridge
 {
@@ -43,6 +46,7 @@ public class V3GameTunnelBridge
     private readonly byte[] _sendBuffer = new byte[MAX_DATAGRAM_SIZE];
 
     private readonly uint _localId;
+    private readonly bool _useLinks;
     private readonly List<V3PlayerInfo> _otherPlayers;
     private readonly ushort[] _nextSequence;
     private readonly DuplicateFilter[] _duplicateFilters;
@@ -55,13 +59,18 @@ public class V3GameTunnelBridge
     private bool _loggedTransientReceiveError;
     public bool IsRunning => _isRunning;
 
+    /// <param name="useLinks">True in dynamic mode, where each pair's link chooses its paths and
+    /// datagrams carry the sequence trailer. False in static mode, where each player's assigned
+    /// tunnel is used and datagrams are sent as they are.</param>
     public V3GameTunnelBridge(
         uint localId,
         UdpClient localGameClient,
         List<V3PlayerInfo> allPlayers,
-        TunnelHandler tunnelHandler)
+        TunnelHandler tunnelHandler,
+        bool useLinks)
     {
         _localId = localId;
+        _useLinks = useLinks;
         _tunnelHandler = tunnelHandler;
         _localGameClient = localGameClient;
         _otherPlayers = allPlayers.Where(p => p.Id != _localId).ToList();
@@ -209,19 +218,32 @@ public class V3GameTunnelBridge
         if (index < 0)
             return;
 
-        var path = _otherPlayers[index].Link?.FindAcceptingPath(tunnel);
-        if (path == null)
-            return;
+        ReadOnlyMemory<byte> datagram;
+        if (_useLinks)
+        {
+            var path = _otherPlayers[index].Link?.FindAcceptingPath(tunnel);
+            if (path == null)
+                return;
 
-        // Game data is proof of life too, so it counts towards the path's liveness and loss.
-        path.CountReceived(V3Clock.NowMs);
+            // Game data is proof of life too, so it counts towards the path's liveness and loss.
+            path.CountReceived(V3Clock.NowMs);
 
-        if (payload.Length <= TRAILER_SIZE)
-            return;
+            if (payload.Length <= TRAILER_SIZE)
+                return;
 
-        ushort sequence = BinaryPrimitives.ReadUInt16LittleEndian(payload.Span[^TRAILER_SIZE..]);
-        if (!_duplicateFilters[index].Accept(sequence))
-            return;
+            ushort sequence = BinaryPrimitives.ReadUInt16LittleEndian(payload.Span[^TRAILER_SIZE..]);
+            if (!_duplicateFilters[index].Accept(sequence))
+                return;
+
+            datagram = payload[..^TRAILER_SIZE];
+        }
+        else
+        {
+            if (_otherPlayers[index].Tunnel != tunnel)
+                return;
+
+            datagram = payload;
+        }
 
         var gameEndpoint = _gameEndpoint;
         if (gameEndpoint == null)
@@ -236,7 +258,6 @@ public class V3GameTunnelBridge
         try
         {
             // Forward straight from the received buffer to avoid copying every game packet.
-            var datagram = payload[..^TRAILER_SIZE];
             if (MemoryMarshal.TryGetArray(datagram, out ArraySegment<byte> segment))
                 gameSocket.SendTo(segment.Array!, segment.Offset, segment.Count, SocketFlags.None, gameEndpoint);
             else
@@ -362,6 +383,13 @@ public class V3GameTunnelBridge
     private void SendToPlayer(int index, int received)
     {
         var recipient = _otherPlayers[index];
+
+        if (!_useLinks)
+        {
+            SendToAssignedTunnel(index, recipient, received);
+            return;
+        }
+
         var paths = recipient.Link?.SendPaths;
 
         if (paths == null || paths.Length == 0)
@@ -387,5 +415,28 @@ public class V3GameTunnelBridge
             _tunnelHandler.SendRawPacket(path.Tunnel, _sendBuffer, length);
             path.CountSent();
         }
+    }
+
+    /// <summary>Static mode: sends the datagram, without a trailer, through the player's assigned tunnel.</summary>
+    private void SendToAssignedTunnel(int index, V3PlayerInfo recipient, int received)
+    {
+        var tunnel = recipient.Tunnel;
+        if (tunnel == null)
+        {
+            if (!_loggedNoPath[index])
+            {
+                _loggedNoPath[index] = true;
+                Logger.Log($"V3GameTunnelBridge: Cannot send to {recipient.Name} - no tunnel assigned");
+            }
+
+            return;
+        }
+
+        _loggedNoPath[index] = false;
+
+        BinaryPrimitives.WriteUInt32LittleEndian(_sendBuffer, _localId);
+        BinaryPrimitives.WriteUInt32LittleEndian(_sendBuffer.AsSpan(4), recipient.Id);
+
+        _tunnelHandler.SendRawPacket(tunnel, _sendBuffer, HEADER_SIZE + received);
     }
 }

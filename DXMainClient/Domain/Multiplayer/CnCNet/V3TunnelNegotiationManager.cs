@@ -950,7 +950,7 @@ public class V3TunnelNegotiationManager
         if (!TryReserveGamePort())
             return false;
 
-        tunnelHandler.StartGameBridge(localV3Player.Id, _v3PlayerInfos);
+        tunnelHandler.StartGameBridge(localV3Player.Id, _v3PlayerInfos, useLinks: host.TunnelMode == TunnelMode.V3Dynamic);
         return true;
     }
 

@@ -620,14 +620,14 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             _localGameSocket = null;
         }
 
-        public V3GameTunnelBridge StartGameBridge(uint localId, List<V3PlayerInfo> allPlayers)
+        public V3GameTunnelBridge StartGameBridge(uint localId, List<V3PlayerInfo> allPlayers, bool useLinks)
         {
             StopGameBridge();
 
             if (_localGameSocket == null)
                 throw new InvalidOperationException("StartGameBridge: no local game port has been reserved.");
 
-            GameTunnelBridge = new V3GameTunnelBridge(localId, _localGameSocket, allPlayers, this);
+            GameTunnelBridge = new V3GameTunnelBridge(localId, _localGameSocket, allPlayers, this, useLinks);
             GameTunnelBridge.Start();
 
             return GameTunnelBridge;
