@@ -80,6 +80,7 @@ namespace DTAClient.DXGUI.Multiplayer
 
         private int uniqueGameId = 0;
         private DateTime gameLoadTime;
+        private bool gameLaunched;
 
         public override void Initialize()
         {
@@ -328,6 +329,7 @@ namespace DTAClient.DXGUI.Multiplayer
             gameLoadTime = DateTime.Now;
 
             LaunchResult result = GameSessionManager.Launcher.Launch(request);
+            gameLaunched = result.Succeeded;
 
             if (result.Succeeded)
             {
@@ -357,7 +359,7 @@ namespace DTAClient.DXGUI.Multiplayer
 
             var matchStatistics = StatisticsManager.Instance.GetMatchWithGameID(uniqueGameId);
 
-            if (matchStatistics != null)
+            if (gameLaunched && matchStatistics != null)
             {
                 int oldLength = matchStatistics.LengthInSeconds;
                 int newLength = matchStatistics.LengthInSeconds +
