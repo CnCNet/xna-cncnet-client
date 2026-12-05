@@ -83,6 +83,9 @@ public class V3TunnelCommunicator
 
     private const int SHUTDOWN_JOIN_TIMEOUT_MS = 1000;
 
+    // Advertised and auto-learned direct endpoints kept for one pair.
+    private const int MAX_P2P_ENDPOINTS_PER_PAIR = 24;
+
     private UdpClient? _udpClient;
     private Thread? _receiveThread;
     private volatile bool _running;
@@ -697,9 +700,10 @@ public class V3TunnelCommunicator
     /// <summary>
     /// When a negotiation packet arrives from an endpoint not in <see cref="_endpointToTunnel"/>,
     /// attempts to match it to a known P2P pair by sender/receiver ID and — if found — registers
-    /// the unexpected source address as an additional P2P path and dispatches the packet.
-    /// This handles peers whose actual sending IP differs from their advertised candidates
-    /// (e.g. a mobile hotspot whose local adapter IP was not enumerated by <see cref="P2PEndpointDiscovery"/>).
+    /// the unexpected source endpoint as an additional P2P path and dispatches the packet.
+    /// This handles peers whose NAT sends from a different port than the one they advertised.
+    /// Only addresses the peer advertised are learned, and only a few ports each: the IDs in
+    /// a packet prove nothing, so anyone else could otherwise add a path of their own.
     /// </summary>
     /// <returns><c>true</c> if the packet was dispatched; <c>false</c> if it remains unrecognised.</returns>
     private bool TryAutoLearnAndDispatch(ReadOnlyMemory<byte> data, long receivedTime, IPEndPoint remoteEndpoint)
@@ -711,6 +715,13 @@ public class V3TunnelCommunicator
         var handlerKey = (parsed.ReceiverId, parsed.SenderId);
         if (!_p2pPeerNames.TryGetValue(handlerKey, out var peerName))
             return false;
+
+        if (!_p2pEndpointsByPair.TryGetValue(handlerKey, out var pairEndpoints) ||
+            pairEndpoints.Count >= MAX_P2P_ENDPOINTS_PER_PAIR ||
+            !pairEndpoints.Keys.Any(ep => ep.Address.Equals(remoteEndpoint.Address)))
+        {
+            return false;
+        }
 
         // ReceiveFrom reuses its EndPoint instance for consecutive packets from the same
         // source, so snapshot the endpoint before storing it as a long-lived routing key —

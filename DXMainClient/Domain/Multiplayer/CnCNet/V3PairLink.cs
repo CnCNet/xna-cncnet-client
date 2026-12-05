@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -152,6 +153,18 @@ public sealed class V3PairLink
     /// <summary>Most ping table entries carried in one heartbeat, keeping it under 1024 bytes with every other section.</summary>
     private const int MAX_HEARTBEAT_TABLE_ENTRIES = 100;
 
+    // The peer's candidates make us send heartbeats to the addresses they name, so cap them.
+    // Real clients list one address per local IPv4 adapter plus their public one.
+    private const int MAX_DIRECT_PATHS = 16;
+
+    // A peer's restart starts the exchange over; real restarts are seconds apart at the least.
+    private const long PEER_RESTART_MIN_INTERVAL_MS = 2000;
+
+    // Each tunnel change the decider announces moves the pair and shows a lobby notice. Real
+    // changes are far rarer than this, so more are ignored rather than let a peer flood the lobby.
+    private const int MAX_PEER_SWITCHES = 10;
+    private const long PEER_SWITCH_WINDOW_MS = 60_000;
+
     /// <summary>Lobby load probe: duration (ms), interval between filler packets (ms) and filler size (bytes).</summary>
     private const int LOAD_PROBE_DURATION_MS = 3000;
     private const int LOAD_PROBE_INTERVAL_MS = 33;
@@ -227,6 +240,11 @@ public sealed class V3PairLink
     private bool _peerP2P;
     private bool _peerHasOurCandidates;
     private bool _havePeerCandidates;
+    private string? _lastPeerCandidates;
+    private readonly HashSet<IPAddress> _peerCandidateAddresses = [];
+    private long _lastPeerRestartMs = long.MinValue;
+    private readonly Queue<long> _peerSwitchesMs = new();
+    private bool _loggedPeerSwitchLimit;
 
     private List<IPEndPoint>? _localCandidates;
     private bool _gathering;
@@ -1165,8 +1183,21 @@ public sealed class V3PairLink
     {
         _havePeerCandidates = true;
 
+        // The peer repeats its list every second until it hears we have it.
+        string key = string.Join(",", endpoints);
+        if (key == _lastPeerCandidates)
+            return;
+
+        _lastPeerCandidates = key;
+
         foreach (var endpoint in endpoints.Take(6))
         {
+            if (endpoint.Port == 0 || !IsUsableP2PAddress(endpoint.Address))
+            {
+                Logger.Log($"V3PairLink: Ignoring invalid P2P candidate {endpoint} from {Remote.Name}");
+                continue;
+            }
+
             var tunnel = new P2PTunnel(endpoint, Remote.Name);
             if (_paths.TryGetValue(tunnel, out var existing))
             {
@@ -1177,9 +1208,32 @@ public sealed class V3PairLink
                 continue;
             }
 
-            _tunnelHandler.AddP2PTunnel(tunnel, Local.Id, Remote.Id);
+            if (_paths.Keys.Count(t => t.IsDirect) >= MAX_DIRECT_PATHS)
+            {
+                Logger.Log($"V3PairLink: Ignoring P2P candidate {endpoint} from {Remote.Name}: too many direct paths");
+                continue;
+            }
+
+            // Rejected if it is a relay's endpoint: a candidate must never replace a relay route.
+            if (!_tunnelHandler.AddP2PTunnel(tunnel, Local.Id, Remote.Id))
+                continue;
+
+            _peerCandidateAddresses.Add(endpoint.Address);
             ActivatePath(tunnel, now);
         }
+    }
+
+    private static bool IsUsableP2PAddress(IPAddress ip)
+    {
+        // IPv6 is not supported yet.
+        if (ip.AddressFamily != AddressFamily.InterNetwork)
+            return false;
+
+        byte[] address = ip.GetAddressBytes();
+        return address[0] != 0 &&                              // 0.0.0.0/8
+               address[0] != 127 &&                            // loopback
+               !(address[0] == 169 && address[1] == 254) &&     // link-local
+               address[0] < 224;                                // multicast, reserved and broadcast
     }
 
     #endregion
@@ -1621,14 +1675,20 @@ public sealed class V3PairLink
             TunnelTableExchange? exchange;
             lock (_lock)
             {
+                // Tables come through the matchmaking servers or the pair's own paths.
+                if (!tunnel.IsMatchmaking && !_paths.ContainsKey(tunnel))
+                    return;
+
+                long now = V3Clock.NowMs;
+
                 // The peer is trying again while we wait out our own retry delay, or has started
                 // over while we still think we are connected: join in now. Never mid-game, which
                 // needs the current path.
                 if (packetType == TunnelPacketType.TunnelList && IsDecider && !_inGame &&
                     (_state == LinkState.WaitingRetry ||
-                     (_state is LinkState.BringingUp or LinkState.Connected && IsNewAttempt(payload.Span))))
+                     (_state is LinkState.BringingUp or LinkState.Connected && IsNewAttempt(payload.Span) && TryAcceptPeerRestart(now))))
                 {
-                    StartExchange(V3Clock.NowMs);
+                    StartExchange(now);
                 }
 
                 exchange = _exchange;
@@ -1646,11 +1706,29 @@ public sealed class V3PairLink
 
             long now = V3Clock.NowMs;
 
+            V3Heartbeat? heartbeat = null;
+            if (packetType == TunnelPacketType.Heartbeat)
+            {
+                if (!V3Heartbeat.TryDecode(payload.Span, out heartbeat))
+                    return;
+
+                // Left over from an earlier attempt with this player, still in flight, or not
+                // from the player at all: only the two of us know the session.
+                if (heartbeat.Session != _session)
+                    return;
+            }
+
             if (!_paths.TryGetValue(tunnel, out var path))
             {
-                // A direct path the communicator learned from an unexpected source address.
-                if (tunnel is not P2PTunnel || !_p2pEnabled)
+                // A direct path the communicator learned from an unexpected source port, such as
+                // after a NAT rebinding. Only a heartbeat of this session, from an address the
+                // peer offered, may add one, or anyone could make us move the game to them.
+                if (tunnel is not P2PTunnel p2pTunnel || !_p2pEnabled || heartbeat == null ||
+                    !_peerCandidateAddresses.Contains(p2pTunnel.PeerEndpoint.Address) ||
+                    _paths.Keys.Count(t => t.IsDirect) >= MAX_DIRECT_PATHS)
+                {
                     return;
+                }
 
                 path = ActivatePath(tunnel, now);
                 Logger.Log($"V3PairLink: Auto-learned direct path {tunnel.Name} to {Remote.Name}");
@@ -1659,15 +1737,8 @@ public sealed class V3PairLink
             if (!path.Active && now > path.RetireUntilMs)
                 return;
 
-            if (packetType == TunnelPacketType.Heartbeat)
+            if (heartbeat != null)
             {
-                if (!V3Heartbeat.TryDecode(payload.Span, out var heartbeat))
-                    return;
-
-                // Left over from an earlier attempt with this player, still in flight.
-                if (_session != 0 && heartbeat.Session != 0 && heartbeat.Session != _session)
-                    return;
-
                 path.CountReceived(now);
                 ProcessHeartbeat(path, heartbeat, now);
             }
@@ -1678,6 +1749,36 @@ public sealed class V3PairLink
         }
 
         DispatchEvents();
+    }
+
+    private bool TryAcceptPeerRestart(long now)
+    {
+        if (now - _lastPeerRestartMs < PEER_RESTART_MIN_INTERVAL_MS)
+            return false;
+
+        _lastPeerRestartMs = now;
+        return true;
+    }
+
+    private bool TryAcceptPeerSwitch(long now)
+    {
+        while (_peerSwitchesMs.Count > 0 && now - _peerSwitchesMs.Peek() > PEER_SWITCH_WINDOW_MS)
+            _peerSwitchesMs.Dequeue();
+
+        if (_peerSwitchesMs.Count >= MAX_PEER_SWITCHES)
+        {
+            if (!_loggedPeerSwitchLimit)
+            {
+                _loggedPeerSwitchLimit = true;
+                Logger.Log($"V3PairLink: Ignoring tunnel changes from {Remote.Name}: more than {MAX_PEER_SWITCHES} in {PEER_SWITCH_WINDOW_MS / 1000} s");
+            }
+
+            return false;
+        }
+
+        _loggedPeerSwitchLimit = false;
+        _peerSwitchesMs.Enqueue(now);
+        return true;
     }
 
     /// <summary>Whether a table chunk belongs to an exchange other than the one this connection came from.</summary>
@@ -1715,7 +1816,7 @@ public sealed class V3PairLink
         if (_peerGoodbye)
             Logger.Log($"V3PairLink: {Remote.Name} is closing the connection");
 
-        if ((heartbeat.Flags & V3Heartbeat.FLAG_RESTART) != 0 && !_inGame)
+        if ((heartbeat.Flags & V3Heartbeat.FLAG_RESTART) != 0 && !_inGame && TryAcceptPeerRestart(now))
         {
             Logger.Log($"V3PairLink: {Remote.Name} is starting the connection over; doing the same");
             StartExchange(now);
@@ -1757,7 +1858,7 @@ public sealed class V3PairLink
             bool onDecidersDirectPath = heartbeat.PrimaryKey == TunnelTable.DIRECT_PATH_KEY && path.IsDirect &&
                 (heartbeat.Flags & V3Heartbeat.FLAG_ON_PRIMARY) != 0;
             var target = onDecidersDirectPath ? path : ResolveAnnounced(heartbeat.PrimaryKey, now);
-            if (target != null)
+            if (target != null && (target == _primary || TryAcceptPeerSwitch(now)))
             {
                 _epoch = heartbeat.Epoch;
                 if (target != _primary)
