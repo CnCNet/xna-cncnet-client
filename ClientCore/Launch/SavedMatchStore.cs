@@ -137,7 +137,25 @@ public static class SavedMatchStore
     }
 
     /// <summary>Returns the saved match's request, or null when there is none or it can't be read.</summary>
-    public static MatchLaunchRequest? LoadRequest() => LoadRequest(SavedGamesDirectory);
+    public static MatchLaunchRequest? LoadRequest()
+    {
+        MatchLaunchRequest? request = LoadRequest(SavedGamesDirectory);
+
+        if (request == null)
+            return null;
+
+        try
+        {
+            SpawnIniWriter.WriteMatch(request, SpawnIniDialect.ForClientType(ClientConfiguration.Instance.ClientGameType));
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("SavedMatchStore: the saved match's launch request is incomplete: " + ex.Message);
+            return null;
+        }
+
+        return request;
+    }
 
     internal static MatchLaunchRequest? LoadRequest(DirectoryInfo directory)
     {
@@ -152,7 +170,7 @@ public static class SavedMatchStore
         {
             request = Deserialize(File.ReadAllText(matchFile.FullName));
         }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException or IOException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
             Logger.Log("SavedMatchStore: could not read the saved match's launch request: " + ex.Message);
             return null;
