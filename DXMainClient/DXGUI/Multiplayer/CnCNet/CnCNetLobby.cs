@@ -139,6 +139,9 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private InvitationIndex invitationIndex;
 
+        private const int MAX_OUTSTANDING_INVITATIONS = 10;
+        private const int MAX_OUTSTANDING_INVITATIONS_PER_SENDER = 2;
+
         private GameFiltersPanel panelGameFilters;
 
         private Random random;
@@ -1336,6 +1339,14 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 return;
             }
 
+            if (invitationIndex.Count >= MAX_OUTSTANDING_INVITATIONS ||
+                invitationIndex.Keys.Count(k => k.Item1 == sender) >= MAX_OUTSTANDING_INVITATIONS_PER_SENDER)
+            {
+                Logger.Log("Ignoring game invitation from " + sender + " because too many invitations are outstanding.");
+
+                return;
+            }
+
             var gameInviteChoiceBox = new ChoiceNotificationBox(WindowManager);
 
             WindowManager.AddAndInitializeControl(gameInviteChoiceBox);
@@ -1495,6 +1506,9 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             var ircUser = e.User.IRCUser;
             var item = lbPlayerList.Items.Find(i => i.Text.StartsWith(ircUser.Name));
 
+            if (item == null)
+                return;
+
             if (ircUser.GameID < 0 || ircUser.GameID >= gameCollection.GameList.Count)
                 item.Texture = unknownGameIcon;
             else
@@ -1575,7 +1589,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             string msg = e.Message.Substring(5); // Cut out GAME part
             string[] splitMessage = msg.Split(new char[] { ';' });
 
-            if (splitMessage.Length != 14)
+            if (splitMessage.Length != 15)
             {
                 Logger.Log("Ignoring CTCP game message because of an invalid amount of parameters.");
 
@@ -1602,6 +1616,13 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 string gameVersion = splitMessage[1];
                 int maxPlayers = Conversions.IntFromString(splitMessage[2], 0);
                 string gameRoomChannelName = splitMessage[3];
+
+                if (!NameValidator.IsValidGameRoomChannelName(gameRoomChannelName))
+                {
+                    Logger.Log("Ignoring CTCP game message because of an invalid game room channel name.");
+                    return;
+                }
+
                 string gameRoomDisplayName = splitMessage[4];
                 bool locked = Conversions.BooleanFromString(splitMessage[5].Substring(0, 1), true);
                 bool isCustomPassword = Conversions.BooleanFromString(splitMessage[5].Substring(1, 1), false);
@@ -1706,6 +1727,8 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                     }
                 }
 
+                int difficulty = int.Parse(splitMessage[14]);
+
                 CnCNetGame cncnetGame = gameCollection.GameList.Find(g => g.GameBroadcastChannel == channel.ChannelName);
 
                 if (cncnetGame == null)
@@ -1724,6 +1747,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 game.TunnelServer = tunnel;
                 game.SkillLevel = skillLevel;
                 game.BroadcastedGameOptionValues = gameOptionValues;
+                game.Difficulty = difficulty;
 
                 if (isClosed)
                 {
@@ -1811,7 +1835,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private bool CanReceiveInvitationMessagesFrom(string username)
         {
-            IRCUser iu = connectionManager.UserList.Find(u => u.Name == username);
+            IRCUser iu = connectionManager.UserList.FirstOrDefault(u => u.Name == username);
 
             // We don't accept invitation messages from people who we don't share any channels with
             if (iu == null)
@@ -1832,7 +1856,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         {
             Texture2D senderGameIcon = unknownGameIcon;
 
-            IRCUser iu = connectionManager.UserList.Find(u => u.Name == username);
+            IRCUser iu = connectionManager.UserList.FirstOrDefault(u => u.Name == username);
 
             if (iu != null && iu.GameID >= 0 && iu.GameID < gameCollection.GameList.Count)
             {

@@ -116,12 +116,12 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             {
                 while (lblMessage.Right > Width)
                 {
-                    lblMessage.Text = lblMessage.Text.Remove(lblMessage.Text.Length - 1);
+                    lblMessage.Text = lblMessage.Text.SubstringSurrogateAware(0, lblMessage.Text.Length - 1);
                 }
 
                 if (lblMessage.Text.Length > 3)
                 {
-                    lblMessage.Text = lblMessage.Text.Remove(lblMessage.Text.Length - 3) + "...";
+                    lblMessage.Text = lblMessage.Text.SubstringSurrogateAware(0, lblMessage.Text.Length - 3) + "...";
                 }
             }
 

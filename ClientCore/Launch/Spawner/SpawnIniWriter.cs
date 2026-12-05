@@ -228,6 +228,8 @@ public static class SpawnIniWriter
         if (request.DisableAutoSurrender)
             settings.SetBooleanValue("AutoSurrender", false);
 
+        settings.SetIntValue("CoopDifficultyLevel", request.CoopDifficultyLevel);
+
         spawnIni.AddSection(settings);
     }
 

@@ -6,6 +6,8 @@ using System.Linq;
 
 using ClientCore.Extensions;
 
+using Rampastring.Tools;
+
 namespace DTAClient.Domain.Multiplayer
 {
     /// <summary>
@@ -50,6 +52,29 @@ namespace DTAClient.Domain.Multiplayer
 
                 return ret;
             }
+        }
+
+        /// <summary>
+        /// Returns whether this map can be played in this game mode, and logs the reason if it cannot.
+        /// </summary>
+        public bool CheckIsValid()
+        {
+            bool isValid;
+
+            // Check MaxPlayers and AllowedStartingLocations
+            isValid = MaxPlayers is >= 0 and <= GameModeMapBase.MAX_PLAYERS
+                && ((Map.AllowedStartingLocations ?? GameMode.AllowedStartingLocations)?.Count ?? MaxPlayers) == MaxPlayers;
+
+            if (!isValid)
+                Logger.Log("Map " + Map.UntranslatedName + " is invalid in game mode " + GameMode.Name + " because its MaxPlayers is out of range or does not equal the number of AllowedStartingLocations.");
+
+            // Check MinPlayers
+            isValid = isValid && MinPlayers >= 0 && MinPlayers <= MaxPlayers;
+
+            if (!isValid)
+                Logger.Log("Map " + Map.UntranslatedName + " is invalid in game mode " + GameMode.Name + " because its MinPlayers is out of range or greater than MaxPlayers.");
+
+            return isValid;
         }
 
         public int CoopDifficultyLevel =>
