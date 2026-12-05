@@ -27,6 +27,8 @@ public static class SavedMatchStore
     private const string PENDING_MATCH_FILE_NAME = "match.pending.json";
     private const string MULTIPLAYER_SAVE_PATTERN = "SVGM_*.NET";
 
+    private const string UNRENAMED_SAVE_FILE_NAME = "SAVEGAME.NET";
+
     private static readonly JsonSerializerOptions jsonOptions = new() { WriteIndented = true };
 
     private static DirectoryInfo SavedGamesDirectory => SafePath.GetDirectory(ProgramConstants.GamePath, SAVED_GAMES_DIRECTORY);
@@ -100,7 +102,8 @@ public static class SavedMatchStore
     internal static void CompletePending(DateTime matchStartedAt, DirectoryInfo directory)
     {
         bool saved = directory.Exists && directory.EnumerateFiles(MULTIPLAYER_SAVE_PATTERN)
-            .Any(file => file.LastWriteTime >= matchStartedAt);
+            .Append(SafePath.GetFile(directory.FullName, UNRENAMED_SAVE_FILE_NAME))
+            .Any(file => file.Exists && file.LastWriteTime >= matchStartedAt);
 
         if (saved)
         {
