@@ -85,6 +85,18 @@ public sealed class SavedMatchStoreFileTests : IDisposable
         Assert.Equal("Alice", LoadRequest()?.LocalPlayerName);
     }
 
+    [Fact]
+    public void SavedMatchIsLoadableOnlyWithItsSaves()
+    {
+        StoreSavedMatch(MatchScenarios.SkirmishWithTeams(), earlier);
+
+        Assert.False(SavedMatchStore.HasLoadableMatch(directory));
+
+        WriteFile("SVGM_000.NET", "save", earlier);
+
+        Assert.True(SavedMatchStore.HasLoadableMatch(directory));
+    }
+
     [Theory]
     [InlineData("SVGM_000.NET", true)]
     [InlineData("svgm_123.net", true)]

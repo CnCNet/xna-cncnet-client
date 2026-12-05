@@ -98,4 +98,22 @@ public class SavedMatchStoreTests
 
         Assert.Null(SavedMatchStore.Deserialize(json));
     }
+
+    [Fact]
+    public void CoopMatchHasItsCoopDifficulty()
+    {
+        MatchLaunchRequest request = MatchScenarios.CoopMapHouses();
+        var info = new SavedMatchInfo(SpawnIniWriter.WriteMatch(request, tiberianSun), request.Coop);
+
+        Assert.Equal(2, info.CoopDifficultyLevel);
+    }
+
+    [Fact]
+    public void MatchWithoutCoopHasNoCoopDifficulty()
+    {
+        MatchLaunchRequest request = MatchScenarios.SkirmishWithTeams();
+        var info = new SavedMatchInfo(SpawnIniWriter.WriteMatch(request, tiberianSun), request.Coop);
+
+        Assert.Equal(-1, info.CoopDifficultyLevel);
+    }
 }
