@@ -26,6 +26,7 @@ public static class SavedMatchStore
     private const string MATCH_FILE_NAME = "match.json";
     private const string PENDING_MATCH_FILE_NAME = "match.pending.json";
     private const string MULTIPLAYER_SAVE_PATTERN = "SVGM_*.NET";
+    private const string FIRST_MULTIPLAYER_SAVE_FILE_NAME = "SVGM_000.NET";
 
     private const string UNRENAMED_SAVE_FILE_NAME = "SAVEGAME.NET";
 
@@ -37,8 +38,15 @@ public static class SavedMatchStore
 
     private static FileInfo PendingMatchFile(DirectoryInfo directory) => SafePath.GetFile(directory.FullName, PENDING_MATCH_FILE_NAME);
 
-    /// <summary>Whether a saved match is stored.</summary>
-    public static bool Exists => MatchFile(SavedGamesDirectory).Exists;
+    /// <summary>Whether a saved match is stored and its saves can be loaded.</summary>
+    public static bool Exists => HasLoadableMatch(SavedGamesDirectory);
+
+    /// <summary>
+    /// Whether the directory holds a saved match and its first save, which the saved games are
+    /// numbered from. Games that manage their own saves delete them when a new match starts.
+    /// </summary>
+    internal static bool HasLoadableMatch(DirectoryInfo directory)
+        => MatchFile(directory).Exists && SafePath.GetFile(directory.FullName, FIRST_MULTIPLAYER_SAVE_FILE_NAME).Exists;
 
     /// <summary>Whether a file name is a numbered multiplayer save, such as SVGM_000.NET.</summary>
     public static bool IsMultiplayerSaveFile(string fileName)
