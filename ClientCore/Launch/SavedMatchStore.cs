@@ -206,7 +206,7 @@ public static class SavedMatchStore
 
         SpawnIniDialect dialect = SpawnIniDialect.ForClientType(ClientConfiguration.Instance.ClientGameType);
 
-        return new SavedMatchInfo(SpawnIniWriter.WriteMatch(request, dialect));
+        return new SavedMatchInfo(SpawnIniWriter.WriteMatch(request, dialect), request.Coop);
     }
 
     private sealed class StoredMatch
@@ -223,10 +223,12 @@ public sealed class SavedMatchInfo
     private const string SETTINGS = SpawnIniWriter.SETTINGS;
 
     private readonly IniFile spawnIni;
+    private readonly CoopSetup? coop;
 
-    internal SavedMatchInfo(IniFile spawnIni)
+    internal SavedMatchInfo(IniFile spawnIni, CoopSetup? coop = null)
     {
         this.spawnIni = spawnIni;
+        this.coop = coop;
     }
 
     /// <summary>The game ID as text, or the given default when there is none.</summary>
@@ -260,7 +262,10 @@ public sealed class SavedMatchInfo
 
     public string UIGameMode => spawnIni.GetStringValue(SETTINGS, "UIGameMode", string.Empty);
 
-    public int CoopDifficultyLevel => spawnIni.GetIntValue(SETTINGS, "CoopDifficultyLevel", -1);
+    /// <summary>
+    /// The co-op AI handicap level, where 0 is the hardest, or -1 when the match was not a co-op match.
+    /// </summary>
+    public int CoopDifficultyLevel => coop?.DifficultyLevel ?? -1;
 
     /// <summary>The name of another player, numbered from 1, or the given default when unknown.</summary>
     public string GetOtherPlayerName(int otherIndex, string defaultValue)
