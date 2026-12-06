@@ -300,20 +300,16 @@ namespace DTAClient.DXGUI.Multiplayer
                 return;
             }
 
-            string savedSpawnIniPath = SafePath.CombineFilePath(ProgramConstants.GamePath, "Saved Games", "spawnSG.ini");
-            if (!File.Exists(savedSpawnIniPath))
-            {
-                Logger.Log("LoadGame: " + savedSpawnIniPath + " does not exist.");
-                AddNotice(string.Format("Unable to load the game: {0} is missing.".L10N("Client:Main:SpawnSGMissing"), savedSpawnIniPath), Color.Red);
-                return;
-            }
-
             PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
 
             if (localPlayer == null)
+                return;
+
+            MatchLaunchRequest savedMatch = SavedMatchStore.LoadRequest();
+
+            if (savedMatch == null)
             {
-                // Parity: the saved spawn.ini replaces spawn.ini even though the game isn't launched.
-                File.Copy(savedSpawnIniPath, SpawnFiles.SpawnIniFile.FullName, true);
+                AddNotice("The saved match can't be read, so it can't be loaded.".L10N("Client:Main:SavedMatchUnreadable"));
                 return;
             }
 
@@ -321,7 +317,7 @@ namespace DTAClient.DXGUI.Multiplayer
 
             var request = new SavedMatchLaunchRequest
             {
-                RecordedSpawnIni = new IniFile(savedSpawnIniPath),
+                Match = savedMatch,
                 SaveGameName = string.Format("SVGM_{0}.NET", sgIndex.ToString("D3")),
                 LocalPort = localPlayer.Port,
                 Players = Players.Select(p => new PlayerEndpoint(p.Name,
@@ -382,6 +378,20 @@ namespace DTAClient.DXGUI.Multiplayer
         /// </summary>
         protected virtual TunnelEndpoint GetTunnelEndpoint() => null;
 
+        /// <summary>
+        /// Converts a co-op AI handicap level into an index into <see cref="ProgramConstants.DIFFICULTY_NAMES"/>,
+        /// the same value the game lobbies broadcast, or -1 when there is none.
+        /// </summary>
+        private static int GetDifficultyIndex(int coopDifficultyLevel)
+        {
+            int difficultyIndex = ProgramConstants.DIFFICULTY_NAMES.Count - 1 - coopDifficultyLevel;
+
+            if (coopDifficultyLevel < 0 || difficultyIndex < 0)
+                return -1;
+
+            return difficultyIndex;
+        }
+
         protected void AddNotice(string notice) => AddNotice(notice, Color.White);
 
         protected abstract void AddNotice(string message, Color color);
@@ -405,39 +415,37 @@ namespace DTAClient.DXGUI.Multiplayer
             ddSavedGame.AllowDropDown = isHost;
             btnLoadGame.Text = isHost ? "Load Game".L10N("Client:Main:ButtonLoadGame") : "I'm Ready".L10N("Client:Main:ButtonGetReady");
 
-            IniFile spawnSGIni = new IniFile(SafePath.CombineFilePath(ProgramConstants.GamePath, "Saved Games", "spawnSG.ini"));
+            SavedMatchInfo savedMatch = SavedMatchStore.LoadInfo();
 
-            loadedGameID = spawnSGIni.GetStringValue("Settings", "GameID", "0");
-            savedMapSHA1 = spawnSGIni.GetStringValue("Settings", "MapSHA1", string.Empty);
-            savedBroadcastOptionValues = spawnSGIni.GetStringValue("Settings", "BroadcastedGameOptionValues", string.Empty);
-            lblMapNameValue.Tag = spawnSGIni.GetStringValue("Settings", "UIMapName", string.Empty);
-            lblMapNameValue.Text = ((string)lblGameModeValue.Tag).L10N($"INI:Maps:{spawnSGIni.GetStringValue("Settings", "MapID", string.Empty)}:Description");
-            lblGameModeValue.Tag = spawnSGIni.GetStringValue("Settings", "UIGameMode", string.Empty);
+            loadedGameID = savedMatch.GetGameID("0");
+            savedMapSHA1 = savedMatch.MapSHA1;
+            savedBroadcastOptionValues = savedMatch.BroadcastedGameOptionValues;
+            lblMapNameValue.Tag = savedMatch.UIMapName;
+            lblMapNameValue.Text = ((string)lblGameModeValue.Tag).L10N($"INI:Maps:{savedMatch.MapID}:Description");
+            lblGameModeValue.Tag = savedMatch.UIGameMode;
             lblGameModeValue.Text = ((string)lblGameModeValue.Tag).L10N($"INI:GameModes:{(string)lblGameModeValue.Tag}:UIName");
 
-            uniqueGameId = spawnSGIni.GetIntValue("Settings", "GameID", -1);
+            uniqueGameId = savedMatch.GetGameIDNumber(-1);
 
-            int playerCount = spawnSGIni.GetIntValue("Settings", "PlayerCount", 0);
-            CoopDifficulty = spawnSGIni.GetIntValue("Settings", "CoopDifficulty", -1);
+            int playerCount = savedMatch.GetPlayerCount(0);
+            CoopDifficulty = GetDifficultyIndex(savedMatch.CoopDifficultyLevel);
 
-            if (CoopDifficulty >= 0 && CoopDifficulty < ProgramConstants.DIFFICULTY_NAMES.Count)
+            if (CoopDifficulty >= 0)
                 lblMapNameValue.Text += $" ({ProgramConstants.DIFFICULTY_NAMES[CoopDifficulty]})";
 
             SavedGamePlayer localPlayer = new SavedGamePlayer();
             localPlayer.Name = ProgramConstants.PLAYERNAME;
             localPlayer.ColorIndex = MPColors.FindIndex(
-                c => c.GameColorIndex == spawnSGIni.GetIntValue("Settings", "Color", 0));
+                c => c.GameColorIndex == savedMatch.LocalPlayerColor);
 
             SGPlayers.Add(localPlayer);
 
             for (int i = 1; i < playerCount; i++)
             {
-                string sectionName = "Other" + i;
-
                 SavedGamePlayer sgPlayer = new SavedGamePlayer();
-                sgPlayer.Name = spawnSGIni.GetStringValue(sectionName, "Name", "Unknown player".L10N("Client:Main:UnknownPlayer"));
+                sgPlayer.Name = savedMatch.GetOtherPlayerName(i, "Unknown player".L10N("Client:Main:UnknownPlayer"));
                 sgPlayer.ColorIndex = MPColors.FindIndex(
-                    c => c.GameColorIndex == spawnSGIni.GetIntValue(sectionName, "Color", 0));
+                    c => c.GameColorIndex == savedMatch.GetOtherPlayerColor(i));
 
                 SGPlayers.Add(sgPlayer);
             }
