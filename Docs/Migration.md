@@ -2,10 +2,12 @@
 
 > [!NOTE]
 > CnCNet has a program called `Migration Tool` that implements all the instructions described down below notices to automate the migration process.
-> To use this tool, download the latest nightly build and run `Resources\BinariesNET8\MigrationTool\MigrationTool.exe` with older client path as the first argument. 
+> To use this tool, download the migration tool from the latest release and run `MigrationTool.exe` with the path of the older client folder as the first argument.
 > 
-> Example: `MigrationTool.exe C:\TiberianSunClient`
-> 
+> Example: `MigrationTool.exe C:\TiberianSunClient --from 2.12.0`
+>
+> Pass the current version of the older client folder to `--from`.
+>
 > It is recommended that you back up the client configuration before running the migration tool.
 
 This document lists all the breaking changes and how to address them. Each section corresponds to the migration steps that are required to upgrade to the selected version. If you're skipping multiple versions in the upgrade process - you have to apply all corresponding migration steps.
@@ -20,8 +22,8 @@ This document lists all the breaking changes and how to address them. Each secti
   - The `Count` key in `[Fonts]` section is now ignored and should be removed. Font indexes are read starting from `[Font0]` until the first missing `[FontN]` section.
   - If your mod ships `Fonts.ini` copies in theme or translation folders, migrate every copy following the same steps above.
 - The client now defaults to Dynamic (V3) tunnel mode. If you need the old V2 behavior, set `TunnelMode=2` in `[MultiPlayer]` of `Resources/UserDefaults.ini`.
-- Copy [negotiating.png](/DXMainClient/Resources/DTA/negotiating.png) and [negotiation-failed.png](/DXMainClient/Resources/DTA/negotiation-failed.png) into your client's `Resources` folder.
-- `OptionsWindow` is now wider to fit the new "Storage" tab, growing from `576` to `576 + UIDesignConstants.BUTTON_WIDTH_92` (668) pixels. If your `OptionsWindow.ini` positions any controls relative to the window's right edge or in a second column, you will need to adjust their `ClientRectangle`/`Size` accordingly.
+- Copy [negotiating.png](/DXMainClient/Resources/DTA/negotiating.png) and [negotiationFailed.png](/DXMainClient/Resources/DTA/negotiationFailed.png) into your client's `Resources` folder.
+- `OptionsWindow` has a new "Storage" tab. To fit seven tabs in the existing `576` pixel wide window, the tabs now use 78 pixel wide art. Copy [78pxtab.png](/DXMainClient/Resources/DTA/Default%20Theme/78pxtab.png) and [78pxtab_c.png](/DXMainClient/Resources/DTA/Default%20Theme/78pxtab_c.png) into your client's `Resources` folder, or provide your own `78pxtab.png`/`78pxtab_c.png` (or `78pxbtn.png`/`78pxbtn_c.png`).
 - Brought by our regular UI library updates, element alignment can differ slightly. Check labels, buttons, list boxes and drop-downs for clipping or misalignment after upgrading.
 
 ## 2.13.0

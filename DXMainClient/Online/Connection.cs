@@ -225,6 +225,10 @@ namespace DTAClient.Online
         {
             int errorTimes = 0;
             byte[] message = new byte[BYTE_ARRAY_MSG_LEN];
+            // A socket read can end in the middle of a multi-byte UTF-8 character.
+            // Unlike Encoding.GetString, which turns each half into U+FFFD, this decoder
+            // keeps the incomplete bytes and finishes the character on the next read.
+            Decoder decoder = encoding.GetDecoder();
 
             Register();
 
@@ -289,10 +293,20 @@ namespace DTAClient.Online
                 errorTimes = 0;
 
                 // A message has been succesfully received
-                string msg = encoding.GetString(message, 0, bytesRead);
+                char[] chars = new char[decoder.GetCharCount(message, 0, bytesRead)];
+                int charCount = decoder.GetChars(message, 0, bytesRead, chars, 0);
+                string msg = new string(chars, 0, charCount);
                 Logger.Log("Message received: " + msg);
 
-                HandleMessage(msg);
+                try
+                {
+                    HandleMessage(msg);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log("Failed to handle IRC message: " + ex.ToString());
+                }
+
                 timer.Change(30000, 30000);
             }
 
@@ -538,7 +552,7 @@ namespace DTAClient.Online
                 }
                 else if (msg.Length != commandEndIndex + 1)
                 {
-                    string command = msg.Substring(0, commandEndIndex - 1);
+                    string command = msg.Substring(0, commandEndIndex);
                     PerformCommand(command);
 
                     msg = msg.Remove(0, commandEndIndex + 1);
@@ -685,6 +699,11 @@ namespace DTAClient.Online
                                 string ctcpMessage = parameters[1];
                                 ctcpMessage = ctcpMessage.Remove(0, 1).Remove(ctcpMessage.Length - 2);
                                 string ctcpSender = prefix.Substring(0, noticeExclamIndex);
+
+                                // Record the sender's ident before the message is handled, because blocked users are recognized by ident
+                                if (channelName == ProgramConstants.PLAYERNAME)
+                                    connectionManager.OnUserIdentReceived(ctcpSender, GetIdentFromPrefix(prefix));
+
                                 connectionManager.OnCTCPParsed(channelName, ctcpSender, ctcpMessage);
 
                                 return;
@@ -738,7 +757,11 @@ namespace DTAClient.Online
                             if (recipient.StartsWith("#"))
                                 connectionManager.OnChatMessageReceived(recipient, pmsgUserName, pmsgIdent, privmsg);
                             else if (recipient == ProgramConstants.PLAYERNAME)
+                            {
+                                // Record the sender's ident before the message is handled, because blocked users are recognized by ident
+                                connectionManager.OnUserIdentReceived(pmsgUserName, pmsgIdent);
                                 connectionManager.OnPrivateMessageReceived(pmsgUserName, privmsg);
+                            }
                             //else if (pmsgUserName == ProgramConstants.PLAYERNAME)
                             //{
                             //    DoPrivateMessageSent(privmsg, recipient);
@@ -828,13 +851,21 @@ namespace DTAClient.Online
             if (message.StartsWith(":"))
             {
                 prefixEnd = message.IndexOf(" ");
+
+                // A message consisting of only a prefix has no command
+                if (prefixEnd == -1)
+                {
+                    prefix = message.Substring(1);
+                    return;
+                }
+
                 prefix = message.Substring(1, prefixEnd - 1);
             }
 
             // Grab the trailing if it is present. If a message contains
             // a space immediately following a colon, all characters after
             // the colon are the trailing part.
-            int trailingStart = message.IndexOf(" :");
+            int trailingStart = message.IndexOf(" :", prefixEnd + 1);
             string trailing = null;
             if (trailingStart >= 0)
                 trailing = message.Substring(trailingStart + 2);

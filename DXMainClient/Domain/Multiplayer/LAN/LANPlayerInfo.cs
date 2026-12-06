@@ -182,6 +182,14 @@ namespace DTAClient.Domain.Multiplayer.LAN
                         }
                     }
 
+                    if (overMessage.Length > ProgramConstants.LAN_MAX_MESSAGE_BUFFER_LENGTH)
+                    {
+                        Logger.Log("Client " + Name + " sent an oversized message; removing.");
+                        overMessage = string.Empty;
+                        ConnectionLost?.Invoke(this, EventArgs.Empty);
+                        break;
+                    }
+
                     foreach (string cmd in commands)
                     {
                         MessageReceived?.Invoke(this, new NetworkMessageEventArgs(cmd));

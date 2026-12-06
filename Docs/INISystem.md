@@ -840,7 +840,7 @@ EnableP2P=false ; whether dynamic V3 tunnels may be upgraded to direct player-to
 - **Static (V3)** uses one V3 tunnel that the host selects manually.
 - **Legacy (V2)** preserves the previous manual V2 tunnel selection behavior, which was the only behavior in versions before 3.0.0.
 
-Users can select a mode for an individual game from the "Tunnel mode:" dropdown in the game creation window, or change their default with "Tunnel mode when hosting:" in the CnCNet options tab in the Options window. Enabling direct P2P connections shares each player's IP address with the other players in the game session, so the client displays a warning when this option is enabled.
+Users can select a mode for an individual game from the "Tunnel mode:" dropdown in the game creation window, or change their default with "Tunnel mode for games you host:" in the CnCNet options tab in the Options window. Enabling direct P2P connections shares each player's IP address with the other players in the game session, so the client displays a warning when this option is enabled.
 
 ## [ClientDefinition](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientCore/ClientConfiguration.cs)
 > [!NOTE]
@@ -1099,6 +1099,8 @@ Spawn.ini writing order for multiplayer:
 2. Global `[ForcedSpawnIniOptions]` from `GameOptions.ini`
 3. Game mode specific forced options
 4. Map specific forced options
+
+Later steps override earlier ones. Forced options can also override most keys the client writes itself, such as `FrameSendRate` or `Protocol`, but not the keys that connect players: `Port`, `Host` and `GameID` in `[Settings]`, and the `[Tunnel]` section, are always written after them.
 
 In `GameOptions.ini`:
 ```ini

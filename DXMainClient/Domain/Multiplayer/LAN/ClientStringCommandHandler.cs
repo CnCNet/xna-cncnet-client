@@ -13,7 +13,7 @@ namespace DTAClient.Domain.Multiplayer.LAN
 
         public override bool Handle(string message)
         {
-            if (!message.StartsWith(CommandName))
+            if (message.Length <= CommandName.Length || !message.StartsWith(CommandName))
                 return false;
 
             action(message.Substring(CommandName.Length + 1));

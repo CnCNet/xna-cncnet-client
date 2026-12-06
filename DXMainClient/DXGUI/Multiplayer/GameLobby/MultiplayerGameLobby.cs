@@ -15,6 +15,7 @@ using System.Text;
 using DTAClient.Domain;
 using Microsoft.Xna.Framework.Graphics;
 using ClientCore.Extensions;
+using ClientCore.Launch;
 using DTAClient.DXGUI.Multiplayer.CnCNet;
 using DTAClient.Domain.Multiplayer.CnCNet;
 using System.Diagnostics;
@@ -119,6 +120,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private bool gameSaved = false;
 
+        private DateTime gameStartTime;
+
         protected bool LastMapChangeWasInvalid { get; set; } = false;
 
         /// <summary>
@@ -152,7 +155,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             NegotiationTextures = new Texture2D[2]
             {
                 AssetLoader.LoadTexture("negotiating.png"),
-                AssetLoader.LoadTexture("negotiation-failed.png")
+                AssetLoader.LoadTexture("negotiationFailed.png")
             };
 
             InitPlayerOptionDropdowns();
@@ -212,6 +215,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 fsw = new FileSystemWatcher(SafePath.CombineDirectoryPath(ProgramConstants.GamePath, "Saved Games"), "*.NET");
                 fsw.Created += fsw_Created;
                 fsw.Changed += fsw_Created;
+                fsw.Renamed += fsw_Created;
                 fsw.EnableRaisingEvents = false;
             }
             else
@@ -268,20 +272,34 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             Logger.Log("FSW Event: " + e.FullPath);
 
-            if (Path.GetFileName(e.FullPath) == "SAVEGAME.NET")
+            string fileName = Path.GetFileName(e.FullPath);
+
+            if (fileName == "SAVEGAME.NET")
+                HandleUnrenamedSave();
+            else if (SavedMatchStore.IsMultiplayerSaveFile(fileName))
+                SavedMatchStore.PromotePending();
+        }
+
+        /// <summary>
+        /// Gives a save the game wrote as SAVEGAME.NET its numbered name, clearing the previous
+        /// match's saves first if this is the match's first save.
+        /// </summary>
+        private void HandleUnrenamedSave()
+        {
+            if (!SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET").Exists)
+                return;
+
+            if (!gameSaved)
             {
-                if (!gameSaved)
-                {
-                    bool success = SavedGameManager.InitSavedGames();
+                bool success = SavedGameManager.InitSavedGames();
 
-                    if (!success)
-                        return;
-                }
-
-                gameSaved = true;
-
-                SavedGameManager.RenameSavedGame();
+                if (!success)
+                    return;
             }
+
+            gameSaved = true;
+
+            SavedGameManager.RenameSavedGame();
         }
 
         protected override void StartGame()
@@ -295,15 +313,21 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             autoLaunchStartedGame = true;
             DisarmAutoLaunch();
 
+            gameStartTime = DateTime.Now;
             base.StartGame();
         }
 
         protected override void GameProcessExited()
         {
-            gameSaved = false;
-
             if (fsw != null)
                 fsw.EnableRaisingEvents = false;
+
+            FileInfo unrenamedSave = SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET");
+
+            if (unrenamedSave.Exists && unrenamedSave.LastWriteTime >= gameStartTime)
+                HandleUnrenamedSave();
+
+            gameSaved = false;
 
             PlayerInfo pInfo = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
             pInfo.IsInGame = false;
@@ -716,6 +740,24 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 else
                     AddNotice("The game host has disabled completely random starting locations.".L10N("Client:Main:HostDisabledRandomStartLocation"));
             }
+        }
+
+        /// <summary>
+        /// Parses the difficulty index sent by the game host as text and applies it.
+        /// </summary>
+        protected void SetDifficultyFromHost(string value) =>
+            SetDifficultyFromHost(Conversions.IntFromString(value, ddDifficulty.SelectedIndex));
+
+        /// <summary>
+        /// Applies the difficulty index sent by the game host, ignoring indexes the drop-down doesn't have.
+        /// </summary>
+        protected void SetDifficultyFromHost(int index)
+        {
+            if (index < 0 || index >= ddDifficulty.Items.Count)
+                return;
+
+            ddDifficulty.SelectedIndex = index;
+            AddNotice(string.Format("The game host has set {0} to {1}".L10N("Client:Main:HostSetOption"), "Difficulty".L10N("Client:Main:DifficultyOptionName"), ddDifficulty.SelectedItem.Text));
         }
 
         /// <summary>
@@ -1176,20 +1218,25 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected virtual void GetReadyNotification()
         {
             AddNotice("The host wants to start the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyNotification"));
-            if (!IsHost && !Players.Find(p => p.Name == ProgramConstants.PLAYERNAME).Ready)
+
+            if (!IsHost && FindLocalPlayer()?.Ready == false)
                 sndGetReadySound.Play();
         }
 
         protected virtual void InsufficientPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with fewer than {1} players".L10N("Client:Main:InsufficientPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MinPlayers));
         }
 
         protected virtual void TooManyPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with more than {1} players.".L10N("Client:Main:TooManyPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MaxPlayers));
         }
@@ -1349,7 +1396,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 texture = negotiationStatus.Value switch
                 {
                     NegotiationStatus.InProgress => NegotiationTextures[0], // negotiating.png
-                    NegotiationStatus.Failed => NegotiationTextures[1],     // negotiation-failed.png
+                    NegotiationStatus.Failed => NegotiationTextures[1],     // negotiationFailed.png
                     NegotiationStatus.Succeeded => GetTextureForPing(pInfo.Ping), // Show ping icon on success
                     _ => GetTextureForPing(pInfo.Ping) // NotStarted or unknown
                 };
@@ -1427,14 +1474,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             RefreshForFavoriteMapRemoved();
         }
 
-        protected override void WriteSpawnIniAdditions(IniFile iniFile)
+        protected override MatchNetwork GetMatchNetwork() => new()
         {
-            base.WriteSpawnIniAdditions(iniFile);
-            iniFile.SetIntValue("Settings", "FrameSendRate", FrameSendRate);
-            if (MaxAhead > 0)
-                iniFile.SetIntValue("Settings", "MaxAhead", MaxAhead);
-            iniFile.SetIntValue("Settings", "Protocol", ProtocolVersion);
-        }
+            FrameSendRate = FrameSendRate,
+            MaxAhead = MaxAhead,
+            Protocol = ProtocolVersion,
+            Session = GetMatchSession(),
+        };
+
+        /// <summary>
+        /// Returns how the local player's game joins the match, or null if it can't.
+        /// </summary>
+        protected abstract MatchSession GetMatchSession();
 
         protected override int GetDefaultMapRankIndex(GameModeMap gameModeMap)
         {

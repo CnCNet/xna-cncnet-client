@@ -3,11 +3,13 @@ using ClientGUI;
 using DTAClient.Domain;
 using DTAClient.Domain.LAN;
 using DTAClient.Domain.Multiplayer;
+using DTAClient.Domain.Multiplayer.CnCNet;
 using DTAClient.Domain.Multiplayer.LAN;
 using DTAClient.DXGUI.Generic;
 using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
 using DTAClient.Online;
 using ClientCore.Extensions;
+using ClientCore.Launch;
 using Microsoft.Xna.Framework;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
@@ -29,6 +31,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private const double DROPOUT_TIMEOUT = 20.0;
         private const double GAME_BROADCAST_INTERVAL = 2.0;
+
+        private const int HANDSHAKE_TIMEOUT_MS = 10000;
 
         private const string CHAT_COMMAND = "GLCHAT";
         private const string RETURN_COMMAND = "RETURN";
@@ -110,6 +114,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private TcpClient client;
         private volatile bool leaving;
         private int sessionId;
+        private readonly LANHandshakeLimiter handshakeLimiter = new LANHandshakeLimiter();
 
         private IPEndPoint hostEndPoint;
         private LANColor[] chatColors;
@@ -247,17 +252,38 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     continue;
                 }
 
+                if (!handshakeLimiter.TryBegin())
+                {
+                    Logger.Log("Dropping client because there are too many pending connections.");
+                    client.Close();
+                    continue;
+                }
+
                 LANPlayerInfo lpInfo = new LANPlayerInfo(encoding);
                 lpInfo.SetClient(client);
 
-                Thread thread = new Thread(new ParameterizedThreadStart(HandleClientConnection));
-                thread.Start(lpInfo);
+                Thread thread = new Thread(() =>
+                {
+                    try
+                    {
+                        HandleClientConnection(lpInfo);
+                    }
+                    finally
+                    {
+                        handshakeLimiter.End();
+                    }
+                });
+
+                thread.IsBackground = true;
+                thread.Start();
             }
         }
 
         private void HandleClientConnection(object clientInfo)
         {
             var lpInfo = (LANPlayerInfo)clientInfo;
+
+            lpInfo.TcpClient.ReceiveTimeout = HANDSHAKE_TIMEOUT_MS;
 
             byte[] message = new byte[1024];
 
@@ -292,11 +318,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 string name = parts[1].Trim();
 
-                if (parts[0] == "JOIN" && !string.IsNullOrEmpty(name))
+                if (parts[0] == "JOIN" && NameValidator.IsValidLANPlayerName(name))
                 {
                     lpInfo.Name = name;
 
+                    // Remove the read timeout set when the client was waiting for JOIN. Now that players have joined, they might be silent for much longer.
+                    lpInfo.TcpClient.ReceiveTimeout = 0;
+
                     AddCallback(new Action<LANPlayerInfo>(AddPlayer), lpInfo);
+
                     return;
                 }
 
@@ -311,7 +341,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             if (Players.Find(p => p.Name == lpInfo.Name) != null ||
                 Players.Count >= MAX_PLAYER_COUNT || Locked)
+            {
+                lpInfo.TcpClient.Close();
                 return;
+            }
 
             Players.Add(lpInfo);
 
@@ -450,6 +483,20 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                             commands.Add(msg.Substring(0, index));
                             msg = msg.Substring(index + 1);
                         }
+                    }
+
+                    if (overMessage.Length > ProgramConstants.LAN_MAX_MESSAGE_BUFFER_LENGTH)
+                    {
+                        Logger.Log("The server sent an oversized message. Server address: " + hostEndPoint.Address.ToString());
+                        overMessage = string.Empty;
+
+                        AddCallback(() =>
+                        {
+                            if (sessionId == mySessionId)
+                                LeaveGame();
+                        });
+
+                        break;
                     }
 
                     foreach (string cmd in commands)
@@ -986,7 +1033,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             int playerCount = parts.Length / 8;
 
-            if (parts.Length != playerCount * 8)
+            if (parts.Length != playerCount * 8 || playerCount > MAX_PLAYER_COUNT)
                 return;
 
             PlayerInfo localPlayer = FindLocalPlayer();
@@ -1018,6 +1065,12 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     return;
 
                 if (team < 0 || team > 4)
+                    return;
+
+                if (!NameValidator.IsValidLANPlayerName(name) && aiLevel < 0)
+                    return;
+
+                if (!IPAddress.TryParse(ipAddress, out _))
                     return;
 
                 if (ipAddress == "127.0.0.1")
@@ -1165,10 +1218,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             if (GameMode != null && GameMode.UseDifficultyDropDown == true && ddDifficulty != null)
             {
-                ddDifficulty.SelectedIndex = Conversions.IntFromString(parts[parts.Length - (GAME_OPTION_SPECIAL_FLAG_COUNT - 5)], ddDifficulty.SelectedIndex);
-
-                if (ddDifficulty.SelectedIndex >= 0)
-                    AddNotice(string.Format("The game host has set {0} to {1}".L10N("Client:Main:HostSetOption"), "Difficulty".L10N("Client:Main:DifficultyOptionName"), ddDifficulty.SelectedItem.Text));
+                SetDifficultyFromHost(parts[parts.Length - (GAME_OPTION_SPECIAL_FLAG_COUNT - 5)]);
             }
         }
 
@@ -1199,7 +1249,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
 
             CopyPlayerDataToUI();
-            StartGame();
+            StartGameOrShowError();
         }
 
         private void HandlePing()
@@ -1229,14 +1279,12 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         #endregion
 
-        protected override void WriteSpawnIniAdditions(IniFile iniFile)
+        protected override MatchSession GetMatchSession() => new LanMatchSession
         {
-            base.WriteSpawnIniAdditions(iniFile);
-
-            iniFile.SetIntValue("Settings", "Port", ProgramConstants.LAN_INGAME_PORT);
-            iniFile.SetIntValue("Settings", "GameID", UniqueGameID);
-            iniFile.SetBooleanValue("Settings", "Host", IsHost);
-        }
+            Port = ProgramConstants.LAN_INGAME_PORT,
+            GameID = UniqueGameID,
+            IsHost = IsHost,
+        };
     }
 
     public class LobbyNotificationEventArgs : EventArgs

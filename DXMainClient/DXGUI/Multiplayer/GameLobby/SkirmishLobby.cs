@@ -168,7 +168,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (error == null)
             {
                 SaveSettings();
-                StartGame();
+                StartGameOrShowError();
                 return;
             }
 

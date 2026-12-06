@@ -35,9 +35,11 @@ namespace ClientCore
         public const char LAN_DATA_SEPARATOR = (char)01;
         public const char LAN_MESSAGE_SEPARATOR = (char)02;
 
+        // A LAN peer that sends a single message longer than this is disconnected; valid messages are much shorter
+        public const int LAN_MAX_MESSAGE_BUFFER_LENGTH = 65536;
+
         public const string SPAWNMAP_INI = "spawnmap.ini";
         public const string SPAWNER_SETTINGS = "spawn.ini";
-        public const string SAVED_GAME_SPAWN_INI = "Saved Games/spawnSG.ini";
 
         /// <summary>
         /// The locale code that corresponds to the language the hardcoded client strings are in.
