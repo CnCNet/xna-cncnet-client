@@ -15,6 +15,7 @@ using System.Text;
 using DTAClient.Domain;
 using Microsoft.Xna.Framework.Graphics;
 using ClientCore.Extensions;
+using ClientCore.Launch;
 using DTAClient.DXGUI.Multiplayer.CnCNet;
 using DTAClient.Domain.Multiplayer.CnCNet;
 using System.Diagnostics;
@@ -114,6 +115,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private bool gameSaved = false;
 
+        private DateTime gameStartTime;
+
         protected bool LastMapChangeWasInvalid { get; set; } = false;
 
         /// <summary>
@@ -199,6 +202,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 fsw = new FileSystemWatcher(SafePath.CombineDirectoryPath(ProgramConstants.GamePath, "Saved Games"), "*.NET");
                 fsw.Created += fsw_Created;
                 fsw.Changed += fsw_Created;
+                fsw.Renamed += fsw_Created;
                 fsw.EnableRaisingEvents = false;
             }
             else
@@ -255,20 +259,34 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             Logger.Log("FSW Event: " + e.FullPath);
 
-            if (Path.GetFileName(e.FullPath) == "SAVEGAME.NET")
+            string fileName = Path.GetFileName(e.FullPath);
+
+            if (fileName == "SAVEGAME.NET")
+                HandleUnrenamedSave();
+            else if (SavedMatchStore.IsMultiplayerSaveFile(fileName))
+                SavedMatchStore.PromotePending();
+        }
+
+        /// <summary>
+        /// Gives a save the game wrote as SAVEGAME.NET its numbered name, clearing the previous
+        /// match's saves first if this is the match's first save.
+        /// </summary>
+        private void HandleUnrenamedSave()
+        {
+            if (!SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET").Exists)
+                return;
+
+            if (!gameSaved)
             {
-                if (!gameSaved)
-                {
-                    bool success = SavedGameManager.InitSavedGames();
+                bool success = SavedGameManager.InitSavedGames();
 
-                    if (!success)
-                        return;
-                }
-
-                gameSaved = true;
-
-                SavedGameManager.RenameSavedGame();
+                if (!success)
+                    return;
             }
+
+            gameSaved = true;
+
+            SavedGameManager.RenameSavedGame();
         }
 
         protected override void StartGame()
@@ -279,15 +297,21 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (UserINISettings.Instance.StopGameLobbyMessageAudio)
                 sndMessageSound.Enabled = false;
 
+            gameStartTime = DateTime.Now;
             base.StartGame();
         }
 
         protected override void GameProcessExited()
         {
-            gameSaved = false;
-
             if (fsw != null)
                 fsw.EnableRaisingEvents = false;
+
+            FileInfo unrenamedSave = SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET");
+
+            if (unrenamedSave.Exists && unrenamedSave.LastWriteTime >= gameStartTime)
+                HandleUnrenamedSave();
+
+            gameSaved = false;
 
             PlayerInfo pInfo = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
             pInfo.IsInGame = false;
@@ -1225,14 +1249,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             RefreshForFavoriteMapRemoved();
         }
 
-        protected override void WriteSpawnIniAdditions(IniFile iniFile)
+        protected override MatchNetwork GetMatchNetwork() => new()
         {
-            base.WriteSpawnIniAdditions(iniFile);
-            iniFile.SetIntValue("Settings", "FrameSendRate", FrameSendRate);
-            if (MaxAhead > 0)
-                iniFile.SetIntValue("Settings", "MaxAhead", MaxAhead);
-            iniFile.SetIntValue("Settings", "Protocol", ProtocolVersion);
-        }
+            FrameSendRate = FrameSendRate,
+            MaxAhead = MaxAhead,
+            Protocol = ProtocolVersion,
+            Session = GetMatchSession(),
+        };
+
+        /// <summary>
+        /// Returns how the local player's game joins the match, or null if it can't.
+        /// </summary>
+        protected abstract MatchSession GetMatchSession();
 
         protected override int GetDefaultMapRankIndex(GameModeMap gameModeMap)
         {

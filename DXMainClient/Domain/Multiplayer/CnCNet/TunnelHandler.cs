@@ -10,8 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using ClientCore;
-
-using ClientGUI;
+using ClientCore.Launch;
 
 using DTAClient.Online;
 
@@ -77,14 +76,14 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             _tunnelCommunicator.ProbeRequestReceived = AnswerProbeRequest;
             _tunnelCommunicator.ProbeReportReceived = OnProbeReportReceived;
 
-            GameProcessLogic.GameProcessExited += GameProcessLogic_GameProcessExited;
+            GameSessionManager.GameExited += GameSessionManager_GameExited;
         }
 
         // Process-exit thread. The bridge is stopped here rather than only by the lobby: a lobby
         // that was cleared while the game ran (lost IRC, the host left) is disabled, and a disabled
         // control does not run its callbacks until it is shown again, so the bridge, the links and
         // their tunnel slots would otherwise outlive the game. Stopping twice is harmless.
-        private void GameProcessLogic_GameProcessExited()
+        private void GameSessionManager_GameExited()
             => wm.AddCallback(new Action(StopGameBridge), null);
 
         public List<CnCNetTunnel> Tunnels { get; private set; } = [];
