@@ -93,6 +93,39 @@ public class SpawnIniWriterRecordedTests
     }
 
     [Fact]
+    public void SavedMatchIsNotRecordedAgain()
+    {
+        var request = new SavedMatchLaunchRequest
+        {
+            Match = MatchScenarios.LaterLayersOverrideEarlierOnesAndCoreKeys(),
+            SaveGameName = "SVGM_000.NET",
+            Players = [new PlayerEndpoint("Solo", string.Empty, 0)],
+        };
+
+        IniFile spawnIni = SpawnIniWriter.WriteSavedMatch(request, tiberianSun);
+
+        Assert.False(spawnIni.GetBooleanValue("Settings", "EnableReplayRecording", true));
+        Assert.False(spawnIni.KeyExists("Settings", "ReplayFileOut"));
+        Assert.False(spawnIni.KeyExists("Settings", "GamePackageVersion"));
+        Assert.False(spawnIni.SectionExists(SpawnIniWriter.REPLAY_FILE_HASHES));
+    }
+
+    [Fact]
+    public void SavedMatchWithoutReplaySupportHasNoRecordingKeys()
+    {
+        var request = new SavedMatchLaunchRequest
+        {
+            Match = SavedMatch(),
+            SaveGameName = "SVGM_000.NET",
+            Players = [new PlayerEndpoint("Alice", string.Empty, 0)],
+        };
+
+        IniFile spawnIni = SpawnIniWriter.WriteSavedMatch(request, tiberianSun);
+
+        Assert.False(spawnIni.KeyExists("Settings", "EnableReplayRecording"));
+    }
+
+    [Fact]
     public void ReplayPlayback()
     {
         IniFile recorded = Parse(
