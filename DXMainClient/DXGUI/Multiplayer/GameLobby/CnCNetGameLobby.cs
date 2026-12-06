@@ -1034,6 +1034,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 CopyPlayerDataToUI();
                 UpdateDiscordPresence();
                 ClearReadyStatuses();
+                CheckAutoStartGame();
             }
         }
 
@@ -1134,6 +1135,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             if (Players.Count > 1 && _tunnelMode == TunnelMode.V3Dynamic)
                 CheckAllNegotiationsComplete();
+
+            // A player leaving can bring the room down to the player count
+            // that the selected map allows.
+            CheckAutoStartGame();
         }
 
         private void Channel_ChannelModesChanged(object sender, ChannelModeEventArgs e)

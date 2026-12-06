@@ -67,8 +67,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected XNAClientCheckBox chkAutoLaunch;
 
         private bool autoLaunchBlockedNoticeShown;
+        private bool autoLaunchOverMapLimitNoticeShown;
         private bool autoLaunchStartedGame;
         private bool autoLaunchAttemptPending;
+        private int autoLaunchAnnouncedTarget = -1;
+        private bool autoLaunchMapChangePending;
+        private DateTime autoLaunchMapChangeTime;
+
+        private static readonly TimeSpan AutoLaunchMapChangeDelay = TimeSpan.FromSeconds(5);
 
         private Random random;
 
@@ -450,7 +456,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private void ChkAutoLaunch_CheckedChanged(object sender, EventArgs e)
         {
             autoLaunchBlockedNoticeShown = false;
+            autoLaunchOverMapLimitNoticeShown = false;
             autoLaunchAttemptPending = false;
+            autoLaunchAnnouncedTarget = -1;
 
             OnAutoLaunchArmedChanged();
             CheckAutoStartGame();
@@ -516,6 +524,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (!SupportsAutoLaunch || !IsHost || chkAutoLaunch == null || !chkAutoLaunch.Checked)
                 return;
 
+            AnnounceAutoLaunchTarget();
+
+            // Give the other players time to report that they do not have
+            // a newly selected map. The check is run again when the delay ends.
+            if (autoLaunchMapChangePending)
+                return;
+
             if (ProgramConstants.IsInGame || !btnLaunchGame.Enabled)
                 return;
 
@@ -523,6 +538,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             // The check is run again once the preparations are done.
             if (IsLaunchPreparationInProgress)
                 return;
+
+            bool overMapPlayerLimit = IsMapPlayerLimitEnforced && GamePlayerCount > GameModeMap.MaxPlayers;
+
+            if (!overMapPlayerLimit)
+                autoLaunchOverMapLimitNoticeShown = false;
 
             if (GamePlayerCount < AutoLaunchPlayerTarget)
             {
@@ -532,9 +552,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             // The selected map enforces a maximum player count that is lower than
             // the number of players in the room, so the launch would be refused.
-            // Keep waiting for the host to select a map that fits.
-            if (IsMapPlayerLimitEnforced && GamePlayerCount > GameModeMap.MaxPlayers)
+            // Keep waiting for a player to leave or spectate, or for the host
+            // to select a map that fits.
+            if (overMapPlayerLimit)
+            {
+                NotifyIfAutoLaunchOverMapLimit();
                 return;
+            }
 
             if (Players.Exists(p => p.Name != ProgramConstants.PLAYERNAME && !p.Ready))
                 return;
@@ -609,6 +633,65 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         }
 
         /// <summary>
+        /// Notifies the host once if there are more players in the game room
+        /// than the selected map allows.
+        /// </summary>
+        private void NotifyIfAutoLaunchOverMapLimit()
+        {
+            if (autoLaunchOverMapLimitNoticeShown)
+                return;
+
+            autoLaunchOverMapLimitNoticeShown = true;
+
+            AddNotice(string.Format(("Auto Launch is waiting: {0} can be played with at most {1} players, but there are {2}. " +
+                "A player needs to leave or become a spectator, or a different map needs to be selected.")
+                .L10N("Client:Main:AutoLaunchTooManyPlayers"), GameModeMap.ToString(), GameModeMap.MaxPlayers, GamePlayerCount), Color.Yellow);
+            AlertHostOfAutoLaunchProblem();
+        }
+
+        /// <summary>
+        /// Tells the host how many players auto-launch is waiting for,
+        /// whenever that number changes while it is on.
+        /// </summary>
+        private void AnnounceAutoLaunchTarget()
+        {
+            int target = AutoLaunchPlayerTarget;
+
+            if (target == autoLaunchAnnouncedTarget)
+                return;
+
+            autoLaunchAnnouncedTarget = target;
+
+            AddNotice(string.Format("Auto Launch will start the game when {0} players are in the room and everyone is ready. Spectators do not count."
+                .L10N("Client:Main:AutoLaunchTarget"), target));
+        }
+
+        /// <summary>
+        /// Holds auto-launch back for a few seconds after the host selects a map,
+        /// so that players without the map can report it before the game starts.
+        /// Each further map change restarts the delay.
+        /// </summary>
+        private void DelayAutoLaunchAfterMapChange()
+        {
+            if (!IsHost || !SupportsAutoLaunch)
+                return;
+
+            autoLaunchMapChangePending = true;
+            autoLaunchMapChangeTime = DateTime.UtcNow;
+        }
+
+        public override void Update(GameTime gameTime)
+        {
+            base.Update(gameTime);
+
+            if (autoLaunchMapChangePending && DateTime.UtcNow - autoLaunchMapChangeTime >= AutoLaunchMapChangeDelay)
+            {
+                autoLaunchMapChangePending = false;
+                CheckAutoStartGame();
+            }
+        }
+
+        /// <summary>
         /// Draws the attention of the host to an auto-launch problem. The sound
         /// distinguishes it from the window flash that a joining player causes.
         /// </summary>
@@ -647,7 +730,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             chkAutoLaunch.CheckedChanged += ChkAutoLaunch_CheckedChanged;
 
             autoLaunchBlockedNoticeShown = false;
+            autoLaunchOverMapLimitNoticeShown = false;
             autoLaunchAttemptPending = false;
+            autoLaunchAnnouncedTarget = -1;
         }
 
         protected void ResetAutoReadyCheckbox()
@@ -1458,7 +1543,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             LastMapChangeWasInvalid = resetAutoReady;
 
-            CheckAutoStartGame();
+            DelayAutoLaunchAfterMapChange();
 
             //if (IsHost)
             //    OnGameOptionChanged();
