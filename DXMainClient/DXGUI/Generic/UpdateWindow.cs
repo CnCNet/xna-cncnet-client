@@ -31,6 +31,8 @@ namespace DTAClient.DXGUI.Generic
 
         private const double DOT_TIME = 0.66;
         private const int MAX_DOTS = 5;
+        private const double SPEED_SAMPLE_TIME = 1.0;
+        private const double SPEED_SMOOTHING = 0.5;
 
         public UpdateWindow(WindowManager windowManager) : base(windowManager)
         {
@@ -42,6 +44,7 @@ namespace DTAClient.DXGUI.Generic
         private XNALabel lblTotalProgressPercentageValue;
         private XNALabel lblCurrentFile;
         private XNALabel lblUpdaterStatus;
+        private XNALabel lblDownloadSpeed;
 
         private XNAProgressBar prgCurrentFile;
         private XNAProgressBar prgTotal;
@@ -58,6 +61,12 @@ namespace DTAClient.DXGUI.Generic
         int totalPercentage = 0;
         int dotCount = 0;
         double currentDotTime = 0.0;
+
+        bool isDownloading = false;
+        double downloadedKb = 0.0;
+        double lastSampledKb = 0.0;
+        double speedKbPerSecond = 0.0;
+        double currentSpeedSampleTime = 0.0;
 
         private static readonly object locker = new object();
 
@@ -115,6 +124,11 @@ namespace DTAClient.DXGUI.Generic
             lblUpdaterStatus.Text = "Preparing".L10N("Client:Main:StatusPreparing");
             lblUpdaterStatus.ClientRectangle = new Rectangle(12, 240, 0, 0);
 
+            lblDownloadSpeed = new XNALabel(WindowManager);
+            lblDownloadSpeed.Name = nameof(lblDownloadSpeed);
+            lblDownloadSpeed.Text = string.Empty;
+            lblDownloadSpeed.ClientRectangle = new Rectangle(12, 222, 0, 0);
+
             var btnCancel = new XNAClientButton(WindowManager);
             btnCancel.ClientRectangle = new Rectangle(301, 240, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
             btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
@@ -129,6 +143,7 @@ namespace DTAClient.DXGUI.Generic
             AddChild(lblTotalProgressPercentageValue);
             AddChild(prgTotal);
             AddChild(lblUpdaterStatus);
+            AddChild(lblDownloadSpeed);
             AddChild(btnCancel);
 
             base.Initialize(); // Read theme settings from INI
@@ -190,7 +205,54 @@ namespace DTAClient.DXGUI.Generic
                 this.currFileName = currFileName;
                 this.currFilePercentage = currFilePercentage;
                 this.totalPercentage = totalPercentage;
+                isDownloading = true;
+                downloadedKb = Updater.DownloadedKb;
             }
+        }
+
+        private void ResetDownloadSpeed()
+        {
+            lock (locker)
+            {
+                isDownloading = false;
+                downloadedKb = 0.0;
+                lastSampledKb = 0.0;
+                speedKbPerSecond = 0.0;
+                currentSpeedSampleTime = 0.0;
+            }
+
+            lblDownloadSpeed.Text = string.Empty;
+        }
+
+        private void UpdateDownloadSpeed(double elapsedSeconds)
+        {
+            if (!isDownloading)
+                return;
+
+            currentSpeedSampleTime += elapsedSeconds;
+            if (currentSpeedSampleTime < SPEED_SAMPLE_TIME)
+                return;
+
+            // A retry or a mirror switch restarts the byte count, so negative deltas count as no progress
+            double sampleSpeed = Math.Max(0.0, downloadedKb - lastSampledKb) / currentSpeedSampleTime;
+            speedKbPerSecond = speedKbPerSecond * (1.0 - SPEED_SMOOTHING) + sampleSpeed * SPEED_SMOOTHING;
+            lastSampledKb = downloadedKb;
+            currentSpeedSampleTime = 0.0;
+
+            string speedText = speedKbPerSecond >= 1024.0
+                ? string.Format("{0:0.0} MB/s", speedKbPerSecond / 1024.0)
+                : string.Format("{0:0} KB/s", speedKbPerSecond);
+
+            string timeLeftText = "--";
+            double remainingKb = Updater.UpdateSizeInKb - downloadedKb;
+
+            if (speedKbPerSecond >= 0.1 && remainingKb > 0)
+            {
+                var timeLeft = TimeSpan.FromSeconds(Math.Min(remainingKb / speedKbPerSecond, TimeSpan.FromDays(1).TotalSeconds));
+                timeLeftText = timeLeft.TotalHours >= 1.0 ? timeLeft.ToString(@"h\:mm\:ss") : timeLeft.ToString(@"m\:ss");
+            }
+
+            lblDownloadSpeed.Text = string.Format("Speed: {0}, time left: {1}".L10N("Client:Main:UpdateDownloadSpeed"), speedText, timeLeftText);
         }
 
         private void HandleUpdateProgressChange()
@@ -295,6 +357,7 @@ namespace DTAClient.DXGUI.Generic
         {
             lblDescription.Text = string.Format(("Please wait while {0} is updated to version {1}.\nThis window will automatically close once the update is complete.\n\nThe client may also restart after the update has been downloaded.").L10N("Client:Main:UpdateVersionPleaseWait"), MainClientConstants.GAME_NAME_SHORT, newGameVersion);
             lblUpdaterStatus.Text = "Preparing".L10N("Client:Main:StatusPreparing");
+            ResetDownloadSpeed();
         }
 
         public void ForceUpdate()
@@ -302,6 +365,7 @@ namespace DTAClient.DXGUI.Generic
             isStartingForceUpdate = true;
             lblDescription.Text = string.Format("Force updating {0} to latest version...".L10N("Client:Main:ForceUpdateToLatest"), MainClientConstants.GAME_NAME_SHORT);
             lblUpdaterStatus.Text = "Connecting".L10N("Client:Main:UpdateStatusConnecting");
+            ResetDownloadSpeed();
             Updater.CheckForUpdates();
         }
 
@@ -312,6 +376,7 @@ namespace DTAClient.DXGUI.Generic
             lock (locker)
             {
                 HandleUpdateProgressChange();
+                UpdateDownloadSpeed(gameTime.ElapsedGameTime.TotalSeconds);
             }
 
             currentDotTime += gameTime.ElapsedGameTime.TotalSeconds;

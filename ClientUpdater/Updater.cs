@@ -139,6 +139,11 @@ public static class Updater
     /// </summary>
     public static int UpdateSizeInKb { get; private set; }
 
+    /// <summary>
+    /// Kilobytes downloaded so far in the current update.
+    /// </summary>
+    public static double DownloadedKb { get; private set; }
+
     // Misc.
     private static int currentUpdateMirrorIndex;
     private static IniFile settingsINI;
@@ -1748,7 +1753,11 @@ public static class Updater
 
     public delegate void FileDownloadCompletedEventHandler(string archiveName);
 
-    private static void ProgressMessageHandlerOnHttpReceiveProgress(object sender, HttpProgressEventArgs e) => UpdateDownloadProgress(e.ProgressPercentage);
+    private static void ProgressMessageHandlerOnHttpReceiveProgress(object sender, HttpProgressEventArgs e)
+    {
+        DownloadedKb = totalDownloadedKbs + e.BytesTransferred / 1024.0;
+        UpdateDownloadProgress(e.ProgressPercentage);
+    }
 
     private static void DownloadProgressChanged(string currFileName, int currentFilePercentage, int totalPercentage) => UpdateProgressChanged?.Invoke(currFileName, currentFilePercentage, totalPercentage);
 
