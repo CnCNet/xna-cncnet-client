@@ -49,6 +49,7 @@ namespace DTAClient.DXGUI.Generic
         private CampaignTagSelector campaignTagSelector;
 
         private XNAMultiColumnListBox lbSaveGameList;
+        private XNAContextMenu saveGameContextMenu;
         private XNAClientButton btnLaunch;
         private XNAClientButton btnDelete;
         private XNAClientButton btnOpenFolder;
@@ -89,7 +90,14 @@ namespace DTAClient.DXGUI.Generic
             lbSaveGameList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
             lbSaveGameList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
             lbSaveGameList.SelectedIndexChanged += ListBox_SelectedIndexChanged;
+            lbSaveGameList.RightClick += LbSaveGameList_RightClick;
             lbSaveGameList.AllowKeyboardInput = true;
+
+            saveGameContextMenu = new XNAContextMenu(WindowManager);
+            saveGameContextMenu.Name = nameof(saveGameContextMenu);
+            saveGameContextMenu.Width = 160;
+            saveGameContextMenu.AddItem("Show in folder".L10N("Client:Main:SavedGameShowInFolder"),
+                selectAction: OpenSavedGamesFolder);
 
             int buttonY = replaySupport ? Height - BUTTON_HEIGHT - MARGIN : 345;
             int launchX = (Width - ((BUTTON_WIDTH * 4) + (BUTTON_SPACING * 3))) / 2;
@@ -135,6 +143,7 @@ namespace DTAClient.DXGUI.Generic
             AddChild(btnDelete);
             AddChild(btnOpenFolder);
             AddChild(btnCancel);
+            AddChild(saveGameContextMenu);
 
             base.Initialize();
 
@@ -252,11 +261,25 @@ namespace DTAClient.DXGUI.Generic
         private void BtnOpenFolder_LeftClick(object sender, EventArgs e)
         {
             if (IsReplayTabSelected)
-            {
                 replaysPanel.OpenFolder();
-                return;
-            }
+            else
+                OpenSavedGamesFolder();
+        }
 
+        private void LbSaveGameList_RightClick(object sender, EventArgs e)
+        {
+            if (lbSaveGameList.HoveredIndex < 0 || lbSaveGameList.HoveredIndex >= lbSaveGameList.ItemCount)
+                return;
+
+            lbSaveGameList.SelectedIndex = lbSaveGameList.HoveredIndex;
+            saveGameContextMenu.Open(GetCursorPoint());
+        }
+
+        /// <summary>
+        /// Opens the saved games directory, selecting the selected saved game where the file manager supports it.
+        /// </summary>
+        private void OpenSavedGamesFolder()
+        {
             if (lbSaveGameList.SelectedIndex > -1)
             {
                 ProcessLauncher.OpenContainingFolder(SafePath.CombineFilePath(ProgramConstants.GamePath,
