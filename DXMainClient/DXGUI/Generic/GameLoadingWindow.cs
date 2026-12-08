@@ -270,7 +270,7 @@ namespace DTAClient.DXGUI.Generic
                 if (!directory.Exists)
                     directory.Create();
 
-                ProcessLauncher.StartShellProcess(directory.FullName);
+                ProcessLauncher.OpenFolder(directory.FullName);
             }
             catch (Exception ex)
             {
