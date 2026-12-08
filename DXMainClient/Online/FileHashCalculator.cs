@@ -303,7 +303,7 @@ namespace DTAClient.Online
 
             using Stream inputStream = file.OpenRead();
 
-            if (knownTextFileExtensions.Contains(file.Extension, StringComparer.InvariantCultureIgnoreCase))
+            if (knownTextFileExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
             {
                 // Normalize line endings to LF
                 UTF8Encoding utf8Encoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
@@ -340,8 +340,6 @@ namespace DTAClient.Online
             public string LauncherExeHash;
             public string FHCConfigHash;
 
-            // Ordinal comparison: culture-aware ordering differs between Windows (NLS) and macOS/Linux (ICU),
-            // which changes the final hash for identical files and flags non-Windows players as modified.
             public readonly SortedDictionary<string, string> AdditionalFileHashes = new(StringComparer.OrdinalIgnoreCase);
 
             public string AddHashForFileIfExists(string relativePath) =>
