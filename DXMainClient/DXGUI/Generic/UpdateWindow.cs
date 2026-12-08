@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
+using System.Diagnostics;
 #if WINFORMS
 using System.Runtime.InteropServices;
 #endif
@@ -63,10 +64,13 @@ namespace DTAClient.DXGUI.Generic
         double currentDotTime = 0.0;
 
         bool isDownloading = false;
+        bool isUnpacking = false;
         double downloadedKb = 0.0;
+        double transferredKb = 0.0;
         double lastSampledKb = 0.0;
         double speedKbPerSecond = 0.0;
-        double currentSpeedSampleTime = 0.0;
+        string timeLeftText = "--";
+        readonly Stopwatch speedStopwatch = new Stopwatch();
 
         private static readonly object locker = new object();
 
@@ -205,8 +209,17 @@ namespace DTAClient.DXGUI.Generic
                 this.currFileName = currFileName;
                 this.currFilePercentage = currFilePercentage;
                 this.totalPercentage = totalPercentage;
-                isDownloading = true;
                 downloadedKb = Updater.DownloadedKb;
+                transferredKb = Updater.TransferredKb;
+
+                // Start measuring again when the download starts or resumes after unpacking an archive
+                if (!isDownloading || isUnpacking)
+                {
+                    isDownloading = true;
+                    isUnpacking = false;
+                    lastSampledKb = transferredKb;
+                    speedStopwatch.Restart();
+                }
             }
         }
 
@@ -215,41 +228,51 @@ namespace DTAClient.DXGUI.Generic
             lock (locker)
             {
                 isDownloading = false;
+                isUnpacking = false;
                 downloadedKb = 0.0;
+                transferredKb = 0.0;
                 lastSampledKb = 0.0;
                 speedKbPerSecond = 0.0;
-                currentSpeedSampleTime = 0.0;
+                timeLeftText = "--";
+                speedStopwatch.Reset();
             }
 
             lblDownloadSpeed.Text = string.Empty;
         }
 
-        private void UpdateDownloadSpeed(double elapsedSeconds)
+        private void UpdateDownloadSpeed()
         {
             if (!isDownloading)
                 return;
 
-            currentSpeedSampleTime += elapsedSeconds;
-            if (currentSpeedSampleTime < SPEED_SAMPLE_TIME)
+            if (isUnpacking)
+            {
+                lblDownloadSpeed.Text = string.Format("Unpacking, time left: {0}".L10N("Client:Main:UpdateUnpackingTimeLeft"), timeLeftText);
+                return;
+            }
+
+            double elapsedSeconds = speedStopwatch.Elapsed.TotalSeconds;
+            if (elapsedSeconds < SPEED_SAMPLE_TIME)
                 return;
 
-            // A retry or a mirror switch restarts the byte count, so negative deltas count as no progress
-            double sampleSpeed = Math.Max(0.0, downloadedKb - lastSampledKb) / currentSpeedSampleTime;
+            double sampleSpeed = (transferredKb - lastSampledKb) / elapsedSeconds;
             speedKbPerSecond = speedKbPerSecond * (1.0 - SPEED_SMOOTHING) + sampleSpeed * SPEED_SMOOTHING;
-            lastSampledKb = downloadedKb;
-            currentSpeedSampleTime = 0.0;
+            lastSampledKb = transferredKb;
+            speedStopwatch.Restart();
 
             string speedText = speedKbPerSecond >= 1024.0
                 ? string.Format("{0:0.0} MB/s", speedKbPerSecond / 1024.0)
                 : string.Format("{0:0} KB/s", speedKbPerSecond);
 
-            string timeLeftText = "--";
+            timeLeftText = "--";
             double remainingKb = Updater.UpdateSizeInKb - downloadedKb;
 
             if (speedKbPerSecond >= 0.1 && remainingKb > 0)
             {
-                var timeLeft = TimeSpan.FromSeconds(Math.Min(remainingKb / speedKbPerSecond, TimeSpan.FromDays(1).TotalSeconds));
-                timeLeftText = timeLeft.TotalHours >= 1.0 ? timeLeft.ToString(@"h\:mm\:ss") : timeLeft.ToString(@"m\:ss");
+                var timeLeft = TimeSpan.FromSeconds(remainingKb / speedKbPerSecond);
+                timeLeftText = timeLeft.TotalHours >= 1.0
+                    ? string.Format(@"{0}:{1:mm\:ss}",(int)timeLeft.TotalHours, timeLeft)
+                    : timeLeft.ToString(@"m\:ss");
             }
 
             lblDownloadSpeed.Text = string.Format("Speed: {0}, time left: {1}".L10N("Client:Main:UpdateDownloadSpeed"), speedText, timeLeftText);
@@ -301,6 +324,12 @@ namespace DTAClient.DXGUI.Generic
 
         private void Updater_OnFileDownloadCompleted(string archiveName)
         {
+            if (archiveName != null)
+            {
+                lock (locker)
+                    isUnpacking = true;
+            }
+
             AddCallback(new FileDownloadCompletedDelegate(HandleFileDownloadCompleted), archiveName);
         }
 
@@ -376,7 +405,7 @@ namespace DTAClient.DXGUI.Generic
             lock (locker)
             {
                 HandleUpdateProgressChange();
-                UpdateDownloadSpeed(gameTime.ElapsedGameTime.TotalSeconds);
+                UpdateDownloadSpeed();
             }
 
             currentDotTime += gameTime.ElapsedGameTime.TotalSeconds;
