@@ -51,6 +51,7 @@ namespace DTAClient.DXGUI.Generic
         private XNAMultiColumnListBox lbSaveGameList;
         private XNAClientButton btnLaunch;
         private XNAClientButton btnDelete;
+        private XNAClientButton btnOpenFolder;
         private XNAClientButton btnCancel;
 
         private XNAClientTabControl tabControl;
@@ -91,9 +92,7 @@ namespace DTAClient.DXGUI.Generic
             lbSaveGameList.AllowKeyboardInput = true;
 
             int buttonY = replaySupport ? Height - BUTTON_HEIGHT - MARGIN : 345;
-            int launchX = replaySupport
-                ? (Width - ((BUTTON_WIDTH * 3) + (BUTTON_SPACING * 2))) / 2
-                : 125;
+            int launchX = (Width - ((BUTTON_WIDTH * 4) + (BUTTON_SPACING * 3))) / 2;
 
             btnLaunch = new XNAClientButton(WindowManager);
             btnLaunch.Name = nameof(btnLaunch);
@@ -109,9 +108,15 @@ namespace DTAClient.DXGUI.Generic
             btnDelete.AllowClick = false;
             btnDelete.LeftClick += BtnDelete_LeftClick;
 
+            btnOpenFolder = new XNAClientButton(WindowManager);
+            btnOpenFolder.Name = nameof(btnOpenFolder);
+            btnOpenFolder.ClientRectangle = new Rectangle(btnDelete.Right + 10, btnLaunch.Y, 110, 23);
+            btnOpenFolder.Text = "Open Folder".L10N("Client:Main:ButtonOpenFolder");
+            btnOpenFolder.LeftClick += BtnOpenFolder_LeftClick;
+
             btnCancel = new XNAClientButton(WindowManager);
             btnCancel.Name = nameof(btnCancel);
-            btnCancel.ClientRectangle = new Rectangle(btnDelete.Right + 10, btnLaunch.Y, 110, 23);
+            btnCancel.ClientRectangle = new Rectangle(btnOpenFolder.Right + 10, btnLaunch.Y, 110, 23);
             btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
             btnCancel.LeftClick += BtnCancel_LeftClick;
 
@@ -128,6 +133,7 @@ namespace DTAClient.DXGUI.Generic
 
             AddChild(btnLaunch);
             AddChild(btnDelete);
+            AddChild(btnOpenFolder);
             AddChild(btnCancel);
 
             base.Initialize();
@@ -241,6 +247,35 @@ namespace DTAClient.DXGUI.Generic
                 RefreshSelectedTab();
 
             Enable();
+        }
+
+        private void BtnOpenFolder_LeftClick(object sender, EventArgs e)
+        {
+            if (IsReplayTabSelected)
+            {
+                replaysPanel.OpenFolder();
+                return;
+            }
+
+            if (lbSaveGameList.SelectedIndex > -1)
+            {
+                ProcessLauncher.OpenContainingFolder(SafePath.CombineFilePath(ProgramConstants.GamePath,
+                    SAVED_GAMES_DIRECTORY, savedGames[lbSaveGameList.SelectedIndex].FileName));
+                return;
+            }
+
+            try
+            {
+                DirectoryInfo directory = SafePath.GetDirectory(ProgramConstants.GamePath, SAVED_GAMES_DIRECTORY);
+                if (!directory.Exists)
+                    directory.Create();
+
+                ProcessLauncher.StartShellProcess(directory.FullName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("Could not open the saved games directory: " + ex.Message);
+            }
         }
 
         private void BtnCancel_LeftClick(object sender, EventArgs e)

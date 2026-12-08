@@ -737,6 +737,17 @@ public class ReplaysPanel : XNAPanel
         Refresh();
     }
 
+    /// <summary>
+    /// Opens the replay directory, selecting the selected replay where the file manager supports it.
+    /// </summary>
+    public void OpenFolder()
+    {
+        if (SelectedReplay is { } replay)
+            ProcessLauncher.OpenContainingFolder(ReplayManager.GetReplayFile(replay.FileName).FullName);
+        else
+            ReplayManager.OpenDirectory();
+    }
+
     public void Delete()
     {
         YRReplayGame? replay = SelectedReplay;
