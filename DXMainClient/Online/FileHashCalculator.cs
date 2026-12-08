@@ -303,7 +303,7 @@ namespace DTAClient.Online
 
             using Stream inputStream = file.OpenRead();
 
-            if (knownTextFileExtensions.Contains(file.Extension, StringComparer.InvariantCultureIgnoreCase))
+            if (knownTextFileExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
             {
                 // Normalize line endings to LF
                 UTF8Encoding utf8Encoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
@@ -340,7 +340,7 @@ namespace DTAClient.Online
             public string LauncherExeHash;
             public string FHCConfigHash;
 
-            public readonly SortedDictionary<string, string> AdditionalFileHashes = new(StringComparer.InvariantCultureIgnoreCase);
+            public readonly SortedDictionary<string, string> AdditionalFileHashes = new(StringComparer.OrdinalIgnoreCase);
 
             public string AddHashForFileIfExists(string relativePath) =>
                 AddHashForFileIfExists(relativePath, relativePath);
