@@ -130,7 +130,7 @@ public class ReplaysPanel : XNAPanel
         replayContextMenu.Name = nameof(replayContextMenu);
         replayContextMenu.Width = 160;
         replayContextMenu.AddItem("Show in folder".L10N("Client:Main:ReplayShowInFolder"),
-            selectAction: () => ReplayManager.OpenDirectory());
+            selectAction: OpenFolder);
 
         tbDetails = new XNATextBlock(WindowManager);
         tbDetails.Name = nameof(tbDetails);
@@ -342,6 +342,7 @@ public class ReplaysPanel : XNAPanel
         if (lbReplayList.HoveredIndex < 0 || lbReplayList.HoveredIndex >= lbReplayList.ItemCount)
             return;
 
+        lbReplayList.SelectedIndex = lbReplayList.HoveredIndex;
         replayContextMenu.Open(GetCursorPoint());
     }
 
@@ -735,6 +736,17 @@ public class ReplaysPanel : XNAPanel
 
         discordHandler.UpdatePresence();
         Refresh();
+    }
+
+    /// <summary>
+    /// Opens the replay directory, selecting the selected replay where the file manager supports it.
+    /// </summary>
+    public void OpenFolder()
+    {
+        if (SelectedReplay is { } replay)
+            ProcessLauncher.OpenContainingFolder(ReplayManager.GetReplayFile(replay.FileName).FullName);
+        else
+            ReplayManager.OpenDirectory();
     }
 
     public void Delete()

@@ -323,7 +323,7 @@ public static class ReplayManager
             if (!directory.Exists)
                 directory.Create();
 
-            ProcessLauncher.StartShellProcess(directory.FullName);
+            ProcessLauncher.OpenFolder(directory.FullName);
         }
         catch (Exception ex)
         {

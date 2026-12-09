@@ -30,6 +30,20 @@ namespace ClientCore
         }
 
         /// <summary>
+        /// Opens a folder in the system file manager.
+        /// </summary>
+        /// <param name="folderPath">The full path to the folder.</param>
+        public static void OpenFolder(string folderPath)
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                StartShellProcess("explorer.exe", $"\"{folderPath}\"");
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                StartShellProcess("open", $"\"{folderPath}\"");
+            else
+                StartShellProcess(folderPath);
+        }
+
+        /// <summary>
         /// Opens the folder containing a file in the system file manager and selects the file where supported.
         /// </summary>
         /// <param name="filePath">The full path to the file.</param>
@@ -48,7 +62,7 @@ namespace ClientCore
             else
             {
                 // Linux: no standard way to select a file, just open the folder
-                StartShellProcess(Path.GetDirectoryName(filePath));
+                OpenFolder(Path.GetDirectoryName(filePath));
             }
         }
     }

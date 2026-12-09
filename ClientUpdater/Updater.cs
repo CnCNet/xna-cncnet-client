@@ -76,6 +76,18 @@ public static class Updater
     public static string CallingExecutableFileName { get; private set; } = string.Empty;
 
     /// <summary>
+    /// Whether the update runs without user interaction.
+    /// The second-stage updater then does not restart the client or wait for a key press.
+    /// </summary>
+    public static bool Unattended { get; set; }
+
+    /// <summary>
+    /// The second-stage updater process started by an unattended update, if any.
+    /// The caller waits for it to find out whether the update succeeded.
+    /// </summary>
+    public static Process SecondStageUpdaterProcess { get; private set; }
+
+    /// <summary>
     /// Gets read-only collection of all custom components.
     /// </summary>
     public static ReadOnlyCollection<CustomComponent> CustomComponents => customComponents?.AsReadOnly();
@@ -139,6 +151,17 @@ public static class Updater
     /// </summary>
     public static int UpdateSizeInKb { get; private set; }
 
+    /// <summary>
+    /// Kilobytes downloaded so far in the current update.
+    /// </summary>
+    public static double DownloadedKb { get; private set; }
+
+    /// <summary>
+    /// Kilobytes received from the network since the client started, used for measuring the download speed.
+    /// Unlike <see cref="DownloadedKb"/>, it never goes down and does not count files that were already downloaded.
+    /// </summary>
+    public static double TransferredKb { get; private set; }
+
     // Misc.
     private static int currentUpdateMirrorIndex;
     private static IniFile settingsINI;
@@ -190,6 +213,7 @@ public static class Updater
     private static string currentFilename;
     private static int currentFileSize;
     private static int totalDownloadedKbs;
+    private static long currentRequestBytesTransferred;
 
     /// <summary>
     /// Initializes the updater.
@@ -1449,6 +1473,12 @@ public static class Updater
                             }
                         }
 
+                        string secondStageUpdaterArguments = CallingExecutableFileName + " \"" + GamePath + "\"";
+
+                        // Double a trailing backslash so it does not escape the closing quote and merge the flag into the path argument
+                        if (Unattended)
+                            secondStageUpdaterArguments = CallingExecutableFileName + " \"" + (GamePath.EndsWith("\\", StringComparison.Ordinal) ? GamePath + "\\" : GamePath) + "\" -unattended";
+
                         ProcessStartInfo secondStageUpdaterStartInfo;
                         if (runNativeWindowsExe)
                         {
@@ -1456,8 +1486,9 @@ public static class Updater
                             secondStageUpdaterStartInfo = new ProcessStartInfo
                             {
                                 FileName = secondStageUpdaterExecutable.FullName,
-                                Arguments = CallingExecutableFileName + " \"" + GamePath + "\"",
+                                Arguments = secondStageUpdaterArguments,
                                 UseShellExecute = false,
+                                CreateNoWindow = Unattended,
                             };
                         }
                         else
@@ -1466,8 +1497,11 @@ public static class Updater
                             secondStageUpdaterStartInfo = new ProcessStartInfo
                             {
                                 FileName = "dotnet",
-                                Arguments = "\"" + secondStageUpdaterExecutable.FullName + "\" " + CallingExecutableFileName + " \"" + GamePath + "\"",
+                                Arguments = "\"" + secondStageUpdaterExecutable.FullName + "\" " + secondStageUpdaterArguments,
                                 UseShellExecute = true,
+
+                                // CreateNoWindow is ignored when UseShellExecute is true
+                                WindowStyle = Unattended ? ProcessWindowStyle.Hidden : ProcessWindowStyle.Normal,
                             };
                         }
 
@@ -1475,7 +1509,12 @@ public static class Updater
                         Logger.Log("Updater: FileName = " + secondStageUpdaterStartInfo.FileName);
                         Logger.Log("Updater: Arguments = " + secondStageUpdaterStartInfo.Arguments);
                         Logger.Log("Updater: UseShellExecute = " + secondStageUpdaterStartInfo.UseShellExecute);
-                        using var _ = Process.Start(secondStageUpdaterStartInfo);
+                        Process secondStageUpdaterProcess = Process.Start(secondStageUpdaterStartInfo);
+
+                        if (Unattended)
+                            SecondStageUpdaterProcess = secondStageUpdaterProcess;
+                        else
+                            secondStageUpdaterProcess?.Dispose();
 
                         Restart?.Invoke(null, EventArgs.Empty);
                     }
@@ -1516,6 +1555,8 @@ public static class Updater
     {
         Logger.Log("Updater: Initializing download of file " + fileInfo.Filename);
 
+        DownloadedKb = totalDownloadedKbs;
+        currentRequestBytesTransferred = 0;
         UpdateDownloadProgress(0);
 
         string filename = fileInfo.Filename;
@@ -1748,7 +1789,18 @@ public static class Updater
 
     public delegate void FileDownloadCompletedEventHandler(string archiveName);
 
-    private static void ProgressMessageHandlerOnHttpReceiveProgress(object sender, HttpProgressEventArgs e) => UpdateDownloadProgress(e.ProgressPercentage);
+    private static void ProgressMessageHandlerOnHttpReceiveProgress(object sender, HttpProgressEventArgs e)
+    {
+        // A retry starts a new request, which counts its bytes from zero again
+        long newBytes = e.BytesTransferred >= currentRequestBytesTransferred
+            ? e.BytesTransferred - currentRequestBytesTransferred
+            : e.BytesTransferred;
+
+        currentRequestBytesTransferred = e.BytesTransferred;
+        TransferredKb += newBytes / 1024.0;
+        DownloadedKb = totalDownloadedKbs + e.BytesTransferred / 1024.0;
+        UpdateDownloadProgress(e.ProgressPercentage);
+    }
 
     private static void DownloadProgressChanged(string currFileName, int currentFilePercentage, int totalPercentage) => UpdateProgressChanged?.Invoke(currFileName, currentFilePercentage, totalPercentage);
 
