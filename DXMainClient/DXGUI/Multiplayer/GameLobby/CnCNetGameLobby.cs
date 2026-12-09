@@ -165,6 +165,33 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected override int MaxPlayerCount => playerLimit;
 
+        protected override bool SupportsAutoLaunch => true;
+
+        protected override bool IsLaunchPreparationInProgress
+        {
+            get
+            {
+                if (_negotiator.LaunchConnectivityCheckInProgress)
+                    return true;
+
+                if (_tunnelMode != TunnelMode.V3Dynamic || Players.Count <= 1)
+                    return false;
+
+                // Wait for local connections that are still being set up. A result that
+                // has not been handled yet still counts as incomplete below.
+                if (_negotiator.HasActiveNegotiations)
+                    return true;
+
+                // Only negotiations that are still running are waited for.
+                // Failed ones are left to the launch attempt, which tells
+                // the host about them and offers to renegotiate.
+                (int incomplete, int _) = _negotiator.NegotiationData
+                    .GetNegotiationStatusCounts(Players.Select(p => p.Name).ToList());
+
+                return incomplete > 0;
+            }
+        }
+
         private bool closed = false;
 
         private int skillLevel = ClientConfiguration.Instance.DefaultSkillLevelIndex;
@@ -411,6 +438,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 return;
 
             gameHostInactiveChecker?.Start();
+        }
+
+        /// <summary>
+        /// The host is expected to leave the lobby unattended while waiting for
+        /// auto-launch, so the inactivity check is suspended while it is on.
+        /// </summary>
+        protected override void OnAutoLaunchArmedChanged()
+        {
+            if (chkAutoLaunch.Checked)
+                StopInactiveCheck();
+            else if (!ProgramConstants.IsInGame)
+                StartInactiveCheck();
         }
 
         public void StopInactiveCheck() => gameHostInactiveChecker?.Stop();
@@ -728,6 +767,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 {
                     UnlockGame(true);
                 }
+
+                CheckAutoStartGame();
             }
 
             if (skillLevelChanged)
@@ -992,6 +1033,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 CopyPlayerDataToUI();
                 UpdateDiscordPresence();
                 ClearReadyStatuses();
+                CheckAutoStartGame();
             }
         }
 
@@ -1092,6 +1134,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             if (Players.Count > 1 && _tunnelMode == TunnelMode.V3Dynamic)
                 CheckAllNegotiationsComplete();
+
+            // A player leaving can bring the room down to the player count
+            // that the selected map allows.
+            CheckAutoStartGame();
         }
 
         private void Channel_ChannelModesChanged(object sender, ChannelModeEventArgs e)
@@ -1216,7 +1262,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     // IRC — IRC can take minutes to notice a dead connection, and a start
                     // command sent to a player who never receives it strands the rest at the
                     // loading screen. Launch continues from FinishV3DynamicLaunch.
-                    _negotiator.BeginLaunchConnectivityCheck(FinishV3DynamicLaunch);
+                    _negotiator.BeginLaunchConnectivityCheck(FinishV3DynamicLaunch, OnLaunchPreparationAborted);
                     return;
                 }
                 else if (tunnelHandler.CurrentTunnel?.Version == 3)
@@ -1300,6 +1346,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             UpdateNegotiationUI();
             UpdateLaunchGameButtonStatus();
+
+            // The negotiation of the local player can be the last one to complete,
+            // in which case no report from another player follows it.
+            CheckAutoStartGame();
         }
 
         void IV3NegotiationHost.OnLocalNegotiationStatus(PlayerInfo player, NegotiationStatus status, int ping)
@@ -1464,6 +1514,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
+            CheckAutoStartGame();
         }
 
         /// <summary>
@@ -1484,6 +1535,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
+            CheckAutoStartGame();
         }
 
         /// <summary>
@@ -1800,6 +1852,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
 
             UpdateLaunchGameButtonStatus();
+            CheckAutoStartGame();
         }
 
         private void CheckHighPingPairs()
