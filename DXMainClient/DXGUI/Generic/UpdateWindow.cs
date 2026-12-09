@@ -35,6 +35,16 @@ namespace DTAClient.DXGUI.Generic
         private const double SPEED_SAMPLE_TIME = 1.0;
         private const double SPEED_SMOOTHING = 0.5;
 
+        /// <summary>
+        /// Seconds of receiving data needed before its rate is used for the time left.
+        /// </summary>
+        private const double MIN_RECEIVING_TIME = 0.05;
+
+        /// <summary>
+        /// Estimates of 100 days or more are shown as unknown.
+        /// </summary>
+        private const double MAX_TIME_LEFT_SECONDS = 100 * 24 * 60 * 60;
+
         public UpdateWindow(WindowManager windowManager) : base(windowManager)
         {
 
@@ -71,6 +81,15 @@ namespace DTAClient.DXGUI.Generic
         double speedKbPerSecond = 0.0;
         string timeLeftText = "--";
         readonly Stopwatch speedStopwatch = new Stopwatch();
+        double downloadStartTransferredKb = 0.0;
+        readonly Stopwatch downloadStopwatch = new Stopwatch();
+        int downloadedFileCount = 0;
+        int lastRequestNumber = -1;
+        double requestStartKb = 0.0;
+        double lastReceivedKb = 0.0;
+        double lastReceivedSeconds = 0.0;
+        double receivingKb = 0.0;
+        double receivingSeconds = 0.0;
 
         private static readonly object locker = new object();
 
@@ -212,6 +231,15 @@ namespace DTAClient.DXGUI.Generic
                 downloadedKb = Updater.DownloadedKb;
                 transferredKb = Updater.TransferredKb;
 
+                if (!isDownloading)
+                {
+                    downloadStartTransferredKb = transferredKb;
+                    downloadStopwatch.Restart();
+                }
+
+                downloadedFileCount = Updater.DownloadedFileCount;
+                MeasureReceivingTime(Updater.DownloadRequestNumber, downloadStopwatch.Elapsed.TotalSeconds);
+
                 // Start measuring again when the download starts or resumes after unpacking an archive
                 if (!isDownloading || isUnpacking)
                 {
@@ -221,6 +249,36 @@ namespace DTAClient.DXGUI.Generic
                     speedStopwatch.Restart();
                 }
             }
+        }
+
+        /// <summary>
+        /// Adds up the time spent receiving data, which is the time between two progress reports of the
+        /// same request once data has started arriving. This leaves out the time spent waiting for the
+        /// first data of each file and between requests, which is counted per file instead.
+        /// </summary>
+        private void MeasureReceivingTime(int requestNumber, double seconds)
+        {
+            if (requestNumber != lastRequestNumber)
+            {
+                lastRequestNumber = requestNumber;
+                requestStartKb = transferredKb;
+                lastReceivedKb = transferredKb;
+                lastReceivedSeconds = seconds;
+
+                return;
+            }
+
+            if (transferredKb <= lastReceivedKb)
+                return;
+
+            if (lastReceivedKb > requestStartKb)
+            {
+                receivingKb += transferredKb - lastReceivedKb;
+                receivingSeconds += seconds - lastReceivedSeconds;
+            }
+
+            lastReceivedKb = transferredKb;
+            lastReceivedSeconds = seconds;
         }
 
         private void ResetDownloadSpeed()
@@ -235,6 +293,15 @@ namespace DTAClient.DXGUI.Generic
                 speedKbPerSecond = 0.0;
                 timeLeftText = "--";
                 speedStopwatch.Reset();
+                downloadStartTransferredKb = 0.0;
+                downloadStopwatch.Reset();
+                downloadedFileCount = 0;
+                lastRequestNumber = -1;
+                requestStartKb = 0.0;
+                lastReceivedKb = 0.0;
+                lastReceivedSeconds = 0.0;
+                receivingKb = 0.0;
+                receivingSeconds = 0.0;
             }
 
             lblDownloadSpeed.Text = string.Empty;
@@ -264,15 +331,42 @@ namespace DTAClient.DXGUI.Generic
                 ? string.Format("{0:0.0} MB/s", speedKbPerSecond / 1024.0)
                 : string.Format("{0:0} KB/s", speedKbPerSecond);
 
-            timeLeftText = "--";
-            double remainingKb = Updater.UpdateSizeInKb - downloadedKb;
+            // An update is downloaded file by file, and each file adds a request and a check on top of the
+            // time its data takes to arrive. The time left is therefore the remaining data at the rate it
+            // arrives, plus the files left times the time each file has taken on top of that. Small files
+            // arrive almost at once, so until enough of the arrival rate has been measured, the data is
+            // taken to arrive instantly and only the time per file counts.
+            double downloadSeconds = downloadStopwatch.Elapsed.TotalSeconds;
+            double receivedKb = transferredKb - downloadStartTransferredKb;
+            bool arrivalRateMeasured = receivingSeconds >= MIN_RECEIVING_TIME && receivingKb > 0;
+            int filesStarted = Math.Min(downloadedFileCount + 1, Updater.UpdateFileCount);
+            int filesLeft = Updater.UpdateFileCount - filesStarted;
 
-            if (speedKbPerSecond >= 0.1 && remainingKb > 0)
+            timeLeftText = "--";
+
+            if (speedKbPerSecond >= 0.1 && filesStarted > 0 && (arrivalRateMeasured || filesLeft > 0))
             {
-                var timeLeft = TimeSpan.FromSeconds(remainingKb / speedKbPerSecond);
-                timeLeftText = timeLeft.TotalHours >= 1.0
-                    ? string.Format(@"{0}:{1:mm\:ss}",(int)timeLeft.TotalHours, timeLeft)
-                    : timeLeft.ToString(@"m\:ss");
+                double remainingKb = Math.Max(0.0, Updater.UpdateSizeInKb - downloadedKb);
+                double transferSeconds = 0.0;
+                double perFileSeconds = downloadSeconds / filesStarted;
+
+                if (arrivalRateMeasured)
+                {
+                    double transferKbPerSecond = receivingKb / receivingSeconds;
+                    transferSeconds = remainingKb / transferKbPerSecond;
+                    perFileSeconds = Math.Max(0.0, downloadSeconds - (receivedKb / transferKbPerSecond)) / filesStarted;
+                }
+
+                double timeLeftSeconds = transferSeconds + (filesLeft * perFileSeconds);
+
+                // A rate that has slowed to a trickle can give an estimate beyond what TimeSpan holds
+                if (timeLeftSeconds < MAX_TIME_LEFT_SECONDS)
+                {
+                    var timeLeft = TimeSpan.FromSeconds(timeLeftSeconds);
+                    timeLeftText = timeLeft.TotalHours >= 1.0
+                        ? string.Format(@"{0}:{1:mm\:ss}", (int)timeLeft.TotalHours, timeLeft)
+                        : timeLeft.ToString(@"m\:ss");
+                }
             }
 
             lblDownloadSpeed.Text = string.Format("Speed: {0}, time left: {1}".L10N("Client:Main:UpdateDownloadSpeed"), speedText, timeLeftText);

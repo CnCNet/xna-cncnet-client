@@ -162,6 +162,22 @@ public static class Updater
     /// </summary>
     public static double TransferredKb { get; private set; }
 
+    /// <summary>
+    /// Number of files to download in the current update.
+    /// </summary>
+    public static int UpdateFileCount { get; private set; }
+
+    /// <summary>
+    /// Number of files of the current update that have been downloaded or found already downloaded.
+    /// </summary>
+    public static int DownloadedFileCount { get; private set; }
+
+    /// <summary>
+    /// Increases every time a file download request starts, including retries.
+    /// Used to tell the time spent receiving a file apart from the time between requests.
+    /// </summary>
+    public static int DownloadRequestNumber { get; private set; }
+
     // Misc.
     private static int currentUpdateMirrorIndex;
     private static IniFile settingsINI;
@@ -1270,6 +1286,8 @@ public static class Updater
             VersionState = VersionState.UPDATEINPROGRESS;
 
             totalDownloadedKbs = 0;
+            UpdateFileCount = FileInfosToDownload.Count;
+            DownloadedFileCount = 0;
 
             if (terminateUpdate)
             {
@@ -1311,6 +1329,7 @@ public static class Updater
                         if (errorMessage is null)
                         {
                             totalDownloadedKbs += info.Archived ? info.ArchiveSize : info.Size;
+                            DownloadedFileCount++;
                             break;
                         }
 
@@ -1557,6 +1576,7 @@ public static class Updater
 
         DownloadedKb = totalDownloadedKbs;
         currentRequestBytesTransferred = 0;
+        DownloadRequestNumber++;
         UpdateDownloadProgress(0);
 
         string filename = fileInfo.Filename;
