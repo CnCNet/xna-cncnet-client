@@ -185,6 +185,61 @@ namespace DTAClient
                 {
                 }
             }
+
+            DeleteMovedAsideUpdaterFiles();
+        }
+
+        /// <summary>
+        /// Deletes the files that the second-stage updater renamed during an unattended update because
+        /// this client still had them loaded. They are no longer in use once the client has restarted.
+        /// </summary>
+        private static void DeleteMovedAsideUpdaterFiles()
+        {
+            // note: both names should be consistent with the ones in xna-cncnet-client/SecondStageUpdater/Program.cs
+            const string movedAsideFileExtension = ".updater-old";
+            FileInfo listFile = SafePath.GetFile(ProgramConstants.ClientUserFilesPath, "SecondStageUpdaterLeftovers.txt");
+
+            if (!listFile.Exists)
+                return;
+
+            string[] remainingFiles = File.ReadAllLines(listFile.FullName)
+                .Select(line => line.Trim())
+                .Where(relativePath => relativePath.EndsWith(movedAsideFileExtension, StringComparison.OrdinalIgnoreCase))
+                .Where(relativePath => !TryDeleteMovedAsideUpdaterFile(relativePath))
+                .ToArray();
+
+            try
+            {
+                if (remainingFiles.Length == 0)
+                    listFile.Delete();
+                else
+                    File.WriteAllLines(listFile.FullName, remainingFiles);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("Failed to update " + listFile.Name + ". Message: " + ex.Message);
+            }
+        }
+
+        private static bool TryDeleteMovedAsideUpdaterFile(string relativePath)
+        {
+            try
+            {
+                FileInfo movedAsideFile = SafePath.GetFile(ProgramConstants.GamePath, relativePath);
+
+                if (movedAsideFile.Exists)
+                {
+                    Logger.Log("Deleting file left by the second-stage updater: " + relativePath);
+                    movedAsideFile.Delete();
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("Failed to delete file left by the second-stage updater: " + relativePath + ". Message: " + ex.Message);
+                return false;
+            }
         }
 
         /// <summary>
