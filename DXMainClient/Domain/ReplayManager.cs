@@ -8,6 +8,7 @@ using System.Linq;
 
 using ClientCore;
 using ClientCore.Extensions;
+using ClientCore.Launch;
 
 using ClientUpdater;
 
@@ -52,25 +53,29 @@ public static class ReplayManager
         => SafePath.CombineFilePath(DirectoryName, fileName);
 
     /// <summary>
-    /// Records when the player's setting is on or spawn.ini already enables recording, such as through
-    /// [ForcedSpawnIniOptions], and adds the replay metadata when recording.
+    /// Returns the replay recording settings for a launch, or null when replays are not supported.
+    /// Records when the player's setting is on or an option layer enables recording, such as
+    /// [ForcedSpawnIniOptions].
     /// </summary>
-    public static void PrepareRecording(IniFile spawnIni, string mapName)
+    public static ReplayRecording? CreateRecording(IEnumerable<SpawnOptionLayer> optionLayers, string mapName)
     {
         if (!IsSupported)
-            return;
+            return null;
 
+        string? layerValue = SpawnOptionLayer.GetMergedValue(optionLayers, "EnableReplayRecording");
         bool record = UserINISettings.Instance.RecordReplays
-            || spawnIni.GetBooleanValue("Settings", "EnableReplayRecording", false);
-        spawnIni.SetBooleanValue("Settings", "EnableReplayRecording", record);
+            || Conversions.BooleanFromString(layerValue ?? string.Empty, false);
 
         if (!record)
-            return;
+            return new ReplayRecording { Enabled = false };
 
-        spawnIni.SetStringValue("Settings", "GamePackageVersion", GamePackageVersion);
-        spawnIni.SetStringValue("Settings", "ReplayFileOut", BuildRecordingPath(mapName));
-
-        ReplayFileHashes.Write(spawnIni);
+        return new ReplayRecording
+        {
+            Enabled = true,
+            GamePackageVersion = GamePackageVersion,
+            FileOut = BuildRecordingPath(mapName),
+            FileHashes = ReplayFileHashes.CollectEntries(),
+        };
     }
 
     public static string BuildRecordingPath(string mapName)
@@ -318,7 +323,7 @@ public static class ReplayManager
             if (!directory.Exists)
                 directory.Create();
 
-            ProcessLauncher.StartShellProcess(directory.FullName);
+            ProcessLauncher.OpenFolder(directory.FullName);
         }
         catch (Exception ex)
         {

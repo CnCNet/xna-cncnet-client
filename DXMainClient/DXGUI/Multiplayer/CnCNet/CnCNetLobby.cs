@@ -21,6 +21,7 @@ using System.Threading;
 using ClientCore.Sorting;
 using ClientCore.Extensions;
 using ClientCore.I18N;
+using ClientCore.Launch;
 using SixLabors.ImageSharp;
 using Color = Microsoft.Xna.Framework.Color;
 using Rectangle = Microsoft.Xna.Framework.Rectangle;
@@ -652,8 +653,8 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
             UserINISettings.Instance.SettingsSaved += Instance_SettingsSaved;
 
-            GameProcessLogic.GameProcessStarted += SharedUILogic_GameProcessStarted;
-            GameProcessLogic.GameProcessExited += SharedUILogic_GameProcessExited;
+            GameSessionManager.GameStarted += SharedUILogic_GameProcessStarted;
+            GameSessionManager.GameExited += SharedUILogic_GameProcessExited;
         }
 
         /// <summary>
@@ -956,9 +957,8 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 }
                 else
                 {
-                    IniFile spawnSGIni = new IniFile(SafePath.CombineFilePath(ProgramConstants.GamePath, "Saved Games", "spawnSG.ini"));
                     password = Utilities.CalculateSHA1ForString(
-                        spawnSGIni.GetStringValue("Settings", "GameID", string.Empty)).Substring(0, 10);
+                        SavedMatchStore.LoadInfo().GetGameID(string.Empty)).Substring(0, 10);
                 }
             }
 

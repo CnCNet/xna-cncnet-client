@@ -8,6 +8,7 @@ using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
 using DTAClient.Online;
 using DTAClient.Online.EventArguments;
 using ClientCore.Extensions;
+using ClientCore.Launch;
 using Microsoft.Xna.Framework;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
@@ -72,6 +73,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 new IntCommandHandler(PLAYER_READY_CTCP_COMMAND, HandlePlayerReadyRequest),
                 new StringCommandHandler(TunnelNegotiationCommands.ChangeTunnelServer, HandleTunnelServerChangeMessage),
                 new StringCommandHandler(TunnelNegotiationCommands.NegotiationReport, HandleNegotiationReportMessage),
+                new StringCommandHandler(TunnelTableExchange.IRC_COMMAND, (sender, data) => _negotiator.HandleTunnelTableMessage(sender, data)),
             };
         }
 
@@ -794,27 +796,22 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             StartV3Game();
         }
 
-        protected override void WriteSpawnIniAdditions(IniFile spawnIni)
+        protected override TunnelEndpoint GetTunnelEndpoint()
         {
-            if (_tunnelMode == TunnelMode.V2Legacy && tunnelHandler.CurrentTunnel != null)
+            if (_tunnelMode == TunnelMode.V2Legacy)
             {
-                spawnIni.SetStringValue("Tunnel", "Ip", tunnelHandler.CurrentTunnel.Address);
-                spawnIni.SetIntValue("Tunnel", "Port", tunnelHandler.CurrentTunnel.Port);
-            }
-            else
-            {
-                PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
-                if (localPlayer != null)
-                {
-                    // This is the client's own real, OS-assigned relay socket (see
-                    // TunnelHandler.ReserveLocalGamePort) — distinct from localPlayer.Port,
-                    // which is this player's deterministic in-game id, not a real endpoint.
-                    spawnIni.SetStringValue("Tunnel", "Ip", IPAddress.Loopback.ToString());
-                    spawnIni.SetIntValue("Tunnel", "Port", tunnelHandler.ReservedGamePort ?? localPlayer.Port);
-                }
+                return tunnelHandler.CurrentTunnel == null ? null
+                    : new TunnelEndpoint(tunnelHandler.CurrentTunnel.Address, tunnelHandler.CurrentTunnel.Port);
             }
 
-            base.WriteSpawnIniAdditions(spawnIni);
+            PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
+            if (localPlayer == null)
+                return null;
+
+            // This is the client's own real, OS-assigned relay socket (see
+            // TunnelHandler.ReserveLocalGamePort) — distinct from localPlayer.Port,
+            // which is this player's deterministic in-game id, not a real endpoint.
+            return new TunnelEndpoint(IPAddress.Loopback.ToString(), tunnelHandler.ReservedGamePort ?? localPlayer.Port);
         }
 
         protected override void HandleGameProcessExited()
@@ -928,6 +925,9 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         void IV3NegotiationHost.SendNegotiationReport(string message)
             => channel.SendCTCPMessage(message, QueuedMessageType.GAME_NEGOTIATION_MESSAGE, 10);
+
+        void IV3NegotiationHost.SendTunnelTable(string message)
+            => channel?.SendCTCPMessage(message, QueuedMessageType.SYSTEM_MESSAGE, 10);
 
         void IV3NegotiationHost.AddNotice(string message, Color color) => AddNotice(message, color);
 

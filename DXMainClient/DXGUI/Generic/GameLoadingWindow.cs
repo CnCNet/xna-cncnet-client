@@ -5,6 +5,8 @@ using System.Linq;
 
 using ClientCore;
 using ClientCore.Extensions;
+using ClientCore.Launch;
+using ClientCore.Launch.Spawner;
 
 using ClientGUI;
 
@@ -47,8 +49,10 @@ namespace DTAClient.DXGUI.Generic
         private CampaignTagSelector campaignTagSelector;
 
         private XNAMultiColumnListBox lbSaveGameList;
+        private XNAContextMenu saveGameContextMenu;
         private XNAClientButton btnLaunch;
         private XNAClientButton btnDelete;
+        private XNAClientButton btnOpenFolder;
         private XNAClientButton btnCancel;
 
         private XNAClientTabControl tabControl;
@@ -86,12 +90,17 @@ namespace DTAClient.DXGUI.Generic
             lbSaveGameList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
             lbSaveGameList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
             lbSaveGameList.SelectedIndexChanged += ListBox_SelectedIndexChanged;
+            lbSaveGameList.RightClick += LbSaveGameList_RightClick;
             lbSaveGameList.AllowKeyboardInput = true;
 
+            saveGameContextMenu = new XNAContextMenu(WindowManager);
+            saveGameContextMenu.Name = nameof(saveGameContextMenu);
+            saveGameContextMenu.Width = 160;
+            saveGameContextMenu.AddItem("Show in folder".L10N("Client:Main:SavedGameShowInFolder"),
+                selectAction: OpenSavedGamesFolder);
+
             int buttonY = replaySupport ? Height - BUTTON_HEIGHT - MARGIN : 345;
-            int launchX = replaySupport
-                ? (Width - ((BUTTON_WIDTH * 3) + (BUTTON_SPACING * 2))) / 2
-                : 125;
+            int launchX = (Width - ((BUTTON_WIDTH * 4) + (BUTTON_SPACING * 3))) / 2;
 
             btnLaunch = new XNAClientButton(WindowManager);
             btnLaunch.Name = nameof(btnLaunch);
@@ -107,9 +116,15 @@ namespace DTAClient.DXGUI.Generic
             btnDelete.AllowClick = false;
             btnDelete.LeftClick += BtnDelete_LeftClick;
 
+            btnOpenFolder = new XNAClientButton(WindowManager);
+            btnOpenFolder.Name = nameof(btnOpenFolder);
+            btnOpenFolder.ClientRectangle = new Rectangle(btnDelete.Right + 10, btnLaunch.Y, 110, 23);
+            btnOpenFolder.Text = "Open Folder".L10N("Client:Main:ButtonOpenFolder");
+            btnOpenFolder.LeftClick += BtnOpenFolder_LeftClick;
+
             btnCancel = new XNAClientButton(WindowManager);
             btnCancel.Name = nameof(btnCancel);
-            btnCancel.ClientRectangle = new Rectangle(btnDelete.Right + 10, btnLaunch.Y, 110, 23);
+            btnCancel.ClientRectangle = new Rectangle(btnOpenFolder.Right + 10, btnLaunch.Y, 110, 23);
             btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
             btnCancel.LeftClick += BtnCancel_LeftClick;
 
@@ -126,7 +141,9 @@ namespace DTAClient.DXGUI.Generic
 
             AddChild(btnLaunch);
             AddChild(btnDelete);
+            AddChild(btnOpenFolder);
             AddChild(btnCancel);
+            AddChild(saveGameContextMenu);
 
             base.Initialize();
 
@@ -241,6 +258,49 @@ namespace DTAClient.DXGUI.Generic
             Enable();
         }
 
+        private void BtnOpenFolder_LeftClick(object sender, EventArgs e)
+        {
+            if (IsReplayTabSelected)
+                replaysPanel.OpenFolder();
+            else
+                OpenSavedGamesFolder();
+        }
+
+        private void LbSaveGameList_RightClick(object sender, EventArgs e)
+        {
+            if (lbSaveGameList.HoveredIndex < 0 || lbSaveGameList.HoveredIndex >= lbSaveGameList.ItemCount)
+                return;
+
+            lbSaveGameList.SelectedIndex = lbSaveGameList.HoveredIndex;
+            saveGameContextMenu.Open(GetCursorPoint());
+        }
+
+        /// <summary>
+        /// Opens the saved games directory, selecting the selected saved game where the file manager supports it.
+        /// </summary>
+        private void OpenSavedGamesFolder()
+        {
+            if (lbSaveGameList.SelectedIndex > -1)
+            {
+                ProcessLauncher.OpenContainingFolder(SafePath.CombineFilePath(ProgramConstants.GamePath,
+                    SAVED_GAMES_DIRECTORY, savedGames[lbSaveGameList.SelectedIndex].FileName));
+                return;
+            }
+
+            try
+            {
+                DirectoryInfo directory = SafePath.GetDirectory(ProgramConstants.GamePath, SAVED_GAMES_DIRECTORY);
+                if (!directory.Exists)
+                    directory.Create();
+
+                ProcessLauncher.OpenFolder(directory.FullName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("Could not open the saved games directory: " + ex.Message);
+            }
+        }
+
         private void BtnCancel_LeftClick(object sender, EventArgs e)
         {
             Disable();
@@ -264,59 +324,37 @@ namespace DTAClient.DXGUI.Generic
             if (mission != null)
                 CustomMissionHelper.CopySupplementalMissionFiles(mission);
 
-            FileInfo spawnerSettingsFile = SafePath.GetFile(ProgramConstants.GamePath, ProgramConstants.SPAWNER_SETTINGS);
-
-            if (spawnerSettingsFile.Exists)
-                spawnerSettingsFile.Delete();
-
-            IniFile spawnIni = new()
-            {
-                Comment = "Generated by CnCNet Client"
-            };
-
-            IniSection spawnIniSettings = new("Settings");
-            spawnIniSettings.AddKey("Scenario", "spawnmap.ini");
-            spawnIniSettings.AddKey("SaveGameName", sg.FileName);
-            spawnIniSettings.AddKey("LoadSaveGame", "Yes");
-            spawnIniSettings.AddKey("SidebarHack", ClientConfiguration.Instance.SidebarHack.ToString());
-            spawnIniSettings.AddKey("CustomLoadScreen", LoadingScreenController.GetLoadScreenName("g"));
-            spawnIniSettings.AddKey("Firestorm", "No");
-            spawnIniSettings.AddKey("GameSpeed", UserINISettings.Instance.GameSpeed.ToString());
-
-            spawnIni.AddSection(spawnIniSettings);
-
-            if (mission != null)
-            {
-                spawnIniSettings.AddKey("CustomMissionID", sg.CustomMissionID.ToString());
-                CampaignSelector.WriteMissionSectionToSpawnIni(spawnIni, mission);
-            }
-
-            // Apply forced options from GameOptions.ini
             IniFile gameOptionsIni = new IniFile(SafePath.CombineFilePath(ProgramConstants.GetBaseResourcePath(),
                 ClientConfiguration.GAME_OPTIONS));
-            CampaignSelector.ApplyCampaignForcedSpawnIniOptions(spawnIni, gameOptionsIni);
 
-            spawnIni.WriteIniFile(spawnerSettingsFile.FullName);
-
-            FileInfo spawnMapIniFile = SafePath.GetFile(ProgramConstants.GamePath, "spawnmap.ini");
-
-            if (spawnMapIniFile.Exists)
-                spawnMapIniFile.Delete();
-
-            using (var spawnMapStreamWriter = new StreamWriter(spawnMapIniFile.FullName))
+            var request = new SavedMissionLaunchRequest
             {
-                spawnMapStreamWriter.WriteLine("[Map]");
-                spawnMapStreamWriter.WriteLine("Size=0,0,50,50");
-                spawnMapStreamWriter.WriteLine("LocalSize=0,0,50,50");
-                spawnMapStreamWriter.WriteLine();
-            }
+                SaveGameName = sg.FileName,
+                SidebarHack = ClientConfiguration.Instance.SidebarHack,
+                CustomLoadScreen = LoadingScreenController.GetLoadScreenName("g"),
+                GameSpeed = UserINISettings.Instance.GameSpeed,
+                CustomMissionID = mission != null ? sg.CustomMissionID : null,
+                MissionSection = mission != null ? CampaignSelector.GetMissionSection(mission) : null,
+                OptionLayers = [CampaignSelector.GetCampaignForcedOptionLayer(gameOptionsIni)],
+            };
 
             discordHandler.UpdatePresence(sg.GUIName, true);
 
             Disable();
-            GameProcessLogic.GameProcessExited += GameProcessExited_Callback;
 
-            GameProcessLogic.StartGameProcess(WindowManager);
+            LaunchResult result = GameSessionManager.Launcher.Launch(request);
+
+            if (result.Succeeded)
+            {
+                result.Session.WhenEnded(_ => GameProcessExited_Callback());
+            }
+            else
+            {
+                LaunchErrorMessage.Show(WindowManager, result);
+
+                // A game that didn't start is cleaned up as if it had exited.
+                GameProcessExited_Callback();
+            }
         }
 
         private void BtnDelete_LeftClick(object sender, EventArgs e)
@@ -356,8 +394,6 @@ namespace DTAClient.DXGUI.Generic
 
         protected virtual void GameProcessExited()
         {
-            GameProcessLogic.GameProcessExited -= GameProcessExited_Callback;
-
             CustomMissionHelper.DeleteSupplementalMissionFiles();
 
             discordHandler.UpdatePresence();

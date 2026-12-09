@@ -4,6 +4,12 @@ This document describes optional, non-breaking changes. While not mandatory, ado
 
 Breaking changes are not covered here; see [Migration.md](Migration.md) instead.
 
+## 3.1.0
+
+- In Dynamic (V3) mode, each pair of players now switches to another tunnel during a game when the current one stops responding, loses packets, or a better one is found. The timings and thresholds can be tuned in the new `[V3TunnelNegotiation]` section of `NetworkDefinitions.ini`; every key is optional. See [V3 Dynamic Tunnel Settings section of INISystem.md](INISystem.md#v3-dynamic-tunnel-settings).
+
+- An optional, host-only "Auto Launch" checkbox is available for the CnCNet game lobby, letting the game start automatically once the room is full and all players are ready. See `chkAutoLaunch` under `MultiplayerGameLobby Controls` in [INISystem.md](INISystem.md).
+
 ## 3.0.0
 
 - The client now supports V3 dynamic tunnels. The default host tunnel mode is Dynamic (V3), and the new "Tunnel mode" selector in both the game creation window and the Options window offers 3 options: Dynamic (V3), Static (V3), and Legacy (V2). See [Tunnel Settings section of INISystem.md](INISystem.md#tunnel-settings) for setup details.
