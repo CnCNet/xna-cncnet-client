@@ -27,6 +27,8 @@ internal readonly record struct ClientVersion(int Major, int Minor, int Patch) :
 
     public static readonly ClientVersion V3_0_0 = new(3, 0, 0);
 
+    public static readonly ClientVersion V3_0_1 = new(3, 0, 1);
+
     /// <summary>
     /// All patches of this build, sorted by version.
     /// </summary>
@@ -45,6 +47,7 @@ internal readonly record struct ClientVersion(int Major, int Minor, int Patch) :
             V2_12_6,
             V2_13_0,
             V3_0_0,
+            V3_0_1,
             Latest
         }
         .OrderBy(version => version)
