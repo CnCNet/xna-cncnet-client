@@ -29,6 +29,26 @@ public static class StringExtensions
         return links;
     }
 
+    // Characters allowed in IRC nicknames, besides letters and digits
+    private const string NICK_SPECIAL_CHARS = @"_\-\[\]\\^{}|`";
+
+    /// <summary>
+    /// Checks whether the text contains an @mention of the given user name, e.g. "@Rampastring hello".
+    /// The comparison is case-insensitive and the mention must not be part of a longer name.
+    /// </summary>
+    /// <param name="text">The chat message text.</param>
+    /// <param name="userName">The user name to look for.</param>
+    /// <returns>True if the text mentions the user, otherwise false.</returns>
+    public static bool MentionsUser(this string text, string userName)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(userName))
+            return false;
+
+        string pattern = $@"(?<![\w{NICK_SPECIAL_CHARS}])@{Regex.Escape(userName)}(?![\w{NICK_SPECIAL_CHARS}])";
+
+        return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
     private const string ESCAPED_INI_NEWLINE_PATTERN = $"\\{ProgramConstants.INI_NEWLINE_PATTERN}";
     private const string ESCAPED_SEMICOLON = "\\semicolon";
 
