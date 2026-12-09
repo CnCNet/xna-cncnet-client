@@ -996,6 +996,15 @@ MaxGameLogAgeDays=7         ; delete entries not written to for this many days; 
 MaxGameLogFolderSizeMB=0    ; maximum combined size of the debug folder in MB, oldest deleted first; 0 = unlimited (default)
 ```
 
+Chat history is saved to `Client/ChatHistory`, one text file per CnCNet chat channel or private message partner per month (`<name>_yyyy_M.txt`). It is pruned at client startup; the newest file is always kept when applying the size limit.
+
+```ini
+[ChatHistory]
+SaveChatHistory=true             ; save CnCNet channel chat and private messages
+MaxChatHistoryAgeDays=0          ; delete files not written to for this many days; 0 = never (default)
+MaxChatHistoryFolderSizeMB=100   ; maximum combined size of chat history in MB, oldest deleted first; 0 = unlimited
+```
+
 Packages can provide initial values in `Resources/UserDefaults.ini`; existing user settings take precedence.
 
 ```ini

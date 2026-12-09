@@ -88,6 +88,8 @@ namespace DTAClient
             if (GameLogManager.IsSupported)
                 Task.Run(GameLogManager.PruneGameLogs);
 
+            Task.Run(ChatLogger.PruneChatHistory);
+
             Task.Run(MigrateOldLogFiles);
 
             // Start INI file preprocessor

@@ -27,6 +27,7 @@ namespace ClientCore
         public const string CLIENT_LOGS = "ClientLogs";
         public const string GAME_LOGS = "GameLogs";
         public const string SAVED_GAMES = "SavedGames";
+        public const string CHAT_HISTORY = "ChatHistory";
         private const string FAVORITE_MAPS = "FavoriteMaps";
 
         private const bool DEFAULT_SHOW_FRIENDS_ONLY_GAMES = false;
@@ -198,6 +199,10 @@ namespace ClientCore
 
             MaxGameLogAgeDays = new IntSetting(iniFile, GAME_LOGS, "MaxGameLogAgeDays", 7);
             MaxGameLogFolderSizeMB = new IntSetting(iniFile, GAME_LOGS, "MaxGameLogFolderSizeMB", 0);
+
+            SaveChatHistory = new BoolSetting(iniFile, CHAT_HISTORY, "SaveChatHistory", true);
+            MaxChatHistoryAgeDays = new IntSetting(iniFile, CHAT_HISTORY, "MaxChatHistoryAgeDays", 0);
+            MaxChatHistoryFolderSizeMB = new IntSetting(iniFile, CHAT_HISTORY, "MaxChatHistoryFolderSizeMB", 100);
 
             MaxKeptSavedGames = new IntSetting(iniFile, SAVED_GAMES, "MaxKeptSavedGames", 0);
             MaxSavedGameFolderSizeMB = new IntSetting(iniFile, SAVED_GAMES, "MaxSavedGameFolderSizeMB", 0);
@@ -440,6 +445,15 @@ namespace ClientCore
 
         /// <summary>Maximum total size of the game's debug folder in megabytes. 0 means unlimited.</summary>
         public IntSetting MaxGameLogFolderSizeMB { get; private set; }
+
+        /// <summary>Whether CnCNet channel and private messages are saved to the chat history folder.</summary>
+        public BoolSetting SaveChatHistory { get; private set; }
+
+        /// <summary>Days after which chat history files are deleted. 0 means never.</summary>
+        public IntSetting MaxChatHistoryAgeDays { get; private set; }
+
+        /// <summary>Maximum total size of the chat history folder in megabytes. 0 means unlimited.</summary>
+        public IntSetting MaxChatHistoryFolderSizeMB { get; private set; }
 
         /// <summary>Maximum number of single-player saved games to keep. 0 means unlimited.</summary>
         public IntSetting MaxKeptSavedGames { get; private set; }

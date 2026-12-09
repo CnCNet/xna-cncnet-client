@@ -469,6 +469,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             ChatMessage message = new ChatMessage(e.Sender, otherUserMessageColor, DateTime.Now, e.Message);
 
             pmUser.Messages.Add(message);
+            ChatLogger.Log(e.Sender, message.DateTime, message.SenderName, message.Message);
 
             lastReceivedPMSender = e.Sender;
             lastConversationPartner = e.Sender;
@@ -556,6 +557,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 personalMessageColor, DateTime.Now, tbMessageInput.Text);
 
             pmUser.Messages.Add(sentMessage);
+            ChatLogger.Log(userName, sentMessage.DateTime, sentMessage.SenderName, sentMessage.Message);
 
             lbMessages.AddMessage(sentMessage);
             if (sndMessageSound != null)
