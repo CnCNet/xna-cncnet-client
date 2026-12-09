@@ -298,8 +298,8 @@ ItemsDrawMode=TextAndIcon         ; enum (Text | Icon | TextAndIcon),
                                   ; this will set what combination of texture and text should client use.
 RandomColorTexture=randomicon.png ; string, the file to load as texture for random color.
 DisabledItemTexture=              ; string, the file to load as texture for disabled items, defaults to texture generated from disabled item color
-ColorTextureHeight=               ; int, color icon height in pixels.
-ColorTextureWidth=                ; int, color icon width in pixels.
+ColorTextureHeight=               ; int, color icon height in pixels. Defaults to about the item height, or to fill the drop-down in Icon mode.
+ColorTextureWidth=                ; int, color icon width in pixels. Defaults to about the item height, or to fill the drop-down in Icon mode.
 ```
 
 
