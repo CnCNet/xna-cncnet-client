@@ -253,6 +253,7 @@ public sealed class V3PairLink
     private bool _peerGoodbye;
     private bool _peerInGame;
     private long _bothInGameSinceMs;
+    private bool _launchGap;
     private bool _inGame;
     private bool _peerP2P;
     private bool _peerHasOurCandidates;
@@ -682,6 +683,15 @@ public sealed class V3PairLink
         int commit = bothInGame ? COMMIT_GAME_MS : COMMIT_LOBBY_MS;
         long silence = primary.GetSilenceMs(now);
 
+        // While only one side's bridge runs, its game packets count as sent but the other side
+        // drops them uncounted, which reads as heavy loss on every path. Judge paths only once
+        // both bridges have settled, on loss measured from then on.
+        bool launchGap = (inGame || _peerInGame) && !bothInGame;
+        if (_launchGap && !launchGap)
+            ResetLossAfterLaunchGap();
+
+        _launchGap = launchGap;
+
         if (!_failover)
         {
             if (silence >= suspect && !_peerGoodbye)
@@ -701,7 +711,7 @@ public sealed class V3PairLink
 
         if (!_failover)
         {
-            if (IsDecider)
+            if (IsDecider && !launchGap)
             {
                 TickTrial(now, suspect);
                 TickDegradation(now);
@@ -717,6 +727,20 @@ public sealed class V3PairLink
             TickFallbackList(now);
 
         UpdateDisplayStats(now);
+    }
+
+    /// <summary>
+    /// Drops loss measured while only one side's bridge ran, and restarts a running trial's
+    /// measurement, so neither judges a path on packets the other side never counted.
+    /// </summary>
+    private void ResetLossAfterLaunchGap()
+    {
+        foreach (var path in _paths.Values)
+            path.ClearLossSamples();
+
+        _degradeEvidence = 0;
+        if (_trial != null)
+            _trialConfirmedMs = 0;
     }
 
     #endregion

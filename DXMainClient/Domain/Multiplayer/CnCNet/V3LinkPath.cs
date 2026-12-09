@@ -111,6 +111,9 @@ public sealed class V3LinkPath
         _lossSamples.Clear();
     }
 
+    /// <summary>Discards the loss measured so far; the next samples start a fresh window.</summary>
+    internal void ClearLossSamples() => _lossSamples.Clear();
+
     /// <summary>
     /// Forgets what the peer reported about the path, for a path being brought up again. The
     /// report came from the peer's previous connection and would otherwise confirm the new one
