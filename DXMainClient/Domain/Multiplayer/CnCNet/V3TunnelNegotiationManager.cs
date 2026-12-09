@@ -327,6 +327,15 @@ public class V3TunnelNegotiationManager
         host.OnNegotiationStateChanged();
     }
 
+    /// <summary>
+    /// The round trip of a path, and its packet loss when there is any to speak of. The move itself
+    /// is decided on scores, which add a penalty for loss to the round trip and are not a ping.
+    /// </summary>
+    private static string FormatPathStats(int pingMs, double? lossPercent)
+        => lossPercent >= 0.5
+            ? string.Format("{0} ms, {1:0}% loss".L10N("Client:Main:LinkPathPingAndLoss"), pingMs, lossPercent)
+            : string.Format("{0} ms".L10N("Client:Main:LinkPathPing"), pingMs);
+
     private void HandleLinkPathChanged(V3PairLink link, LinkPathChange change)
     {
         var v3Player = link.Remote;
@@ -337,9 +346,10 @@ public class V3TunnelNegotiationManager
         // In game nobody can read the lobby, so the log has it.
         if (change.From != null && !ProgramConstants.IsInGame)
         {
-            string notice = change.FromScoreMs.HasValue && change.ToScoreMs.HasValue
-                ? string.Format("Connection with {0} moved from {1} ({2} ms) to {3} ({4} ms): {5}.".L10N("Client:Main:LinkPathChangedWithPing"),
-                    v3Player.Name, change.From.Name, change.FromScoreMs, change.To.Name, change.ToScoreMs, change.Reason)
+            string notice = change.FromPingMs.HasValue && change.ToPingMs.HasValue
+                ? string.Format("Connection with {0} moved from {1} ({2}) to {3} ({4}): {5}.".L10N("Client:Main:LinkPathChangedWithStats"),
+                    v3Player.Name, change.From.Name, FormatPathStats(change.FromPingMs.Value, change.FromLossPercent),
+                    change.To.Name, FormatPathStats(change.ToPingMs.Value, change.ToLossPercent), change.Reason)
                 : string.Format("Connection with {0} moved from {1} to {2}: {3}.".L10N("Client:Main:LinkPathChanged"),
                     v3Player.Name, change.From.Name, change.To.Name, change.Reason);
 

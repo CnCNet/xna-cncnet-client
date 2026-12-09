@@ -97,6 +97,18 @@ public sealed class LinkPathChange
 
     /// <summary>The new path's score when the move was decided on scores.</summary>
     public int? ToScoreMs { get; init; }
+
+    /// <summary>The old path's round trip (ms) when the move was decided on scores.</summary>
+    public int? FromPingMs { get; init; }
+
+    /// <summary>The new path's round trip (ms) when the move was decided on scores.</summary>
+    public int? ToPingMs { get; init; }
+
+    /// <summary>The old path's measured packet loss (percent) when the move was decided on scores, or null.</summary>
+    public double? FromLossPercent { get; init; }
+
+    /// <summary>The new path's measured packet loss (percent) when the move was decided on scores, or null.</summary>
+    public double? ToLossPercent { get; init; }
 }
 
 public sealed class V3PairLink
@@ -1448,6 +1460,9 @@ public sealed class V3PairLink
     private V3LinkPath PickBest(List<V3LinkPath> confirmed, long now)
         => confirmed.Where(p => p.RttMs.HasValue).OrderBy(p => p.GetScore(now, PACKET_LOSS_WEIGHT)).FirstOrDefault() ?? confirmed[0];
 
+    private static string LogLoss(double? lossPercent)
+        => lossPercent.HasValue ? FormattableString.Invariant($", {lossPercent.Value:0.#}% loss") : string.Empty;
+
     /// <summary>Makes <paramref name="path"/> the pair's path. The decider announces it with a new epoch.</summary>
     private void Promote(V3LinkPath path, string reason, long now, double? fromScore = null, double? toScore = null)
     {
@@ -1503,17 +1518,25 @@ public sealed class V3PairLink
             _sendTableNext = true;
         }
 
+        bool decidedOnScores = fromScore.HasValue && toScore.HasValue && old?.RttMs != null && path.RttMs.HasValue;
+
         var change = new LinkPathChange
         {
             From = old?.Tunnel,
             To = path.Tunnel,
             Reason = reason,
             FromScoreMs = fromScore.HasValue ? (int)Math.Round(fromScore.Value) : null,
-            ToScoreMs = toScore.HasValue ? (int)Math.Round(toScore.Value) : null
+            ToScoreMs = toScore.HasValue ? (int)Math.Round(toScore.Value) : null,
+            FromPingMs = decidedOnScores ? (int)Math.Round(old!.RttMs!.Value) : null,
+            ToPingMs = decidedOnScores ? (int)Math.Round(path.RttMs!.Value) : null,
+            FromLossPercent = decidedOnScores ? old!.GetLossPercent(now) : null,
+            ToLossPercent = decidedOnScores ? path.GetLossPercent(now) : null
         };
 
-        string scores = change.FromScoreMs.HasValue && change.ToScoreMs.HasValue
-            ? $" ({change.ToScoreMs} ms against {change.FromScoreMs} ms)"
+        // A score is the round trip plus a penalty per percent of packet loss, so the log shows
+        // both: the round trip and loss explain the score.
+        string scores = decidedOnScores
+            ? $" ({change.ToPingMs} ms{LogLoss(change.ToLossPercent)} against {change.FromPingMs} ms{LogLoss(change.FromLossPercent)}; scores {change.ToScoreMs} against {change.FromScoreMs})"
             : string.Empty;
         Logger.Log($"V3PairLink: {Remote.Name} now on {path.Tunnel.Name}{(old != null && old != path ? $" (was {old.Tunnel.Name})" : string.Empty)}: {reason}{scores}");
 
