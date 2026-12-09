@@ -22,37 +22,37 @@ internal class Patch_Latest : Patch
         // empty before an official release.
 
         foreach (FileInfo genericWindowIniFile in ResouresDir.GetFiles("GenericWindow.ini", SearchOption.AllDirectories))
-            RemoveDefaultThemeGenericWindowValues(genericWindowIniFile);
+            RemoveDefaultGameCreationWindowSize(genericWindowIniFile);
+
+        foreach (FileInfo passwordRequestWindowIniFile in ResouresDir.GetFiles("PasswordRequestWindow.ini", SearchOption.AllDirectories))
+            RenamePasswordRequestWindowOKButton(passwordRequestWindowIniFile);
     }
 
     /// <summary>
-    /// Removes two values that older default themes shipped in GenericWindow.ini.
-    /// [GameCreationWindow] Size=490,205 clips the game creation window, and
-    /// [btnOK] DistanceFromRightBorder=25 applies to every window that reads GenericWindow.ini,
-    /// which moves the OK button of the password request window over its Cancel button.
-    /// Values other than the defaults are kept, since a theme may have set them on purpose.
+    /// Removes [GameCreationWindow] Size=490,205 that older default themes shipped in GenericWindow.ini.
+    /// It clips the game creation window. Other values are kept, since a theme may have set them on purpose.
     /// </summary>
-    private static void RemoveDefaultThemeGenericWindowValues(FileInfo genericWindowIniFile)
+    private static void RemoveDefaultGameCreationWindowSize(FileInfo genericWindowIniFile)
     {
         var genericWindowIni = new IniFile(genericWindowIniFile.FullName);
-        bool changed = false;
 
-        if (HasLocalValue(genericWindowIni, "GameCreationWindow", "Size", "490,205"))
-            changed |= RemoveKeyWithLog(genericWindowIni, "GameCreationWindow", "Size");
-
-        if (HasLocalValue(genericWindowIni, "btnOK", "DistanceFromRightBorder", "25"))
+        if (HasLocalValue(genericWindowIni, "GameCreationWindow", "Size", "490,205") &&
+            RemoveKeyWithLog(genericWindowIni, "GameCreationWindow", "Size"))
         {
-            changed |= RemoveKeyWithLog(genericWindowIni, "btnOK", "DistanceFromRightBorder");
-
-            if (genericWindowIni.GetSectionKeys("btnOK").Count == 0)
-            {
-                genericWindowIni.RemoveSection("btnOK");
-                Logger.Log($"Update {genericWindowIni.FilePath}: Remove empty [btnOK] section");
-            }
-        }
-
-        if (changed)
             genericWindowIni.WriteIniFile();
+        }
+    }
+
+    /// <summary>
+    /// The OK button of the password request window was renamed from btnOK to btnPasswordOK,
+    /// so that a [btnOK] section in GenericWindow.ini no longer applies to it.
+    /// </summary>
+    private static void RenamePasswordRequestWindowOKButton(FileInfo passwordRequestWindowIniFile)
+    {
+        var passwordRequestWindowIni = new IniFile(passwordRequestWindowIniFile.FullName);
+
+        if (RenameSectionWithLog(passwordRequestWindowIni, "btnOK", "btnPasswordOK"))
+            passwordRequestWindowIni.WriteIniFile();
     }
 
     private static bool HasLocalValue(IniFile iniFile, string section, string key, string value)

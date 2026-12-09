@@ -42,7 +42,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 lblDescription.Bottom + 12, Width - 24, 21);
 
             var btnOK = new XNAClientButton(WindowManager);
-            btnOK.Name = "btnOK";
+            btnOK.Name = "btnPasswordOK";
             btnOK.ClientRectangle = new Rectangle(lblDescription.X,
                 ClientRectangle.Bottom - 35, UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT);
             btnOK.Text = "OK".L10N("Client:Main:ButtonOK");
