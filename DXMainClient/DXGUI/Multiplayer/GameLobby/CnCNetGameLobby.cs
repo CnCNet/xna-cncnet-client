@@ -160,6 +160,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private IRCColor chatColor;
 
         private XNATimerControl gameBroadcastTimer;
+        private XNATimerControl connectionDetailsTimer;
 
         private int playerLimit;
 
@@ -270,6 +271,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             gameBroadcastTimer.Interval = TimeSpan.FromSeconds(GAME_BROADCAST_INTERVAL);
             gameBroadcastTimer.Enabled = false;
             gameBroadcastTimer.TimeElapsed += GameBroadcastTimer_TimeElapsed;
+
+            connectionDetailsTimer = new XNATimerControl(WindowManager);
+            connectionDetailsTimer.AutoReset = true;
+            connectionDetailsTimer.Interval = TimeSpan.FromSeconds(1);
+            connectionDetailsTimer.TimeElapsed += (s, e) => RefreshConnectionDetails();
+            AddChild(connectionDetailsTimer);
+            connectionDetailsTimer.Start();
 
             tunnelSelectionWindow = new TunnelSelectionWindow(WindowManager, tunnelHandler);
             tunnelSelectionWindow.Initialize();
@@ -561,6 +569,19 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             base.UpdatePlayerPingIndicator(pInfo, negotiationStatus, tooltipText);
         }
 
+        /// <summary>
+        /// Keeps the figures in the player tooltips current. The links only raise an event when the
+        /// ping changes, not when the jitter, packet loss or number of retries does.
+        /// </summary>
+        private void RefreshConnectionDetails()
+        {
+            if (_tunnelMode != TunnelMode.V3Dynamic)
+                return;
+
+            foreach (PlayerInfo pInfo in Players)
+                UpdatePlayerPingIndicator(pInfo);
+        }
+
         protected override Texture2D GetTextureForPing(PingValue ping)
             => _tunnelMode == TunnelMode.V3Dynamic
                 ? PingTextures[PingQualityVisuals.GetTextureIndex(PingQualityRules.GetV3Tier(ping))]
@@ -572,10 +593,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private string BuildV3Tooltip(PlayerInfo pInfo, V3PlayerInfo v3Info, NegotiationStatus? status)
         {
             if (status == NegotiationStatus.InProgress)
-                return "Negotiating tunnel...".L10N("Client:Main:NegotiatingTunnel");
+                return "Negotiating tunnel...".L10N("Client:Main:NegotiatingTunnel") + GetConnectionRetriesLine(v3Info);
 
             if (status == NegotiationStatus.Failed)
-                return "Tunnel negotiation failed".L10N("Client:Main:TunnelNegotiationFailed");
+                return "Tunnel negotiation failed".L10N("Client:Main:TunnelNegotiationFailed") + GetConnectionRetriesLine(v3Info);
 
             if (v3Info?.Tunnel != null && status is null or NegotiationStatus.Succeeded)
             {
@@ -583,15 +604,34 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 string tooltip = "Ping:".L10N("Client:Main:PlayerInfoPing") + " " + pInfo.Ping.ToString() + "\n" +
                                  "Tunnel:".L10N("Client:Main:Tunnel") + " " + v3Info.Tunnel.Name;
 
+                if (v3Info.Jitter.HasValue)
+                    tooltip += "\n" + "Jitter:".L10N("Client:Main:Jitter") + " " + PingValue.FromMs(v3Info.Jitter.Value).ToString();
+
                 if (v3Info.PacketLoss.HasValue)
                     tooltip += "\n" + "Packet Loss:".L10N("Client:Main:PacketLoss") + " " + $"{v3Info.PacketLoss.Value:F1}%";
 
-                return tooltip;
+                string symmetricNat = v3Info.IsSymmetricNat switch
+                {
+                    true => "Yes".L10N("Client:Main:ConnectionDetailYes"),
+                    false => "No".L10N("Client:Main:ConnectionDetailNo"),
+                    null => "Unknown".L10N("Client:Main:ConnectionDetailUnknown")
+                };
+
+                string tunneled = v3Info.Tunnel.IsDirect
+                    ? "No".L10N("Client:Main:ConnectionDetailNo")
+                    : "Yes".L10N("Client:Main:ConnectionDetailYes");
+
+                return tooltip + GetConnectionRetriesLine(v3Info) + "\n" +
+                    "Symmetric NAT:".L10N("Client:Main:SymmetricNat") + " " + symmetricNat + "\n" +
+                    "Tunneled:".L10N("Client:Main:Tunneled") + " " + tunneled;
             }
 
             // NotStarted or no tunnel assigned
             return "Ping:".L10N("Client:Main:PlayerInfoPing") + " " + pInfo.Ping.ToString();
         }
+
+        private static string GetConnectionRetriesLine(V3PlayerInfo v3Info)
+            => "\n" + "Connection Retries:".L10N("Client:Main:ConnectionRetries") + " " + (v3Info?.ConnectionRetries ?? 0);
 
         private void PrintTunnelServerInformation(string s)
         {
