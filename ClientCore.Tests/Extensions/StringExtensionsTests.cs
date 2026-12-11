@@ -27,4 +27,14 @@ public class StringExtensionsTests
         Assert.True("ping @[Ra]mp| now".MentionsUser("[Ra]mp|"));
         Assert.False("ping @[Ra]mp|x now".MentionsUser("[Ra]mp|"));
     }
+
+    [Fact]
+    public void MentionsUser_TreatsEveryAllowedNicknameCharacterAsPartOfName()
+    {
+        foreach (char c in ProgramConstants.NICKNAME_ALLOWED_CHARACTERS)
+        {
+            Assert.False($"@Rampastring{c} hello".MentionsUser("Rampastring"), $"Trailing '{c}'");
+            Assert.False($"{c}@Rampastring hello".MentionsUser("Rampastring"), $"Leading '{c}'");
+        }
+    }
 }

@@ -29,8 +29,9 @@ public static class StringExtensions
         return links;
     }
 
-    // Characters allowed in IRC nicknames, besides letters and digits
-    private const string NICK_SPECIAL_CHARS = @"_\-\[\]\\^{}|`";
+    // Regex.Escape does not escape ']' and '-', which are special inside a character class
+    private static readonly string nicknameCharacterClass =
+        "[" + Regex.Escape(ProgramConstants.NICKNAME_ALLOWED_CHARACTERS).Replace("]", @"\]").Replace("-", @"\-") + "]";
 
     /// <summary>
     /// Checks whether the text contains an @mention of the given user name, e.g. "@Rampastring hello".
@@ -44,7 +45,7 @@ public static class StringExtensions
         if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(userName))
             return false;
 
-        string pattern = $@"(?<![\w{NICK_SPECIAL_CHARS}])@{Regex.Escape(userName)}(?![\w{NICK_SPECIAL_CHARS}])";
+        string pattern = $"(?<!{nicknameCharacterClass})@{Regex.Escape(userName)}(?!{nicknameCharacterClass})";
 
         return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
