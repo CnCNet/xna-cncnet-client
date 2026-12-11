@@ -675,6 +675,11 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         /// </summary>
 #nullable enable
         public Task<IPEndPoint?> GetOrDiscoverP2PEndpointAsync() => _p2pEndpointDiscovery.GetOrDiscoverAsync(Tunnels);
+
+        /// <summary>
+        /// Whether this machine is behind a symmetric NAT, or null until <see cref="GetOrDiscoverP2PEndpointAsync"/> has found out.
+        /// </summary>
+        public bool? IsSymmetricNat => _p2pEndpointDiscovery.IsSymmetricNat;
 #nullable restore
 
         /// <summary>

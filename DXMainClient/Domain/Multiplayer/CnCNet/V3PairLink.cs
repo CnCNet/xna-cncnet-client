@@ -304,6 +304,9 @@ public sealed class V3PairLink
     private volatile CnCNetTunnel? _primaryTunnel;
     private volatile int _pingMs = -1;
     private volatile int _lossTenths = -1;
+    private volatile int _jitterMs = -1;
+    private volatile int _retries;
+    private volatile int _peerSymmetricNat = -1;
 
     public V3PairLink(V3PlayerInfo local, V3PlayerInfo remote, TunnelHandler tunnelHandler,
         bool isDecider, bool p2pEnabled, Action<string> sendIrc)
@@ -351,6 +354,15 @@ public sealed class V3PairLink
 
     /// <summary>The pair's measured packet loss (percent) over the last 10 seconds, or null.</summary>
     public double? PacketLossPercent => _lossTenths < 0 ? null : _lossTenths / 10.0;
+
+    /// <summary>The pair's jitter (ms) over the latest round trips, or null.</summary>
+    public int? JitterMs => _jitterMs < 0 ? null : _jitterMs;
+
+    /// <summary>How many times connecting has been tried again after a failed or lost connection.</summary>
+    public int ConnectionRetries => _retries;
+
+    /// <summary>Whether the peer reports being behind a symmetric NAT, or null if it has not said.</summary>
+    public bool? IsPeerSymmetricNat => _peerSymmetricNat < 0 ? null : _peerSymmetricNat == 1;
 
     /// <summary>
     /// The paths game data to this peer goes out on: the primary, plus any path it is being
@@ -446,6 +458,9 @@ public sealed class V3PairLink
 
     private void StartExchange(long now)
     {
+        if (_state == LinkState.WaitingRetry)
+            _retries++;
+
         RetireAll(now);
         _primary = null;
         _primaryTunnel = null;
@@ -1400,6 +1415,7 @@ public sealed class V3PairLink
         double? loss = primary.GetLossPercent(now);
         _pingMs = ping;
         _lossTenths = loss.HasValue ? (int)Math.Round(loss.Value * 10) : -1;
+        _jitterMs = primary.JitterMs ?? -1;
 
         if (ping != _lastPingEventValue && now - _lastPingEventMs >= 1000)
         {
@@ -1508,6 +1524,10 @@ public sealed class V3PairLink
 
         if (firstConnect)
         {
+            // The peer shows our NAT type, so find it out even when P2P is off and would not.
+            if (_tunnelHandler.IsSymmetricNat == null)
+                _ = Task.Run(_tunnelHandler.GetOrDiscoverP2PEndpointAsync);
+
             // Version 0 of the fallback list is the rest of the ranked list. Both sides derive it
             // from the same ranked list and announced path, so it needs no exchange.
             var initial = _ranked.Where(t => t != path.Tunnel).ToList();
@@ -1706,6 +1726,8 @@ public sealed class V3PairLink
 
         if (path == _primary && _state == LinkState.Connected)
         {
+            heartbeat.IsSymmetricNat = _tunnelHandler.IsSymmetricNat;
+
             if (IsDecider && _listVersion != _committedVersion)
                 heartbeat.FallbackList = new V3Heartbeat.FallbackListSection(_listVersion, _list.Select(TunnelTable.GetKey).ToList());
 
@@ -1907,6 +1929,9 @@ public sealed class V3PairLink
 
         if ((heartbeat.Requests & V3Heartbeat.REQUEST_PING_TABLE) != 0)
             _sendTableNext = true;
+
+        if (heartbeat.IsSymmetricNat.HasValue)
+            _peerSymmetricNat = heartbeat.IsSymmetricNat.Value ? 1 : 0;
 
         if (heartbeat.P2PCandidates != null && _p2pEnabled)
             AddDirectCandidates(heartbeat.P2PCandidates, now);
