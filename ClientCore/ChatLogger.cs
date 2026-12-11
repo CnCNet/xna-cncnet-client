@@ -55,13 +55,13 @@ namespace ClientCore
                 DateTime.UtcNow);
         }
 
-        internal static void Append(string directory, string conversation, DateTime dateTime, string? senderName, string message)
+        private static void Append(string directory, string conversation, DateTime dateTime, string? senderName, string message)
         {
             Directory.CreateDirectory(directory);
             File.AppendAllText(Path.Combine(directory, GetFileName(conversation, dateTime)), FormatLine(dateTime, senderName, message) + Environment.NewLine, encoding);
         }
 
-        internal static string GetFileName(string conversation, DateTime dateTime)
+        private static string GetFileName(string conversation, DateTime dateTime)
         {
             char[] invalidChars = Path.GetInvalidFileNameChars();
             string name = new string(conversation.Select(c => invalidChars.Contains(c) ? '_' : c).ToArray()).Trim();
@@ -72,7 +72,7 @@ namespace ClientCore
             return name + dateTime.ToString("_yyyy_M", CultureInfo.InvariantCulture) + ".txt";
         }
 
-        internal static string FormatLine(DateTime dateTime, string? senderName, string message)
+        private static string FormatLine(DateTime dateTime, string? senderName, string message)
         {
             string timestamp = "[" + dateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "] ";
 

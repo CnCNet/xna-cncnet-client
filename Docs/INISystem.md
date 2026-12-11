@@ -1002,7 +1002,7 @@ Chat history is saved to `Client/ChatHistory`, one text file per CnCNet chat cha
 [ChatHistory]
 SaveChatHistory=true             ; save CnCNet channel chat and private messages
 MaxChatHistoryAgeDays=0          ; delete files not written to for this many days; 0 = never (default)
-MaxChatHistoryFolderSizeMB=100   ; maximum combined size of chat history in MB, oldest deleted first; 0 = unlimited
+MaxChatHistoryFolderSizeMB=10    ; maximum combined size of chat history in MB, oldest deleted first; 0 = unlimited
 ```
 
 Packages can provide initial values in `Resources/UserDefaults.ini`; existing user settings take precedence.

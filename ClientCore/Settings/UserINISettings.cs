@@ -202,7 +202,7 @@ namespace ClientCore
 
             SaveChatHistory = new BoolSetting(iniFile, CHAT_HISTORY, "SaveChatHistory", true);
             MaxChatHistoryAgeDays = new IntSetting(iniFile, CHAT_HISTORY, "MaxChatHistoryAgeDays", 0);
-            MaxChatHistoryFolderSizeMB = new IntSetting(iniFile, CHAT_HISTORY, "MaxChatHistoryFolderSizeMB", 100);
+            MaxChatHistoryFolderSizeMB = new IntSetting(iniFile, CHAT_HISTORY, "MaxChatHistoryFolderSizeMB", 10);
 
             MaxKeptSavedGames = new IntSetting(iniFile, SAVED_GAMES, "MaxKeptSavedGames", 0);
             MaxSavedGameFolderSizeMB = new IntSetting(iniFile, SAVED_GAMES, "MaxSavedGameFolderSizeMB", 0);
