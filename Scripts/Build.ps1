@@ -160,8 +160,8 @@ function Script:Invoke-BuildMigrationTool {
   }
 }
 
-# Build client binaries
-Script:Invoke-BuildProject
-
 # Build migration tool binaries
 Script:Invoke-BuildMigrationTool
+
+# Build client binaries
+Script:Invoke-BuildProject
