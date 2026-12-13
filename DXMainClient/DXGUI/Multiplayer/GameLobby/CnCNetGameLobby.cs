@@ -870,6 +870,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             this.chatColor = chatColor;
             tbChatInput.TextColor = chatColor.XnaColor;
+            tbChatInput.SuggestedTextColor = chatColor.XnaColor;
         }
 
         public override void Clear()
