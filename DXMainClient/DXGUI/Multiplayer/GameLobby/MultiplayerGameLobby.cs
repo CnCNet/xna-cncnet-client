@@ -191,6 +191,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             tbChatInput = FindChild<XNAChatTextBox>(nameof(tbChatInput));
             tbChatInput.MaximumTextLength = 150;
             tbChatInput.EnterPressed += TbChatInput_EnterPressed;
+            tbChatInput.NicknameProvider = () => Players.Select(p => p.Name).Where(name => name != ProgramConstants.PLAYERNAME);
 
             btnLockGame = FindChild<XNAClientButton>(nameof(btnLockGame));
             btnLockGame.LeftClick += BtnLockGame_LeftClick;

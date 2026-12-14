@@ -249,6 +249,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             tbChatInput.Enabled = false;
             tbChatInput.MaximumTextLength = 200;
             tbChatInput.EnterPressed += TbChatInput_EnterPressed;
+            tbChatInput.NicknameProvider = GetChatChannelNicknames;
 
             lblColor = new XNALabel(WindowManager);
             lblColor.Name = nameof(lblColor);
@@ -1552,6 +1553,15 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 #endif
                 sndMention.Play();
             }
+        }
+
+        private IEnumerable<string> GetChatChannelNicknames()
+        {
+            var nicknames = new List<string>();
+            currentChatChannel?.Users.DoForAllUsers(user => nicknames.Add(user.IRCUser.Name));
+            nicknames.Remove(ProgramConstants.PLAYERNAME);
+
+            return nicknames;
         }
 
         /// <summary>
