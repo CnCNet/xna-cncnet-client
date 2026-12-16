@@ -96,8 +96,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
         }
 
-        // protected bool DisableSpectatorReadyChecking = false;
-
         protected EnhancedSoundEffect sndJoinSound;
         protected EnhancedSoundEffect sndLeaveSound;
         protected EnhancedSoundEffect sndMessageSound;
@@ -146,8 +144,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             FrameSendRate = ClientConfiguration.Instance.DefaultFrameSendRate;
             ProtocolVersion = ClientConfiguration.Instance.DefaultProtocolVersion;
             MaxAhead = ClientConfiguration.Instance.DefaultMaxAhead;
-
-            // DisableSpectatorReadyChecking = GameOptionsIni.GetBooleanValue("General", "DisableSpectatorReadyChecking", false);
 
             PingTextures = new Texture2D[5]
             {
@@ -1242,25 +1238,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     StillInGameNotification(iId - 1);
                     return;
                 }
-                /*
-                if (DisableSpectatorReadyChecking)
-                {
-                    // Only account ready status if player is not a spectator
-                    if (!player.Ready && !IsPlayerSpectator(player))
-                    {
-                        GetReadyNotification();
-                        return;
-                    }
-                }
-                else
-                {
-                    if (!player.Ready)
-                    {
-                        GetReadyNotification();
-                        return;
-                    }
-                }
-                */
 
                 if (!IsPlayerReady(player))
                 {
@@ -1407,20 +1384,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 }
                 else
                 {
-                    // StatusIndicators[pId].SwitchTexture(
-                    //     (IsPlayerSpectator(Players[pId]) && DisableSpectatorReadyChecking) 
-                    //     ? "okDisabled" : "ok");
                     StatusIndicators[pId].SwitchTexture(IsPlayerReady(Players[pId]) ? PlayerSlotState.Ready : PlayerSlotState.NotReady);
                 }
-                /*
-                else
-                {
-                    // StatusIndicators[pId].SwitchTexture(
-                    //     (IsPlayerSpectator(Players[pId]) && DisableSpectatorReadyChecking) 
-                    //     ? "offDisabled" : "off");
-
-                }
-                */
 
                 UpdatePlayerPingIndicator(Players[pId]);
             }
