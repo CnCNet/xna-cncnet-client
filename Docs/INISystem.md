@@ -144,6 +144,8 @@ _(inherits [XNAPanel](#XNAPanel))_
 FontIndex=0                      ; integer,        the index of font loaded from font list.
 DrawSelectionUnderScrollbar=yes  ; boolean,        enable/disable scroll bar, default value is `true`.
 ColumnWidthN=                    ; integer,        the default columns width in pixels. `N` is integer column index.
+HeaderHeight=                    ; integer,        the height of every column header in pixels, with the header text centered.
+                                 ;                 Defaults to the height of the tallest header.
 ColumnX=                         ; string:integer, the column definition. `string` is a column header text. 
                                  ;                 `integer` is a column width in pixels. `X` is an any text.
 ListBoxYAttribute:Attrname=Value ; string,         allows setting list box attributes. `Attrname` is column attribute.
