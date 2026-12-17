@@ -1,4 +1,31 @@
 <Project>
+  <!-- Compares two text files, ignoring only a leading BOM and line-ending differences. -->
+  <UsingTask TaskName="FilesHaveEqualNormalizedText" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Path ParameterType="System.String" Required="true" />
+      <ExpectedPath ParameterType="System.String" Required="true" />
+      <Result ParameterType="System.Boolean" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string actual = File.ReadAllText(Path);
+        string expected = File.ReadAllText(ExpectedPath);
+        if (actual.Length > 0 && actual[0] == '\uFEFF')
+        {
+            actual = actual.Substring(1);
+        }
+        if (expected.Length > 0 && expected[0] == '\uFEFF')
+        {
+            expected = expected.Substring(1);
+        }
+        actual = actual.Replace("\r\n", "\n").Replace('\r', '\n');
+        expected = expected.Replace("\r\n", "\n").Replace('\r', '\n');
+        Result = string.Equals(actual, expected, StringComparison.Ordinal);
+      ]]></Code>
+    </Task>
+  </UsingTask>
   <Target Name="ShowBuildInfo" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'DXMainClient'">
     <Message Importance="high" Text="Engine: $(Engine); Platform: $(Platform); TargetFramework: $(TargetFramework); Configuration: $(Configuration)" />
   </Target>
@@ -9,6 +36,29 @@
       <DefineConstants>$(DefineConstants);DEVELOPMENT_BUILD</DefineConstants>
     </PropertyGroup>
     <Warning Text="This is a development build of the client. Stability and reliability may not be fully guaranteed." Condition="'$(BuildingInsideVisualStudio)' != 'true'"></Warning>
+  </Target>
+
+  <!-- In release builds, MigrationTool/Patch_Latest.cs must still match its template.
+       Otherwise migration steps added for the next release would ship without being
+       moved to a versioned patch class. -->
+  <Target Name="VerifyMigrationToolPatchLatestMatchesTemplate"
+          AfterTargets="GetVersion"
+          BeforeTargets="CoreCompile"
+          Condition="('$(MSBuildProjectName)' == 'MigrationTool') And ('$(GitVersion_CommitsSinceVersionSource)' == '0')">
+    <PropertyGroup>
+      <_MigrationToolPatchLatestFile>$(MSBuildThisFileDirectory)MigrationTool/Patch_Latest.cs</_MigrationToolPatchLatestFile>
+      <_MigrationToolPatchLatestTemplateFile>$(MSBuildThisFileDirectory)MigrationTool/Patch_Latest.cs.template</_MigrationToolPatchLatestTemplateFile>
+    </PropertyGroup>
+
+    <Error Condition="!Exists('$(_MigrationToolPatchLatestFile)')" Text="MigrationTool/Patch_Latest.cs not found" />
+    <Error Condition="!Exists('$(_MigrationToolPatchLatestTemplateFile)')" Text="MigrationTool/Patch_Latest.cs.template not found" />
+
+    <FilesHaveEqualNormalizedText Path="$(_MigrationToolPatchLatestFile)" ExpectedPath="$(_MigrationToolPatchLatestTemplateFile)">
+      <Output TaskParameter="Result" PropertyName="_MigrationToolPatchLatestMatchesTemplate" />
+    </FilesHaveEqualNormalizedText>
+
+    <Error Condition="'$(_MigrationToolPatchLatestMatchesTemplate)' != 'true'"
+           Text="MigrationTool/Patch_Latest.cs still has pending changes in this release build. Move them to a versioned patch class such as MigrationTool/Patch_vX_Y_Z.cs and restore MigrationTool/Patch_Latest.cs from MigrationTool/Patch_Latest.cs.template before releasing." />
   </Target>
 
   <Target Name="RestoreUpdater" AfterTargets="Restore" Condition="'$(PublishDir)' != '' AND '$(MSBuildProjectName)' == 'DXMainClient'">

@@ -227,6 +227,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private TunnelNegotiationStatusPanel _negotiationStatusPanel;
 
         /// <summary>
+        /// Why the local player's connection with each player failed, while it stays failed, and
+        /// whether a manual renegotiation is worth suggesting. Shown on the player's ping icon
+        /// tooltip instead of in the chat, which an unsteady connection would otherwise flood.
+        /// </summary>
+        private readonly Dictionary<string, (string Reason, bool SuggestRenegotiate)> _linkFailures = new();
+
+        /// <summary>
         /// The SHA1 of the latest selected map.
         /// Used for map sharing.
         /// </summary>
@@ -591,12 +598,30 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         /// Builds a tooltip for V3 dynamic tunnel ping indicator
         /// </summary>
         private string BuildV3Tooltip(PlayerInfo pInfo, V3PlayerInfo v3Info, NegotiationStatus? status)
+            => BuildV3ConnectionTooltip(pInfo, v3Info, status) + BuildUnreachableLine(pInfo);
+
+        /// <summary>The state of the local player's own connection with the player.</summary>
+        private string BuildV3ConnectionTooltip(PlayerInfo pInfo, V3PlayerInfo v3Info, NegotiationStatus? status)
         {
             if (status == NegotiationStatus.InProgress)
                 return "Negotiating tunnel...".L10N("Client:Main:NegotiatingTunnel") + GetConnectionRetriesLine(v3Info);
 
             if (status == NegotiationStatus.Failed)
-                return "Tunnel negotiation failed".L10N("Client:Main:TunnelNegotiationFailed") + GetConnectionRetriesLine(v3Info);
+            {
+                string tooltip = "No connection. Retrying automatically.".L10N("Client:Main:ConnectionFailedRetrying");
+
+                _linkFailures.TryGetValue(pInfo.Name, out var failure);
+
+                if (!string.IsNullOrEmpty(failure.Reason))
+                    tooltip += "\n" + "Reason:".L10N("Client:Main:ConnectionFailedReason") + " " + failure.Reason;
+
+                tooltip += GetConnectionRetriesLine(v3Info);
+
+                if (failure.SuggestRenegotiate)
+                    tooltip += "\n" + "If it keeps failing, use Renegotiate All or /renegotiate.".L10N("Client:Main:ConnectionFailedRenegotiateHint");
+
+                return tooltip;
+            }
 
             if (v3Info?.Tunnel != null && status is null or NegotiationStatus.Succeeded)
             {
@@ -632,6 +657,23 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private static string GetConnectionRetriesLine(V3PlayerInfo v3Info)
             => "\n" + "Connection Retries:".L10N("Client:Main:ConnectionRetries") + " " + (v3Info?.ConnectionRetries ?? 0);
+
+        /// <summary>
+        /// The other players this player has no connection with, as a tooltip line, or an empty
+        /// string. These pairs have no icon of their own; the negotiation status panel shows them all.
+        /// </summary>
+        private string BuildUnreachableLine(PlayerInfo pInfo)
+        {
+            var unreachable = Players
+                .Where(p => p.Name != pInfo.Name && p.Name != ProgramConstants.PLAYERNAME &&
+                    _negotiator.NegotiationData.GetNegotiationStatus(pInfo.Name, p.Name) == NegotiationStatus.Failed)
+                .Select(p => p.Name)
+                .ToList();
+
+            return unreachable.Count == 0
+                ? string.Empty
+                : "\n" + string.Format("No connection with: {0}".L10N("Client:Main:NoConnectionWith"), string.Join(", ", unreachable));
+        }
 
         private void PrintTunnelServerInformation(string s)
         {
@@ -716,6 +758,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             OnGameOptionChanged();
             ClearReadyStatuses();
+
+            // The game list shows the mode and tunnel players join with. Left to the periodic
+            // broadcast it stays stale for up to half a minute, and a player joining in that time
+            // gets neither the change message nor the right mode.
+            BroadcastGame();
         }
 
         private void BtnGameLobbySettings_LeftClick(object sender, EventArgs e)
@@ -917,6 +964,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             base.Clear();
 
             _negotiator.ClearAll();
+            _linkFailures.Clear();
             _allNegotiationsCompleteMessageShown = false;
             tunnelErrorMode = false;
 
@@ -1069,6 +1117,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (index > -1)
             {
                 _negotiator.RemovePlayer(e.UserName);
+                _linkFailures.Remove(e.UserName);
                 Players.RemoveAt(index);
                 CopyPlayerDataToUI();
                 UpdateDiscordPresence();
@@ -1154,6 +1203,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 return;
 
             _negotiator.RemovePlayer(playerName);
+            _linkFailures.Remove(playerName);
 
             Players.Remove(pInfo);
             CopyPlayerDataToUI();
@@ -1381,6 +1431,34 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             => channel?.SendCTCPMessage(message, QueuedMessageType.SYSTEM_MESSAGE, 10);
 
         void IV3NegotiationHost.AddNotice(string message, Color color) => AddNotice(message, color);
+
+        // Connection failures and recoveries go on the ping icons and their tooltips, not the
+        // chat; OnLocalNegotiationStatus and OnRemoteNegotiationStatus refresh the icons.
+        void IV3NegotiationHost.OnLinkStatusChanged(string playerName, LinkStatusChange change, NegotiationStatus previous)
+        {
+            if (change.Status == NegotiationStatus.Succeeded)
+            {
+                _linkFailures.Remove(playerName);
+            }
+            else if (change.Status == NegotiationStatus.Failed)
+            {
+                bool suggest = change.SuggestRenegotiate ||
+                    (_linkFailures.TryGetValue(playerName, out var earlier) && earlier.SuggestRenegotiate);
+
+                _linkFailures[playerName] = (change.Reason, suggest);
+            }
+        }
+
+        void IV3NegotiationHost.OnPairStatusReported(string reporter, string target, NegotiationStatus pairBefore, NegotiationStatus pairAfter)
+        {
+            // A pair between two other players has no icon of its own; both players' tooltips
+            // list it while it is failed.
+            if ((pairBefore == NegotiationStatus.Failed) == (pairAfter == NegotiationStatus.Failed))
+                return;
+
+            foreach (var pInfo in Players.Where(p => p.Name == reporter || p.Name == target))
+                UpdatePlayerPingIndicator(pInfo);
+        }
 
         void IV3NegotiationHost.OnNegotiationStateChanged()
         {
@@ -2227,6 +2305,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             _tunnelMode = mode;
 
             _negotiator.ApplyModeTransition(oldMode, mode);
+            _linkFailures.Clear();
 
             string modeDescription = mode.GetDescription();
             AddNotice(isHostInitiated
@@ -2494,6 +2573,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 recentPlayers.Add(parts[offset + 1]);
             }
 
+            // The host's tunnel is authoritative, as on V2: a player who joined around a tunnel
+            // or mode change may have missed the message naming it.
+            var localV3Player = _negotiator.FindPlayer(ProgramConstants.PLAYERNAME);
+            if (_tunnelMode == TunnelMode.V3Static && localV3Player?.Tunnel != null && tunnelHandler.CurrentTunnel != localV3Player.Tunnel)
+            {
+                Logger.Log($"NonHostLaunchGameV3: Correcting tunnel to host-specified {localV3Player.Tunnel.Name}.");
+                tunnelHandler.CurrentTunnel = localV3Player.Tunnel;
+            }
+
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
             StartGameOrShowError();
         }
@@ -2526,7 +2614,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             StopInactiveCheck();
 
-            if (_tunnelMode == TunnelMode.V3Dynamic || tunnelHandler.CurrentTunnel?.Version == 3)
+            // GetMatchSession points the game at the bridge in every V3 mode, so it must run in
+            // every V3 mode. Starting it only when our CurrentTunnel was a V3 one left a player
+            // who joined around a change to static mode, and so never had the tunnel, with a game
+            // talking to nothing.
+            if (_tunnelMode != TunnelMode.V2Legacy)
             {
                 PlayerInfo localPlayer = FindLocalPlayer();
                 if (localPlayer == null)

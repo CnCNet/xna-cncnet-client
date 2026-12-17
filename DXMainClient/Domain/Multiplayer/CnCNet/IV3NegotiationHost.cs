@@ -46,6 +46,20 @@ public interface IV3NegotiationHost
     void OnNegotiationStateChanged();
 
     /// <summary>
+    /// Raised when the local player's connection with <paramref name="playerName"/> changes
+    /// status, with why, before <see cref="OnLocalNegotiationStatus"/> refreshes the player.
+    /// <paramref name="previous"/> is the pair's status before the change. The lobby decides how
+    /// to show it.
+    /// </summary>
+    void OnLinkStatusChanged(string playerName, LinkStatusChange change, NegotiationStatus previous);
+
+    /// <summary>
+    /// Raised for each status a player reports about one of their connections (NEGRPT), with
+    /// the pair's merged status before and after it. The lobby decides how to show it.
+    /// </summary>
+    void OnPairStatusReported(string reporter, string target, NegotiationStatus pairBefore, NegotiationStatus pairAfter);
+
+    /// <summary>
     /// Raised when a locally driven negotiation updates a peer's status. <paramref name="ping"/>
     /// is negative when unknown (e.g. failure or in-progress).
     /// </summary>
