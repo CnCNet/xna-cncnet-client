@@ -60,10 +60,11 @@ public sealed class TunnelRankOptions
     public IReadOnlyCollection<CnCNetTunnel>? Exclude { get; init; }
 
     /// <summary>
-    /// Rank tunnels either side used in the last minute after the rest. Set for fallback lists:
-    /// after a NAT rebind those tunnels keep rejecting the rebound side for up to a minute.
+    /// Alternate tunnels either side used in the last minute with ones neither did. Set for
+    /// fallback lists: after a NAT rebind the used ones keep rejecting the rebound side for up to
+    /// a minute, yet otherwise they are often the best there are.
     /// </summary>
-    public bool DeprioritiseRecentlyUsed { get; init; }
+    public bool AlternateRecentlyUsed { get; init; }
 
     /// <summary>
     /// An address the first tunnels should avoid sharing a network with, such as the current
@@ -431,9 +432,9 @@ public static class TunnelTable
     /// <remarks>
     /// Only tunnels in both tables are eligible. A tunnel neither side reached is left out. One
     /// only one side reached competes on double that side's ping plus a penalty, since the other
-    /// side's ping may simply have been rate limited. Suspect tunnels, and with
-    /// <see cref="TunnelRankOptions.DeprioritiseRecentlyUsed"/> recently used ones, sort after
-    /// the rest. Tunnels the master list shows as nearly full are left out unless nothing else
+    /// side's ping may simply have been rate limited. Suspect tunnels sort after the rest, and
+    /// with <see cref="TunnelRankOptions.AlternateRecentlyUsed"/> recently used ones alternate
+    /// with the others. Tunnels the master list shows as nearly full are left out unless nothing else
     /// remains.
     /// </remarks>
     public static List<CnCNetTunnel> Rank(
@@ -452,6 +453,7 @@ public static class TunnelTable
         bool applyCapacityFilter)
     {
         var scored = new List<(CnCNetTunnel Tunnel, int Tier, int Score)>();
+        var recentlyUsed = options.AlternateRecentlyUsed ? new HashSet<CnCNetTunnel>() : null;
 
         foreach (var tunnel in pool)
         {
@@ -479,8 +481,8 @@ public static class TunnelTable
             int tier = 0;
             if (tunnel.IsHandshakeSuspect(options.HandshakeFailureThreshold) || peer.IsSuspect)
                 tier += 2;
-            if (options.DeprioritiseRecentlyUsed && (peer.IsRecentlyUsed || tunnel.WasSessionUsedWithin(RECENT_SESSION_SECONDS)))
-                tier += 1;
+            if (recentlyUsed != null && (peer.IsRecentlyUsed || tunnel.WasSessionUsedWithin(RECENT_SESSION_SECONDS)))
+                recentlyUsed.Add(tunnel);
 
             score += (int)(MixKey(key, options.PairSeed) % SHUFFLE_SPREAD_MS);
             scored.Add((tunnel, tier, score));
@@ -492,7 +494,7 @@ public static class TunnelTable
             .ThenBy(e => GetKey(e.Tunnel))
             .ToList();
 
-        return TakeDiverse(ordered, options);
+        return TakeDiverse(ordered, options, recentlyUsed);
     }
 
     /// <summary>
@@ -501,13 +503,24 @@ public static class TunnelTable
     /// latency alone tends to return one provider's servers, which a single outage takes out
     /// together.
     /// </summary>
-    private static List<CnCNetTunnel> TakeDiverse(List<(CnCNetTunnel Tunnel, int Tier, int Score)> ordered, TunnelRankOptions options)
+    /// <remarks>
+    /// With <paramref name="recentlyUsed"/>, picks alternate between those tunnels and the rest,
+    /// the better of the two first, so every two entries hold one of each. A fallback list is
+    /// ranked while the paths work and used once one fails. If that failure is a NAT rebind, it
+    /// locks out exactly the tunnels in use, and a failover batch of two still has one that
+    /// works; otherwise the batch has the best one, which is often in use for another pair.
+    /// </remarks>
+    private static List<CnCNetTunnel> TakeDiverse(List<(CnCNetTunnel Tunnel, int Tier, int Score)> ordered,
+        TunnelRankOptions options, HashSet<CnCNetTunnel>? recentlyUsed)
     {
         var remaining = new List<(CnCNetTunnel Tunnel, int Tier, int Score)>(ordered);
         var result = new List<CnCNetTunnel>(options.Count);
         var groupNetworks = new HashSet<string>(StringComparer.Ordinal);
         int groupSize = Math.Max(1, options.GroupSize);
         string? avoid = options.AvoidNetworkOf != null ? GetNetwork(options.AvoidNetworkOf) : null;
+
+        int usedLeft = recentlyUsed == null ? 0 : remaining.Count(e => recentlyUsed.Contains(e.Tunnel));
+        bool lastWasUsed = false;
 
         while (result.Count < options.Count && remaining.Count > 0)
         {
@@ -518,12 +531,29 @@ public static class TunnelTable
                     groupNetworks.Add(avoid);
             }
 
-            var best = remaining[0];
-            int pick = 0;
+            // Which kind this pick must be, or null for either: alternating, with the first of
+            // each two from whichever kind has the better tunnel left.
+            bool? wantUsed = null;
+            if (recentlyUsed != null && usedLeft > 0 && usedLeft < remaining.Count)
+            {
+                wantUsed = result.Count % 2 == 0
+                    ? recentlyUsed.Contains(remaining[0].Tunnel)
+                    : !lastWasUsed;
+            }
 
-            for (int i = 0; i < remaining.Count; i++)
+            bool Eligible((CnCNetTunnel Tunnel, int Tier, int Score) e)
+                => wantUsed == null || recentlyUsed!.Contains(e.Tunnel) == wantUsed;
+
+            int first = remaining.FindIndex(e => Eligible(e));
+            var best = remaining[first];
+            int pick = first;
+
+            for (int i = first; i < remaining.Count; i++)
             {
                 var candidate = remaining[i];
+                if (!Eligible(candidate))
+                    continue;
+
                 if (candidate.Tier != best.Tier || candidate.Score > best.Score + DIVERSITY_SLACK_MS)
                     break;
 
@@ -538,6 +568,10 @@ public static class TunnelTable
             remaining.RemoveAt(pick);
             result.Add(chosen.Tunnel);
             groupNetworks.Add(GetNetwork(chosen.Tunnel.Address));
+
+            lastWasUsed = recentlyUsed?.Contains(chosen.Tunnel) == true;
+            if (lastWasUsed)
+                usedLeft--;
         }
 
         return result;

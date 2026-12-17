@@ -1351,7 +1351,7 @@ public sealed class V3PairLink
             HandshakeFailureThreshold = HANDSHAKE_FAILURE_THRESHOLD,
             PairSeed = PairSeed,
             Exclude = GetFallbackExclusions(primary, now),
-            DeprioritiseRecentlyUsed = true,
+            AlternateRecentlyUsed = true,
             AvoidNetworkOf = primary.IsDirect ? null : primary.Tunnel.Address,
             GroupSize = FAILOVER_BATCH_SIZE
         });
