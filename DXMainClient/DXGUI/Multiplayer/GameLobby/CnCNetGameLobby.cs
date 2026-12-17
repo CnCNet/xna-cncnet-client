@@ -717,6 +717,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             OnGameOptionChanged();
             ClearReadyStatuses();
+
+            // The game list shows the mode and tunnel players join with. Left to the periodic
+            // broadcast it stays stale for up to half a minute, and a player joining in that time
+            // gets neither the change message nor the right mode.
+            BroadcastGame();
         }
 
         private void BtnGameLobbySettings_LeftClick(object sender, EventArgs e)
@@ -2527,6 +2532,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 recentPlayers.Add(parts[offset + 1]);
             }
 
+            // The host's tunnel is authoritative, as on V2: a player who joined around a tunnel
+            // or mode change may have missed the message naming it.
+            var localV3Player = _negotiator.FindPlayer(ProgramConstants.PLAYERNAME);
+            if (_tunnelMode == TunnelMode.V3Static && localV3Player?.Tunnel != null && tunnelHandler.CurrentTunnel != localV3Player.Tunnel)
+            {
+                Logger.Log($"NonHostLaunchGameV3: Correcting tunnel to host-specified {localV3Player.Tunnel.Name}.");
+                tunnelHandler.CurrentTunnel = localV3Player.Tunnel;
+            }
+
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
             StartGameOrShowError();
         }
@@ -2559,7 +2573,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             StopInactiveCheck();
 
-            if (_tunnelMode == TunnelMode.V3Dynamic || tunnelHandler.CurrentTunnel?.Version == 3)
+            // GetMatchSession points the game at the bridge in every V3 mode, so it must run in
+            // every V3 mode. Starting it only when our CurrentTunnel was a V3 one left a player
+            // who joined around a change to static mode, and so never had the tunnel, with a game
+            // talking to nothing.
+            if (_tunnelMode != TunnelMode.V2Legacy)
             {
                 PlayerInfo localPlayer = FindLocalPlayer();
                 if (localPlayer == null)
