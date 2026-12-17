@@ -37,7 +37,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
     /// </summary>
     public class MapPreviewBox : XNAPanel, ICompositeControl
     {
-        public IReadOnlyList<XNAControl> SubControls => [CoopBriefingBox];
+        public IReadOnlyList<XNAControl> SubControls => [CoopBriefingBox, btnToggleFavoriteMap, btnToggleExtraTextures];
 
         private const int MAX_STARTING_LOCATIONS = 8;
 
@@ -60,6 +60,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             CoopBriefingBox.UpdateOrder = 100;
             CoopBriefingBox.Disable();
 
+            btnToggleFavoriteMap = new XNAClientToggleButton(windowManager);
+            btnToggleFavoriteMap.ClientRectangle = new Rectangle(0, 0, CornerButtonSize, CornerButtonSize);
+            btnToggleFavoriteMap.LeftClick += (sender, args) => ToggleFavorite?.Invoke(sender, args);
+
+            btnToggleExtraTextures = new XNAClientToggleButton(windowManager);
+            btnToggleExtraTextures.ClientRectangle = new Rectangle(0, 0, CornerButtonSize, CornerButtonSize);
+            btnToggleExtraTextures.LeftClick += (sender, args) => ToggleExtraTextures();
+            btnToggleExtraTextures.Disable();
+
             NameChanged += MapPreviewBox_NameChanged;
 
             this.mapLoader = mapLoader;
@@ -68,6 +77,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private void MapPreviewBox_NameChanged(object sender, EventArgs e)
         {
             CoopBriefingBox.Name = $"{Name}_CoopBriefingBox";
+            btnToggleFavoriteMap.Name = $"{Name}_{nameof(btnToggleFavoriteMap)}";
+            btnToggleExtraTextures.Name = $"{Name}_{nameof(btnToggleExtraTextures)}";
         }
 
         public void SetFields(List<PlayerInfo> players, List<PlayerInfo> aiPlayers, List<MultiplayerColor> mpColors, string[] sides, IniFile gameOptionsIni)
@@ -142,7 +153,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             Row,
 
             /// <summary>Down the right edge.</summary>
-            Column
+            Column,
+
+            /// <summary>Where their own INI sections put them.</summary>
+            None
         }
 
         /// <summary>
@@ -174,8 +188,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private XNAContextMenuItem toggleFavoriteMapItem;
         private XNAContextMenuItem toggleExtraTexturesItem;
         private XNAContextMenuItem showInFolderItem;
-        private XNAClientButton btnToggleFavoriteMap;
-        private XNAClientButton btnToggleExtraTextures;
+        private readonly XNAClientToggleButton btnToggleFavoriteMap;
+        private readonly XNAClientToggleButton btnToggleExtraTextures;
 
         private CoopBriefingBox CoopBriefingBox;
 
@@ -242,18 +256,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             mapContextMenu.AddItem(toggleExtraTexturesItem);
             mapContextMenu.AddItem(showInFolderItem);
 
-            btnToggleFavoriteMap = new XNAClientButton(WindowManager);
-            btnToggleFavoriteMap.ClientRectangle = new Rectangle(0, 0, CornerButtonSize, CornerButtonSize);
-            btnToggleFavoriteMap.IdleTexture = AssetLoader.LoadTexture("favInactive.png");
-            btnToggleFavoriteMap.LeftClick += (sender, args) => ToggleFavorite?.Invoke(sender, args);
-            btnToggleFavoriteMap.ToolTipText = "Toggle Favorite Map".L10N("Client:Main:ToggleFavoriteMap");
+            SetDefaultToggleTextures(btnToggleFavoriteMap, "favActive", "favInactive");
+            btnToggleFavoriteMap.SetToolTipText("Toggle Favorite Map".L10N("Client:Main:ToggleFavoriteMap"));
 
-            btnToggleExtraTextures = new XNAClientButton(WindowManager);
-            btnToggleExtraTextures.ClientRectangle = new Rectangle(0, 0, CornerButtonSize, CornerButtonSize);
-            btnToggleExtraTextures.IdleTexture = AssetLoader.LoadTexture("pvTexturesActive.png");
-            btnToggleExtraTextures.LeftClick += (sender, args) => ToggleExtraTextures();
-            btnToggleExtraTextures.ToolTipText = "Toggle Extra Icons".L10N("Client:Main:ToggleExtraIcons");
-            btnToggleExtraTextures.Disable();
+            SetDefaultToggleTextures(btnToggleExtraTextures, "pvTexturesActive", "pvTexturesInactive");
+            btnToggleExtraTextures.SetToolTipText("Toggle Extra Icons".L10N("Client:Main:ToggleExtraIcons"));
 
             AddChild(mapContextMenu);
             mapContextMenu.Disable();
@@ -261,6 +268,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             // this is needed for the control composition to work properly, as otherwise
             // the controls will be initialized twice via INItializableWindow system
             AddChildWithoutInitialize(CoopBriefingBox);
+            AddChildWithoutInitialize(btnToggleFavoriteMap);
+            AddChildWithoutInitialize(btnToggleExtraTextures);
 
             sndClickSound = new EnhancedSoundEffect("button.wav");
 
@@ -271,16 +280,27 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             ClientRectangleUpdated += (s, e) => UpdateMap();
 
             RightClick += MapPreviewBox_RightClick;
-
-            AddChild(btnToggleFavoriteMap);
-            AddChild(btnToggleExtraTextures);
         }
+
+        private static void SetDefaultToggleTextures(XNAClientToggleButton button, string checkedName, string uncheckedName)
+        {
+            button.CheckedTexture = AssetLoader.LoadTexture(checkedName + ".png");
+            button.UncheckedTexture = AssetLoader.LoadTexture(uncheckedName + ".png");
+            button.CheckedHoverTexture = LoadTextureIfExists(checkedName + "_c.png");
+            button.UncheckedHoverTexture = LoadTextureIfExists(uncheckedName + "_c.png");
+        }
+
+        private static Texture2D LoadTextureIfExists(string name)
+            => AssetLoader.AssetExists(name) ? AssetLoader.LoadTexture(name) : null;
 
         /// <summary>
         /// Places the visible buttons from the top-right corner, leftwards for a row or downwards for a column.
         /// </summary>
         private void LayoutCornerButtons(params XNAControl[] buttons)
         {
+            if (ButtonLayout == CornerButtonLayout.None)
+                return;
+
             int x = Width - CornerButtonMargin;
             int y = CornerButtonMargin;
 
@@ -311,7 +331,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     if (Enum.TryParse(value, true, out CornerButtonLayout layout))
                         ButtonLayout = layout;
                     else
-                        Logger.Log($"MapPreviewBox: Unknown CornerButtonLayout '{value}', expected Row or Column.");
+                        Logger.Log($"MapPreviewBox: Unknown CornerButtonLayout '{value}', expected Row, Column or None.");
                     return;
             }
 
@@ -608,22 +628,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         public void RefreshFavoriteBtn()
         {
-            bool isFav = UserINISettings.Instance.IsFavoriteMap(GameModeMap?.Map.SHA1, GameModeMap?.Map.UntranslatedName, GameModeMap?.GameMode.Name);
-            var textureName = isFav ? "favActive.png" : "favInactive.png";
-            var hoverTextureName = isFav ? "favActive_c.png" : "favInactive_c.png";
-            var hoverTexture = AssetLoader.AssetExists(hoverTextureName) ? AssetLoader.LoadTexture(hoverTextureName) : null;
-            btnToggleFavoriteMap.IdleTexture = AssetLoader.LoadTexture(textureName);
-            btnToggleFavoriteMap.HoverTexture = hoverTexture;
+            btnToggleFavoriteMap.Checked = UserINISettings.Instance.IsFavoriteMap(GameModeMap?.Map.SHA1, GameModeMap?.Map.UntranslatedName, GameModeMap?.GameMode.Name);
         }
 
 
         public void RefreshExtraTexturesBtn()
         {
-            var textureName = UserINISettings.Instance.DisplayToggleableExtraTextures ? "pvTexturesActive.png" : "pvTexturesInactive.png";
-            var hoverTextureName = UserINISettings.Instance.DisplayToggleableExtraTextures ? "pvTexturesActive_c.png" : "pvTexturesInactive_c.png";
-            var hoverTexture = AssetLoader.AssetExists(hoverTextureName) ? AssetLoader.LoadTexture(hoverTextureName) : null;
-            btnToggleExtraTextures.IdleTexture = AssetLoader.LoadTexture(textureName);
-            btnToggleExtraTextures.HoverTexture = hoverTexture;
+            btnToggleExtraTextures.Checked = UserINISettings.Instance.DisplayToggleableExtraTextures;
         }
 
         private Point PreviewTexturePointToControlAreaPoint(Point previewTexturePoint, double scaleRatio)
