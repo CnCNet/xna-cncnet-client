@@ -947,8 +947,11 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 case NegotiationStatus.Failed:
                     if (previous != NegotiationStatus.Failed)
                     {
-                        string reason = string.IsNullOrEmpty(change.Reason) ? string.Empty : $" ({change.Reason})";
-                        AddNotice(string.Format("Connection with {0} failed{1}. Retrying automatically.".L10N("Client:Main:LinkFailedRetrying"), playerName, reason), Color.Orange);
+                        string notice = string.IsNullOrEmpty(change.Reason)
+                            ? string.Format("Connection with {0} failed. Retrying automatically.".L10N("Client:Main:LinkFailedRetrying"), playerName)
+                            : string.Format("Connection with {0} failed ({1}). Retrying automatically.".L10N("Client:Main:LinkFailedRetryingWithReason"), playerName, change.Reason);
+
+                        AddNotice(notice, Color.Orange);
                     }
 
                     if (change.SuggestRenegotiate)
