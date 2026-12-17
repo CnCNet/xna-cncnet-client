@@ -159,13 +159,22 @@ public sealed class V3PairLink
     /// <summary>Cap on fallbacks brought up in one failover.</summary>
     private const int MAX_FAILOVER_PATHS = 6;
 
-    /// <summary>How long loss trials pause after two in a row found the loss on the trial path too.</summary>
-    private const long LOSS_TRIAL_HOLD_MS = 120_000;
+    /// <summary>
+    /// How long (ms) the pair stays put once its loss is found on every path it tries: no loss
+    /// trials, and no leaving a primary that keeps going quiet.
+    /// </summary>
+    private const long EVERY_PATH_LOSS_HOLD_MS = 120_000;
 
     /// <summary>Times the primary may go quiet within <see cref="FLAPPING_WINDOW_MS"/> before an answering fallback replaces it.</summary>
     private const int FLAPPING_QUIETS = 3;
 
     private const long FLAPPING_WINDOW_MS = 30_000;
+
+    /// <summary>
+    /// How soon (ms) after leaving a primary that kept going quiet the new one doing the same
+    /// shows the trouble is the player's connection rather than the path.
+    /// </summary>
+    private const long FLAPPING_REPEAT_MS = 60_000;
 
     /// <summary>How long (ms) traffic is still accepted on a path after the pair stops using it, covering packets in flight and a peer that has not switched yet.</summary>
     private const int RETIRE_ACCEPT_MS = 10_000;
@@ -227,8 +236,9 @@ public sealed class V3PairLink
     private V3LinkPath? _trial;
     private bool _trialForLoss;
     private int _failedLossTrials;
-    private long _lossTrialsHeldUntilMs;
+    private long _lossOnEveryPathUntilMs;
     private readonly Queue<long> _quietStartsMs = new();
+    private long _lastFlappingMoveMs;
     private long _trialStartMs;
     private long _trialConfirmedMs;
 
@@ -895,13 +905,27 @@ public sealed class V3PairLink
     /// stays quiet long enough to fail over, and degradation does not run during a failover. After
     /// a few rounds of that the decider moves to a fallback that is answering instead of cancelling.
     /// </summary>
+    /// <remarks>
+    /// Bursty loss on one player's own connection makes every path go quiet like this, and a
+    /// fallback that has only just come up has not had time to show it. Moving each time would
+    /// walk the pair onto ever more distant relays, so no move is made while the loss is known to
+    /// be on every path, and a path moved to that goes quiet the same way counts as that finding.
+    /// </remarks>
     private bool TryLeaveFlappingPrimary(long now, int suspect)
     {
         while (_quietStartsMs.Count > 0 && now - _quietStartsMs.Peek() > FLAPPING_WINDOW_MS)
             _quietStartsMs.Dequeue();
 
-        if (!IsDecider || _quietStartsMs.Count < FLAPPING_QUIETS || now < _degradeFrozenUntilMs)
+        if (!IsDecider || _quietStartsMs.Count < FLAPPING_QUIETS || now < _degradeFrozenUntilMs || now < _lossOnEveryPathUntilMs)
             return false;
+
+        if (_lastFlappingMoveMs != 0 && now - _lastFlappingMoveMs < FLAPPING_REPEAT_MS)
+        {
+            _quietStartsMs.Clear();
+            _lossOnEveryPathUntilMs = now + EVERY_PATH_LOSS_HOLD_MS;
+            Logger.Log($"V3PairLink: {_primary!.Tunnel.Name} keeps going quiet for {Remote.Name} too; the loss is on every path, staying for {EVERY_PATH_LOSS_HOLD_MS / 1000}s");
+            return false;
+        }
 
         var answering = _paths.Values
             .Where(p => p.Active && p != _primary && (_failoverCandidates.Contains(p.Tunnel) || p.IsDirect) && p.IsConfirmed(now, suspect))
@@ -912,6 +936,7 @@ public sealed class V3PairLink
 
         string from = _primary!.Tunnel.Name;
         _quietStartsMs.Clear();
+        _lastFlappingMoveMs = now;
         RecordDegradeSwitch(now);
         Promote(PickBest(answering, now), $"{from} keeps going quiet", now);
         return true;
@@ -1037,7 +1062,7 @@ public sealed class V3PairLink
         {
             // A trial the candidate cannot win only costs a registration, e.g. a direct path on Wi-Fi
             // against a distant relay.
-            if (predictedCandidate >= primary.GetScore(now, PACKET_LOSS_WEIGHT) || now < _lossTrialsHeldUntilMs)
+            if (predictedCandidate >= primary.GetScore(now, PACKET_LOSS_WEIGHT) || now < _lossOnEveryPathUntilMs)
             {
                 _degradeEvidence = 0;
                 return;
@@ -1125,8 +1150,8 @@ public sealed class V3PairLink
             if (_trialForLoss && (trial.GetLossPercent(now) ?? 0) >= DEGRADE_LOSS_PERCENT && ++_failedLossTrials >= 2)
             {
                 _failedLossTrials = 0;
-                _lossTrialsHeldUntilMs = now + LOSS_TRIAL_HOLD_MS;
-                Logger.Log($"V3PairLink: Loss with {Remote.Name} is on every path tried; no loss trials for {LOSS_TRIAL_HOLD_MS / 1000}s");
+                _lossOnEveryPathUntilMs = now + EVERY_PATH_LOSS_HOLD_MS;
+                Logger.Log($"V3PairLink: Loss with {Remote.Name} is on every path tried; no loss trials for {EVERY_PATH_LOSS_HOLD_MS / 1000}s");
             }
         }
     }
