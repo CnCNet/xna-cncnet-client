@@ -279,14 +279,11 @@ public class V3TunnelNegotiationManager
         var playerInfo = host.Players.FirstOrDefault(p => p.Name == v3Player.Name);
         var previous = _negotiationData.GetNegotiationStatus(localName, v3Player.Name);
 
+        host.OnLinkStatusChanged(v3Player.Name, change, previous);
+
         switch (change.Status)
         {
             case NegotiationStatus.Succeeded:
-                if (change.Restored)
-                    host.AddNotice(string.Format("Connection with {0} restored.".L10N("Client:Main:ConnectionRestored"), v3Player.Name), Color.LightGreen);
-                else if (previous == NegotiationStatus.Failed)
-                    host.AddNotice(string.Format("Connection with {0} established.".L10N("Client:Main:LinkEstablishedAfterRetry"), v3Player.Name), Color.LightGreen);
-
                 if (link.PingMs >= 0)
                     _negotiationData.UpdatePing(localName, v3Player.Name, link.PingMs);
 
@@ -298,15 +295,6 @@ public class V3TunnelNegotiationManager
                 break;
 
             case NegotiationStatus.Failed:
-                if (previous != NegotiationStatus.Failed)
-                {
-                    string reason = string.IsNullOrEmpty(change.Reason) ? string.Empty : $" ({change.Reason})";
-                    host.AddNotice(string.Format("Connection with {0} failed{1}. Retrying automatically.".L10N("Client:Main:LinkFailedRetrying"), v3Player.Name, reason), Color.Orange);
-                }
-
-                if (change.SuggestRenegotiate)
-                    host.AddNotice("Use the Renegotiate All button (or type /renegotiate) to retry. If failures persist, consider changing tunnel mode or having the affected players rejoin.".L10N("Client:Main:RenegotiateHint"), Color.Yellow);
-
                 _negotiationData.UpdateStatus(localName, v3Player.Name, NegotiationStatus.Failed);
 
                 if (playerInfo != null)
@@ -455,20 +443,12 @@ public class V3TunnelNegotiationManager
 
     private void HandleNegotiationEntry(string sender, string targetPlayer, NegotiationStatus status, int ping)
     {
-        // Announce a pair flipping to Failed exactly once. The check uses the merged pair
-        // status (not just this direction), so the second report about an already-failed
-        // pair stays quiet — and it covers every pair, because a failure between two other
-        // players matters to the host/everyone just as much as one involving the local player.
+        // The lobby gets the merged pair status (both directions) before and after, so it can
+        // tell a pair flipping to Failed from a second report about an already failed one. Every
+        // pair is reported, since a failure between two other players matters to everyone too.
         var pairStatusBefore = _negotiationData.GetNegotiationStatus(sender, targetPlayer);
         _negotiationData.UpdateStatus(sender, targetPlayer, status);
-
-        if (status == NegotiationStatus.Failed && pairStatusBefore != NegotiationStatus.Failed)
-        {
-            if (targetPlayer == ProgramConstants.PLAYERNAME)
-                host.AddNotice(string.Format("{0} reported a failed tunnel negotiation with you.".L10N("Client:Main:NegotiationFailedWithYou"), sender), Color.Red);
-            else
-                host.AddNotice(string.Format("Tunnel negotiation between {0} and {1} failed.".L10N("Client:Main:NegotiationFailedBetween"), sender, targetPlayer), Color.Red);
-        }
+        host.OnPairStatusReported(sender, targetPlayer, pairStatusBefore, _negotiationData.GetNegotiationStatus(sender, targetPlayer));
 
         if (ping >= 0)
         {
