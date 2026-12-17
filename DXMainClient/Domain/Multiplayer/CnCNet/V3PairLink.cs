@@ -931,6 +931,13 @@ public sealed class V3PairLink
         _failoverCandidates.Clear();
         _failover = false;
 
+        // The silence that just ended counts as heavy loss on the primary and would start a loss
+        // trial straight away. A short outage, most often on one player's side, says nothing
+        // about the path's loss, and a path that keeps going quiet is left by the flapping check
+        // instead, so its loss is measured afresh from here.
+        _primary!.ClearLossSamples();
+        _degradeEvidence = 0;
+
         if (_peerLostReported)
         {
             _peerLostReported = false;
