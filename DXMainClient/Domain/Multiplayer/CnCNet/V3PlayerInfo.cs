@@ -33,6 +33,15 @@ public class V3PlayerInfo(uint id, string name, int playerIndex, ushort playerGa
     /// <summary>Measured packet loss (percent) to this player over the last 10 seconds, or null.</summary>
     public double? PacketLoss => Link?.PacketLossPercent;
 
+    /// <summary>Measured jitter (ms) to this player over the latest round trips, or null.</summary>
+    public int? Jitter => Link?.JitterMs;
+
+    /// <summary>How many times the connection to this player has been retried.</summary>
+    public int ConnectionRetries => Link?.ConnectionRetries ?? 0;
+
+    /// <summary>Whether this player reports being behind a symmetric NAT, or null if they have not said.</summary>
+    public bool? IsSymmetricNat => Link?.IsPeerSymmetricNat;
+
     /// <summary>Whether a connection to this player is being set up and has not succeeded yet.</summary>
     public bool IsNegotiating => Link != null && Link.Status == NegotiationStatus.InProgress;
 }

@@ -24,6 +24,7 @@ public class P2PEndpointDiscovery
     private readonly V3TunnelCommunicator _communicator;
 
     private IPEndPoint? _cachedEndpoint;
+    private volatile int _symmetricNat = -1;
     private Task<IPEndPoint?>? _discoveryTask;
     private readonly object _discoveryLock = new();
 
@@ -31,6 +32,9 @@ public class P2PEndpointDiscovery
     {
         _communicator = communicator;
     }
+
+    /// <summary>Whether this machine is behind a symmetric NAT, or null until a discovery has found out.</summary>
+    public bool? IsSymmetricNat => _symmetricNat < 0 ? null : _symmetricNat == 1;
 
     /// <summary>
     /// Returns the cached STUN-discovered external endpoint for this session, or discovers it
@@ -74,8 +78,11 @@ public class P2PEndpointDiscovery
                 stunHosts.InsertRange(0, configured);
             }
 
-            var ep = await StunHelper.DiscoverExternalEndpointAsync(_communicator, stunHosts).ConfigureAwait(false);
+            var (ep, isSymmetricNat) = await StunHelper.DiscoverExternalEndpointAsync(_communicator, stunHosts).ConfigureAwait(false);
             _cachedEndpoint = ep;
+            if (isSymmetricNat.HasValue)
+                _symmetricNat = isSymmetricNat.Value ? 1 : 0;
+
             return ep;
         }
         finally
@@ -130,5 +137,9 @@ public class P2PEndpointDiscovery
     /// Clears the cached STUN result so the next P2P negotiation re-queries.
     /// Call when P2P is enabled in options or after a network change.
     /// </summary>
-    public void ClearCache() => _cachedEndpoint = null;
+    public void ClearCache()
+    {
+        _cachedEndpoint = null;
+        _symmetricNat = -1;
+    }
 }

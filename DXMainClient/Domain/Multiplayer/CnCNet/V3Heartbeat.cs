@@ -76,6 +76,7 @@ public sealed class V3Heartbeat
     public const byte SECTION_PING_TABLE = 2;
     public const byte SECTION_P2P_CANDIDATES = 3;
     public const byte SECTION_REQUESTS = 4;
+    public const byte SECTION_NAT_TYPE = 5;
 
     /// <summary>Request bit: please send your ping table.</summary>
     public const byte REQUEST_PING_TABLE = 0x01;
@@ -134,6 +135,9 @@ public sealed class V3Heartbeat
 
     public byte Requests { get; set; }
 
+    /// <summary>Whether the sender is behind a symmetric NAT, or null if it does not know.</summary>
+    public bool? IsSymmetricNat { get; set; }
+
     /// <summary>
     /// The nonce of the table exchange that started this connection. Heartbeats from an earlier
     /// attempt with the same player, still in flight, carry a different one and are ignored.
@@ -187,6 +191,9 @@ public sealed class V3Heartbeat
 
         if (Requests != 0)
             sections.Add((SECTION_REQUESTS, [Requests]));
+
+        if (IsSymmetricNat.HasValue)
+            sections.Add((SECTION_NAT_TYPE, [(byte)(IsSymmetricNat.Value ? 1 : 0)]));
 
         int size = FIXED_SIZE;
         foreach (var (_, data) in sections)
@@ -273,6 +280,10 @@ public sealed class V3Heartbeat
 
                 case SECTION_REQUESTS when length >= 1:
                     heartbeat.Requests = data[0];
+                    break;
+
+                case SECTION_NAT_TYPE when length >= 1:
+                    heartbeat.IsSymmetricNat = data[0] != 0;
                     break;
             }
 
