@@ -1199,6 +1199,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         {
             IRCColor selectedColor = (IRCColor)ddColor.SelectedItem.Tag;
             tbChatInput.TextColor = selectedColor.XnaColor;
+            tbChatInput.SuggestedTextColor = selectedColor.XnaColor;
             gameLobby.ChangeChatColor(selectedColor);
             gameLoadingLobby.ChangeChatColor(selectedColor);
             UserINISettings.Instance.ChatColor.Value = ddColor.SelectedIndex;
