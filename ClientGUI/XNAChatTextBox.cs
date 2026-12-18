@@ -1,4 +1,5 @@
-﻿using Microsoft.Xna.Framework.Input;
+﻿using ClientCore;
+using Microsoft.Xna.Framework.Input;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
@@ -8,7 +9,7 @@ namespace ClientGUI
 {
     /// <summary>
     /// A text box that stores entered messages and allows viewing them
-    /// with the arrow keys.
+    /// with the arrow keys, and completes nicknames with Tab.
     /// </summary>
     public class XNAChatTextBox : XNASuggestionTextBox
     {
@@ -20,6 +21,13 @@ namespace ClientGUI
         private LinkedList<string> enteredMessages = new LinkedList<string>();
         private LinkedListNode<string> currentNode;
 
+        private readonly NicknameCompleter nicknameCompleter = new NicknameCompleter();
+
+        /// <summary>
+        /// Gets the nicknames that Tab completes. Null disables nickname completion.
+        /// </summary>
+        public Func<IEnumerable<string>> NicknameProvider { get; set; }
+
         private void XNAChatTextBox_EnterPressed(object sender, EventArgs e)
         {
             if (!string.IsNullOrEmpty(Text))
@@ -28,6 +36,15 @@ namespace ClientGUI
 
         protected override bool HandleKeyPress(Keys key)
         {
+            if (key == Keys.Tab && NicknameProvider != null && !Keyboard.IsShiftHeldDown())
+            {
+                CompleteNickname();
+                return true;
+            }
+
+            if (key != Keys.Tab)
+                nicknameCompleter.Reset();
+
             if (key == Keys.Up)
             {
                 if (currentNode == null)
@@ -60,6 +77,21 @@ namespace ClientGUI
 
             currentNode = null;
             return base.HandleKeyPress(key);
+        }
+
+        private void CompleteNickname()
+        {
+            if (!nicknameCompleter.TryComplete(Text, InputPosition, NicknameProvider(), out string newText, out int newCursor))
+                return;
+
+            Text = newText;
+
+            // End also scrolls the text so that the cursor stays visible
+            // ponytail: a completion in the middle of a line longer than the box can leave the cursor scrolled out of view
+            if (newCursor >= Text.Length)
+                base.HandleKeyPress(Keys.End);
+            else
+                InputPosition = newCursor;
         }
     }
 }

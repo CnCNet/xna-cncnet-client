@@ -29,6 +29,27 @@ public static class StringExtensions
         return links;
     }
 
+    // Regex.Escape does not escape ']' and '-', which are special inside a character class
+    private static readonly string nicknameCharacterClass =
+        "[" + Regex.Escape(ProgramConstants.NICKNAME_ALLOWED_CHARACTERS).Replace("]", @"\]").Replace("-", @"\-") + "]";
+
+    /// <summary>
+    /// Checks whether the text contains an @mention of the given user name, e.g. "@Rampastring hello".
+    /// The comparison is case-insensitive and the mention must not be part of a longer name.
+    /// </summary>
+    /// <param name="text">The chat message text.</param>
+    /// <param name="userName">The user name to look for.</param>
+    /// <returns>True if the text mentions the user, otherwise false.</returns>
+    public static bool MentionsUser(this string text, string userName)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(userName))
+            return false;
+
+        string pattern = $"(?<!{nicknameCharacterClass})@{Regex.Escape(userName)}(?!{nicknameCharacterClass})";
+
+        return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
     private const string ESCAPED_INI_NEWLINE_PATTERN = $"\\{ProgramConstants.INI_NEWLINE_PATTERN}";
     private const string ESCAPED_SEMICOLON = "\\semicolon";
 
