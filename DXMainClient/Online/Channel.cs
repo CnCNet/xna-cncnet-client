@@ -267,6 +267,10 @@ namespace DTAClient.Online
 
             messages.Add(message);
 
+            // Server notices also reach broadcast channels and other games' lobbies that the player is not in.
+            if (IsChatChannel && users.Find(ProgramConstants.PLAYERNAME) != null)
+                ChatLogger.Log(UIName, message.DateTime, message.SenderName, message.Message);
+
             MessageAdded?.Invoke(this, new IRCMessageEventArgs(message));
         }
 

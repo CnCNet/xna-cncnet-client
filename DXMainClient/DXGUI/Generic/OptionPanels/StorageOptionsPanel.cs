@@ -55,6 +55,10 @@ class StorageOptionsPanel : XNAOptionsPanel
     private XNATextBox tbMaxKeptSavedGames = null!;
     private XNATextBox tbMaxSavedGameFolderSize = null!;
 
+    private XNAClientCheckBox chkSaveChatHistory = null!;
+    private XNATextBox tbMaxChatHistoryAge = null!;
+    private XNATextBox tbMaxChatHistoryFolderSize = null!;
+
     private XNATextBox? tbMaxGameLogAge;
     private XNATextBox? tbMaxGameLogFolderSize;
 
@@ -81,6 +85,7 @@ class StorageOptionsPanel : XNAOptionsPanel
         AddChild(scrollPanel);
 
         int nextSectionY = InitializeClientLogSection(14);
+        nextSectionY = InitializeChatHistorySection(nextSectionY);
 
         if (GameLogManager.IsSupported)
             nextSectionY = InitializeGameLogSection(nextSectionY);
@@ -158,6 +163,79 @@ class StorageOptionsPanel : XNAOptionsPanel
             lblLogFolderSize, tbMaxLogFolderSize, lblLogFolderSizeSuffix, btnBrowseClientLogs);
 
         return btnBrowseClientLogs.Bottom + SECTION_SPACING;
+    }
+
+    private int InitializeChatHistorySection(int y)
+    {
+        var lblChatHistoryHeader = new XNALabel(WindowManager);
+        lblChatHistoryHeader.Name = nameof(lblChatHistoryHeader);
+        lblChatHistoryHeader.FontIndex = 1;
+        lblChatHistoryHeader.ClientRectangle = new Rectangle(12, y, 0, 0);
+        lblChatHistoryHeader.Text = "Chat History".L10N("Client:DTAConfig:StorageChatHistoryHeader");
+
+        chkSaveChatHistory = new XNAClientCheckBox(WindowManager);
+        chkSaveChatHistory.Name = nameof(chkSaveChatHistory);
+        chkSaveChatHistory.ClientRectangle = new Rectangle(12, lblChatHistoryHeader.Bottom + HEADER_SPACING, 0, 0);
+        chkSaveChatHistory.Text = "Save CnCNet chat and private messages".L10N("Client:DTAConfig:StorageSaveChatHistory");
+
+        var lblChatHistoryAge = new XNALabel(WindowManager);
+        lblChatHistoryAge.Name = nameof(lblChatHistoryAge);
+        lblChatHistoryAge.Text = "Delete after:".L10N("Client:DTAConfig:StorageDeleteAfter");
+        lblChatHistoryAge.ClientRectangle = new Rectangle(12, chkSaveChatHistory.Y + ROW_SPACING, 0, 0);
+
+        tbMaxChatHistoryAge = new XNATextBox(WindowManager);
+        tbMaxChatHistoryAge.Name = nameof(tbMaxChatHistoryAge);
+        tbMaxChatHistoryAge.MaximumTextLength = 4;
+        tbMaxChatHistoryAge.ClientRectangle = new Rectangle(
+            TEXT_BOX_X, lblChatHistoryAge.Y - 4, TEXT_BOX_WIDTH, TEXT_BOX_HEIGHT);
+
+        var lblChatHistoryAgeSuffix = new XNALabel(WindowManager);
+        lblChatHistoryAgeSuffix.Name = nameof(lblChatHistoryAgeSuffix);
+        lblChatHistoryAgeSuffix.Text = "days  (0 = never)".L10N("Client:DTAConfig:StorageDeleteAfterDaysSuffix");
+        lblChatHistoryAgeSuffix.ClientRectangle = new Rectangle(
+            tbMaxChatHistoryAge.Right + 8, lblChatHistoryAge.Y, 0, 0);
+
+        var lblChatHistoryFolderSize = new XNALabel(WindowManager);
+        lblChatHistoryFolderSize.Name = nameof(lblChatHistoryFolderSize);
+        lblChatHistoryFolderSize.Text = "Maximum size:".L10N("Client:DTAConfig:StorageMaxSize");
+        lblChatHistoryFolderSize.ClientRectangle = new Rectangle(12, lblChatHistoryAge.Y + ROW_SPACING, 0, 0);
+
+        tbMaxChatHistoryFolderSize = new XNATextBox(WindowManager);
+        tbMaxChatHistoryFolderSize.Name = nameof(tbMaxChatHistoryFolderSize);
+        tbMaxChatHistoryFolderSize.MaximumTextLength = 7;
+        tbMaxChatHistoryFolderSize.ClientRectangle = new Rectangle(
+            TEXT_BOX_X, lblChatHistoryFolderSize.Y - 4, TEXT_BOX_WIDTH, TEXT_BOX_HEIGHT);
+
+        var lblChatHistoryFolderSizeSuffix = new XNALabel(WindowManager);
+        lblChatHistoryFolderSizeSuffix.Name = nameof(lblChatHistoryFolderSizeSuffix);
+        lblChatHistoryFolderSizeSuffix.Text = "MB  (0 = no limit)".L10N("Client:DTAConfig:StorageMaxSizeSuffix");
+        lblChatHistoryFolderSizeSuffix.ClientRectangle = new Rectangle(
+            tbMaxChatHistoryFolderSize.Right + 8, lblChatHistoryFolderSize.Y, 0, 0);
+
+        var btnBrowseChatHistory = new XNAClientButton(WindowManager);
+        btnBrowseChatHistory.Name = nameof(btnBrowseChatHistory);
+        btnBrowseChatHistory.ClientRectangle = new Rectangle(
+            12, tbMaxChatHistoryFolderSize.Bottom + 8, UIDesignConstants.BUTTON_WIDTH_160, UIDesignConstants.BUTTON_HEIGHT);
+        btnBrowseChatHistory.Text = "Browse Chat History".L10N("Client:DTAConfig:StorageBrowseChatHistory");
+        btnBrowseChatHistory.LeftClick += (_, _) => BrowseChatHistory();
+
+        AddContent(lblChatHistoryHeader, chkSaveChatHistory, lblChatHistoryAge, tbMaxChatHistoryAge, lblChatHistoryAgeSuffix,
+            lblChatHistoryFolderSize, tbMaxChatHistoryFolderSize, lblChatHistoryFolderSizeSuffix, btnBrowseChatHistory);
+
+        return btnBrowseChatHistory.Bottom + SECTION_SPACING;
+    }
+
+    private static void BrowseChatHistory()
+    {
+        try
+        {
+            Directory.CreateDirectory(ChatLogger.ChatHistoryDirectory);
+            ProcessLauncher.OpenFolder(ChatLogger.ChatHistoryDirectory);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("StorageOptionsPanel: could not open the chat history folder: " + ex.Message);
+        }
     }
 
     private int InitializeGameLogSection(int y)
@@ -355,6 +433,9 @@ class StorageOptionsPanel : XNAOptionsPanel
         tbMaxKeptLogFiles.Text = IniSettings.MaxKeptClientLogFiles.Value.ToString();
         tbMaxLogFolderSize.Text = IniSettings.MaxClientLogFolderSizeMB.Value.ToString();
         tbMaxKeptSavedGames.Text = IniSettings.MaxKeptSavedGames.Value.ToString();
+        chkSaveChatHistory.Checked = IniSettings.SaveChatHistory;
+        tbMaxChatHistoryAge.Text = IniSettings.MaxChatHistoryAgeDays.Value.ToString();
+        tbMaxChatHistoryFolderSize.Text = IniSettings.MaxChatHistoryFolderSizeMB.Value.ToString();
         tbMaxSavedGameFolderSize.Text = IniSettings.MaxSavedGameFolderSizeMB.Value.ToString();
 
         if (GameLogManager.IsSupported)
@@ -385,6 +466,11 @@ class StorageOptionsPanel : XNAOptionsPanel
             ParseLimit(tbMaxKeptSavedGames.Text, IniSettings.MaxKeptSavedGames.Value, MAX_KEPT_FILES_LIMIT);
         IniSettings.MaxSavedGameFolderSizeMB.Value =
             ParseLimit(tbMaxSavedGameFolderSize.Text, IniSettings.MaxSavedGameFolderSizeMB.Value, MAX_FOLDER_SIZE_LIMIT_MB);
+        IniSettings.SaveChatHistory.Value = chkSaveChatHistory.Checked;
+        IniSettings.MaxChatHistoryAgeDays.Value =
+            ParseLimit(tbMaxChatHistoryAge.Text, IniSettings.MaxChatHistoryAgeDays.Value, MAX_AGE_DAYS_LIMIT);
+        IniSettings.MaxChatHistoryFolderSizeMB.Value =
+            ParseLimit(tbMaxChatHistoryFolderSize.Text, IniSettings.MaxChatHistoryFolderSizeMB.Value, MAX_FOLDER_SIZE_LIMIT_MB);
 
         if (GameLogManager.IsSupported)
         {
