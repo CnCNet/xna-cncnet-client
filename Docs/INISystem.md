@@ -126,6 +126,25 @@ _(inherits [XNAPanel](#XNAPanel))_
 BackgroundTexture= ; string, same as XNAControl's `BackgroundTexture`.
 ```
 
+#### [XNAVideoPlayer](https://github.com/CnCNet/xna-cncnet-client/blob/develop/DXMainClient/DXGUI/Generic/XNAVideoPlayer.cs)
+
+_(inherits [XNAPanel](#XNAPanel))_
+
+Plays an MPEG-1 video (`.mpg`) with optional MP2 audio, stretched to the control's size. Other formats must be converted first, for example with `ffmpeg -i input.mp4 -c:v mpeg1video -q:v 4 -c:a mp2 -b:a 192k output.mpg` (add `-an` to drop the audio). Decoding uses the CPU, so keep the video close to the size it is drawn at.
+
+The video only plays while the control is drawn and the client window is focused, and it pauses while a game is running. On the main menu it also pauses while a lobby covers the menu. `BackgroundTexture` is drawn until the first frame is ready, and in place of the video if it can't be played.
+
+```ini
+[SOMEVIDEOPLAYER]  ; XNAVideoPlayer
+VideoFile=         ; string,  the video file, looked up like textures: in the theme folder, then Resources, then the game folder.
+Loop=true          ; boolean, whether the video starts over when it ends. Otherwise the last frame stays on screen.
+Volume=1.0         ; float,   the volume of the video's audio, multiplied by the client volume. `0` skips the audio.
+BackgroundTexture= ; string,  drawn until the first frame is ready and in place of the video if it can't be played
+                   ;          (missing file, unsupported format, decoding error). Without it nothing is drawn in those cases,
+                   ;          which is fine when the window's own background already shows suitable artwork underneath.
+DrawBorders=false  ; boolean, borders are off by default for this control.
+```
+
 #### [XNATextBlock](https://github.com/Rampastring/Rampastring.XNAUI/blob/master/XNAControls/XNATextBlock.cs)
 
 _(inherits [XNAPanel](#XNAPanel))_

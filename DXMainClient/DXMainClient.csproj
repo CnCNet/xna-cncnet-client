@@ -47,6 +47,7 @@
     <PackageReference Include="lzo.net" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="OpenMcdf" />
+    <PackageReference Include="PlMpegNet" />
     <PackageReference Include="System.Management" />
     <PackageReference Include="System.DirectoryServices" />
     <PackageReference Include="System.Private.Uri" />

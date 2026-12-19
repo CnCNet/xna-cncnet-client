@@ -107,6 +107,8 @@ namespace DTAClient.DXGUI.Generic
         private DiscordHandler discordHandler;
 
         private TopBar topBar;
+
+        private List<XNAVideoPlayer> videoPlayers = new List<XNAVideoPlayer>();
         private readonly CnCNetGameLoadingLobby cnCNetGameLoadingLobby;
         private readonly CnCNetGameLobby cnCNetGameLobby;
         private readonly PrivateMessagingPanel privateMessagingPanel;
@@ -298,6 +300,8 @@ namespace DTAClient.DXGUI.Generic
             }
 
             base.Initialize(); // Read control attributes from INI
+
+            videoPlayers = FindVideoPlayers(this);
 
             lblVersion.Text = Updater.GameVersion;
 
@@ -1108,7 +1112,33 @@ namespace DTAClient.DXGUI.Generic
             if (isMusicFading)
                 FadeMusic(gameTime);
 
+            if (videoPlayers.Count > 0)
+            {
+                // Lobbies open over the main menu without disabling it, so pause its videos while it's covered.
+                bool isCovered = lanLobby.Visible ||
+                    topBar.LastSwitchType == SwitchType.SECONDARY ||
+                    !topBar.IsTopMostPrimarySwitchable(this);
+
+                foreach (XNAVideoPlayer videoPlayer in videoPlayers)
+                    videoPlayer.Paused = isCovered;
+            }
+
             base.Update(gameTime);
+        }
+
+        private static List<XNAVideoPlayer> FindVideoPlayers(XNAControl control)
+        {
+            var result = new List<XNAVideoPlayer>();
+
+            foreach (XNAControl child in control.Children)
+            {
+                if (child is XNAVideoPlayer videoPlayer)
+                    result.Add(videoPlayer);
+
+                result.AddRange(FindVideoPlayers(child));
+            }
+
+            return result;
         }
 
         public override void Draw(GameTime gameTime)
