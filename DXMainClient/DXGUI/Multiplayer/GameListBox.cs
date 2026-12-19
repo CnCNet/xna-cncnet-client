@@ -436,9 +436,6 @@ namespace DTAClient.DXGUI.Multiplayer
             {
                 var lbItem = Items[i];
 
-                if (!lbItem.Visible)
-                    continue;
-
                 int x = TextBorderDistance;
 
                 bool scrollBarDrawn = ScrollBar.IsDrawn() && EnableScrollbar;
