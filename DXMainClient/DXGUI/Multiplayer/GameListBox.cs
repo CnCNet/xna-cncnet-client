@@ -541,7 +541,7 @@ namespace DTAClient.DXGUI.Multiplayer
                     new Vector2(x, height + lbItem.TextYPadding),
                     lbItem.TextColor);
 
-                height += lbItem.TextLines.Count * LineHeight;
+                height += LineHeight;
 
                 if (height > Height)
                     break;
