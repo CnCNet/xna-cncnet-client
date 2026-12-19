@@ -135,11 +135,14 @@ Plays an MPEG-1 video (`.mpg`) with optional MP2 audio, stretched to the control
 The video only plays while the control is drawn and the client window is focused, and it pauses while a game is running. On the main menu it also pauses while a lobby covers the menu. `BackgroundTexture` is drawn until the first frame is ready, and in place of the video if it can't be played.
 
 ```ini
-[SOMEVIDEOPLAYER] ; XNAVideoPlayer
-VideoFile=        ; string,  the video file, looked up like textures: in the theme folder, then Resources, then the game folder.
-Loop=true         ; boolean, whether the video starts over when it ends. Otherwise the last frame stays on screen.
-Volume=1.0        ; float,   the volume of the video's audio, multiplied by the client volume. `0` skips the audio.
-DrawBorders=false ; boolean, borders are off by default for this control.
+[SOMEVIDEOPLAYER]  ; XNAVideoPlayer
+VideoFile=         ; string,  the video file, looked up like textures: in the theme folder, then Resources, then the game folder.
+Loop=true          ; boolean, whether the video starts over when it ends. Otherwise the last frame stays on screen.
+Volume=1.0         ; float,   the volume of the video's audio, multiplied by the client volume. `0` skips the audio.
+BackgroundTexture= ; string,  drawn until the first frame is ready and in place of the video if it can't be played
+                   ;          (missing file, unsupported format, decoding error). Without it nothing is drawn in those cases,
+                   ;          which is fine when the window's own background already shows suitable artwork underneath.
+DrawBorders=false  ; boolean, borders are off by default for this control.
 ```
 
 #### [XNATextBlock](https://github.com/Rampastring/Rampastring.XNAUI/blob/master/XNAControls/XNATextBlock.cs)
