@@ -296,8 +296,7 @@ namespace DTAClient.DXGUI.Generic
                 Priority = ThreadPriority.BelowNormal,
             };
 
-            // Store the thread only once Start() has succeeded: Close() joins decodeThread,
-            // and Join() throws on a thread that was never started.
+            // We store `thread` as `decodeThread` only if `thread` is successfully started
             thread.Start();
             decodeThread = thread;
         }
