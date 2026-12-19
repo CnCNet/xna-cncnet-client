@@ -1444,8 +1444,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected override void AddNotice(string message, Color color) => channel.AddMessage(new ChatMessage(color, message));
 
         /// <summary>
-        /// Spectators are treated as ready once the host has locked the game room.
+        /// Checks whether the specified player counts as ready.
         /// </summary>
+        /// <remarks>
+        /// Spectators count as ready once the host has locked the game room.
+        /// </remarks>
         protected override bool IsPlayerReady(PlayerInfo player) => player.Ready || (Locked && IsPlayerSpectator(player));
 
         /// <summary>
