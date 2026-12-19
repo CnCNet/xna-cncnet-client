@@ -430,14 +430,14 @@ namespace DTAClient.DXGUI.Multiplayer
         {
             DrawPanel();
 
-            int height = 2;
+            int height = 2 - (ViewTop % LineHeight);
 
             for (int i = TopIndex; i < Items.Count; i++)
             {
                 var lbItem = Items[i];
 
-                if (height + lbItem.TextLines.Count * LineHeight > Height)
-                    break;
+                if (!lbItem.Visible)
+                    continue;
 
                 int x = TextBorderDistance;
 
@@ -541,7 +541,10 @@ namespace DTAClient.DXGUI.Multiplayer
                     new Vector2(x, height + lbItem.TextYPadding),
                     lbItem.TextColor);
 
-                height += LineHeight;
+                height += lbItem.TextLines.Count * LineHeight;
+
+                if (height > Height)
+                    break;
             }
 
             if (DrawBorders)
