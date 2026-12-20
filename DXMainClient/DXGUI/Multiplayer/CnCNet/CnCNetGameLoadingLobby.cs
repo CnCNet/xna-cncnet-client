@@ -931,6 +931,47 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         void IV3NegotiationHost.AddNotice(string message, Color color) => AddNotice(message, color);
 
+        // There are no ping icons here, so connection changes go to the chat.
+        void IV3NegotiationHost.OnLinkStatusChanged(string playerName, LinkStatusChange change, NegotiationStatus previous)
+        {
+            switch (change.Status)
+            {
+                case NegotiationStatus.Succeeded:
+                    if (change.Restored)
+                        AddNotice(string.Format("Connection with {0} restored.".L10N("Client:Main:ConnectionRestored"), playerName), Color.LightGreen);
+                    else if (previous == NegotiationStatus.Failed)
+                        AddNotice(string.Format("Connection with {0} established.".L10N("Client:Main:LinkEstablishedAfterRetry"), playerName), Color.LightGreen);
+
+                    break;
+
+                case NegotiationStatus.Failed:
+                    if (previous != NegotiationStatus.Failed)
+                    {
+                        string notice = string.IsNullOrEmpty(change.Reason)
+                            ? string.Format("Connection with {0} failed. Retrying automatically.".L10N("Client:Main:LinkFailedRetrying"), playerName)
+                            : string.Format("Connection with {0} failed ({1}). Retrying automatically.".L10N("Client:Main:LinkFailedRetryingWithReason"), playerName, change.Reason);
+
+                        AddNotice(notice, Color.Orange);
+                    }
+
+                    if (change.SuggestRenegotiate)
+                        AddNotice("Use the Renegotiate All button (or type /renegotiate) to retry. If failures persist, consider changing tunnel mode or having the affected players rejoin.".L10N("Client:Main:RenegotiateHint"), Color.Yellow);
+
+                    break;
+            }
+        }
+
+        void IV3NegotiationHost.OnPairStatusReported(string reporter, string target, NegotiationStatus pairBefore, NegotiationStatus pairAfter)
+        {
+            if (pairAfter != NegotiationStatus.Failed || pairBefore == NegotiationStatus.Failed)
+                return;
+
+            if (target == ProgramConstants.PLAYERNAME)
+                AddNotice(string.Format("{0} reported a failed tunnel negotiation with you.".L10N("Client:Main:NegotiationFailedWithYou"), reporter), Color.Red);
+            else
+                AddNotice(string.Format("Tunnel negotiation between {0} and {1} failed.".L10N("Client:Main:NegotiationFailedBetween"), reporter, target), Color.Red);
+        }
+
         void IV3NegotiationHost.OnNegotiationStateChanged() => UpdateLoadGameButtonStatus();
 
         void IV3NegotiationHost.OnLocalNegotiationStatus(PlayerInfo player, NegotiationStatus status, int ping)

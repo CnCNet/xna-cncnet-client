@@ -144,6 +144,8 @@ _(inherits [XNAPanel](#XNAPanel))_
 FontIndex=0                      ; integer,        the index of font loaded from font list.
 DrawSelectionUnderScrollbar=yes  ; boolean,        enable/disable scroll bar, default value is `true`.
 ColumnWidthN=                    ; integer,        the default columns width in pixels. `N` is integer column index.
+HeaderHeight=                    ; integer,        the height of every column header in pixels, with the header text centered.
+                                 ;                 Defaults to the height of the tallest header.
 ColumnX=                         ; string:integer, the column definition. `string` is a column header text. 
                                  ;                 `integer` is a column width in pixels. `X` is an any text.
 ListBoxYAttribute:Attrname=Value ; string,         allows setting list box attributes. `Attrname` is column attribute.
@@ -215,6 +217,8 @@ _(inherits [XNAButton](#XNAButton))_
 [SOMECLIENTTOGGLEBUTTON] ; XNAClientToggleButton
 CheckedTexture=          ; string, loads a texture with the specific file name with suffix as toggle button checked texture.
 UncheckedTexture=        ; string, loads a texture with the specific file name with suffix as toggle button unchecked texture.
+CheckedHoverTexture=     ; string, optional, the hover texture when checked.
+UncheckedHoverTexture=   ; string, optional, the hover texture when unchecked.
 ToolTip=                 ; text, the tooltip for toggle button.
 ```
 
@@ -298,8 +302,8 @@ ItemsDrawMode=TextAndIcon         ; enum (Text | Icon | TextAndIcon),
                                   ; this will set what combination of texture and text should client use.
 RandomColorTexture=randomicon.png ; string, the file to load as texture for random color.
 DisabledItemTexture=              ; string, the file to load as texture for disabled items, defaults to texture generated from disabled item color
-ColorTextureHeight=               ; int, color icon height in pixels.
-ColorTextureWidth=                ; int, color icon width in pixels.
+ColorTextureHeight=               ; int, color icon height in pixels. Defaults to about the item height, or to fill the drop-down in Icon mode.
+ColorTextureWidth=                ; int, color icon width in pixels. Defaults to about the item height, or to fill the drop-down in Icon mode.
 ```
 
 
@@ -372,8 +376,35 @@ FontIndex=0
 ; GameLobbyBase.ini
 
 [MapPreviewBox]
-CornerButtonLayout=Row          ; Row or Column. How the favorite and extra icons toggle buttons in the top-right corner are arranged.
+CornerButtonLayout=Row          ; Row, Column or None. How the favorite and extra icons toggle buttons in the top-right corner are arranged.
+                                ; None leaves them where their own sections put them.
 ```
+
+The corner buttons are [XNAClientToggleButton](#XNAClientToggleButton)s. Checked means the map is a favorite, or the extra icons are shown.
+
+```ini
+; GameLobbyBase.ini
+
+[MapPreviewBox_btnToggleFavoriteMap]
+Width=18
+Height=18
+CheckedTexture=favActive.png
+UncheckedTexture=favInactive.png
+CheckedHoverTexture=favActive_c.png
+UncheckedHoverTexture=favInactive_c.png
+ToolTip=Toggle Favorite Map
+
+[MapPreviewBox_btnToggleExtraTextures]
+Width=18
+Height=18
+CheckedTexture=pvTexturesActive.png
+UncheckedTexture=pvTexturesInactive.png
+CheckedHoverTexture=pvTexturesActive_c.png
+UncheckedHoverTexture=pvTexturesInactive_c.png
+ToolTip=Toggle Extra Icons
+```
+
+Positions are relative to the map preview box and are only kept with `CornerButtonLayout=None`.
 
 #### MultiplayerGameLobby Controls
 

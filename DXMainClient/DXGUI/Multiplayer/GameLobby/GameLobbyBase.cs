@@ -335,6 +335,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             XNAPanel rankHeader = new XNAPanel(WindowManager);
             rankHeader.BackgroundTexture = AssetLoader.LoadTexture("rank.png");
+            rankHeader.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.CENTERED; // don't stretch with HeaderHeight
             rankHeader.ClientRectangle = new Rectangle(0, 0, rankHeader.BackgroundTexture.Width,
                 19);
 

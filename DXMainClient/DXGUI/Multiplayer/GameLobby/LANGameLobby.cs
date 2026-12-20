@@ -612,6 +612,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             chatColorIndex = colorIndex;
             tbChatInput.TextColor = chatColors[colorIndex].XNAColor;
+            tbChatInput.SuggestedTextColor = chatColors[colorIndex].XNAColor;
         }
 
         public override string GetSwitchName() => "LAN Game Lobby".L10N("Client:Main:LANGameLobby");

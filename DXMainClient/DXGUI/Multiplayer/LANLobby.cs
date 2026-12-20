@@ -346,6 +346,7 @@ namespace DTAClient.DXGUI.Multiplayer
         private void SetChatColor()
         {
             tbChatInput.TextColor = chatColors[ddColor.SelectedIndex].XNAColor;
+            tbChatInput.SuggestedTextColor = chatColors[ddColor.SelectedIndex].XNAColor;
             lanGameLobby.SetChatColorIndex(ddColor.SelectedIndex);
             UserINISettings.Instance.LANChatColor.Value = ddColor.SelectedIndex;
         }

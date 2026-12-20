@@ -96,8 +96,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
         }
 
-        // protected bool DisableSpectatorReadyChecking = false;
-
         protected EnhancedSoundEffect sndJoinSound;
         protected EnhancedSoundEffect sndLeaveSound;
         protected EnhancedSoundEffect sndMessageSound;
@@ -146,8 +144,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             FrameSendRate = ClientConfiguration.Instance.DefaultFrameSendRate;
             ProtocolVersion = ClientConfiguration.Instance.DefaultProtocolVersion;
             MaxAhead = ClientConfiguration.Instance.DefaultMaxAhead;
-
-            // DisableSpectatorReadyChecking = GameOptionsIni.GetBooleanValue("General", "DisableSpectatorReadyChecking", false);
 
             PingTextures = new Texture2D[5]
             {
@@ -560,7 +556,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 return;
             }
 
-            if (Players.Exists(p => p.Name != ProgramConstants.PLAYERNAME && !p.Ready))
+            if (Players.Exists(p => p.Name != ProgramConstants.PLAYERNAME && !IsPlayerReady(p)))
                 return;
 
             if (!Locked)
@@ -1242,27 +1238,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     StillInGameNotification(iId - 1);
                     return;
                 }
-                /*
-                if (DisableSpectatorReadyChecking)
-                {
-                    // Only account ready status if player is not a spectator
-                    if (!player.Ready && !IsPlayerSpectator(player))
-                    {
-                        GetReadyNotification();
-                        return;
-                    }
-                }
-                else
-                {
-                    if (!player.Ready)
-                    {
-                        GetReadyNotification();
-                        return;
-                    }
-                }
-                */
 
-                if (!player.Ready)
+                if (!IsPlayerReady(player))
                 {
                     GetReadyNotification();
                     return;
@@ -1304,9 +1281,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             AddNotice("The host wants to start the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyNotification"));
 
-            if (!IsHost && FindLocalPlayer()?.Ready == false)
+            if (!IsHost && FindLocalPlayer() is PlayerInfo localPlayer && !IsPlayerReady(localPlayer))
                 sndGetReadySound.Play();
         }
+
+        /// <summary>
+        /// Checks whether the specified player counts as ready.
+        /// </summary>
+        protected virtual bool IsPlayerReady(PlayerInfo player) => player.Ready;
 
         protected virtual void InsufficientPlayersNotification()
         {
@@ -1402,20 +1384,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 }
                 else
                 {
-                    // StatusIndicators[pId].SwitchTexture(
-                    //     (IsPlayerSpectator(Players[pId]) && DisableSpectatorReadyChecking) 
-                    //     ? "okDisabled" : "ok");
-                    StatusIndicators[pId].SwitchTexture(Players[pId].Ready ? PlayerSlotState.Ready : PlayerSlotState.NotReady);
+                    StatusIndicators[pId].SwitchTexture(IsPlayerReady(Players[pId]) ? PlayerSlotState.Ready : PlayerSlotState.NotReady);
                 }
-                /*
-                else
-                {
-                    // StatusIndicators[pId].SwitchTexture(
-                    //     (IsPlayerSpectator(Players[pId]) && DisableSpectatorReadyChecking) 
-                    //     ? "offDisabled" : "off");
-
-                }
-                */
 
                 UpdatePlayerPingIndicator(Players[pId]);
             }
