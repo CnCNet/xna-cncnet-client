@@ -107,6 +107,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private EnhancedSoundEffect sndGameCreated;
         private EnhancedSoundEffect sndGameInviteReceived;
+        private EnhancedSoundEffect sndMention;
 
         private IRCColor[] chatColors;
 
@@ -248,6 +249,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             tbChatInput.Enabled = false;
             tbChatInput.MaximumTextLength = 200;
             tbChatInput.EnterPressed += TbChatInput_EnterPressed;
+            tbChatInput.NicknameProvider = GetChatChannelNicknames;
 
             lblColor = new XNALabel(WindowManager);
             lblColor.Name = nameof(lblColor);
@@ -576,6 +578,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         {
             sndGameCreated = new EnhancedSoundEffect("gamecreated.wav");
             sndGameInviteReceived = new EnhancedSoundEffect("pm.wav");
+            sndMention = new EnhancedSoundEffect("pm.wav", 0.0, 0.0, ClientConfiguration.Instance.SoundPrivateMessageCooldown);
 
             cAdminNameColor = AssetLoader.GetColorFromString(ClientConfiguration.Instance.AdminNameColor);
 
@@ -1537,8 +1540,30 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             }
         }
 
-        private void CurrentChatChannel_MessageAdded(object sender, IRCMessageEventArgs e) =>
+        private void CurrentChatChannel_MessageAdded(object sender, IRCMessageEventArgs e)
+        {
             AddMessageToChat(e.Message);
+
+            if (e.Message.IsUser &&
+                !cncnetUserData.IsIgnored(e.Message.SenderIdent) &&
+                !ProgramConstants.IsInGame &&
+                e.Message.Message.MentionsUser(ProgramConstants.PLAYERNAME))
+            {
+#if WINFORMS
+                WindowManager.FlashWindow();
+#endif
+                sndMention.Play();
+            }
+        }
+
+        private IEnumerable<string> GetChatChannelNicknames()
+        {
+            var nicknames = new List<string>();
+            currentChatChannel?.Users.DoForAllUsers(user => nicknames.Add(user.IRCUser.Name));
+            nicknames.Remove(ProgramConstants.PLAYERNAME);
+
+            return nicknames;
+        }
 
         /// <summary>
         /// Removes a game from the list when the host quits CnCNet or
