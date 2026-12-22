@@ -6,6 +6,8 @@ Breaking changes are not covered here; see [Migration.md](Migration.md) instead.
 
 ## 3.0.1
 
+- A new `XNAVideoPlayer` control plays MPEG-1 videos (`.mpg`, optionally with MP2 audio), for example as an animated main menu background. It only plays while it is on screen, pauses while a game is running, and shows its `BackgroundTexture` when the video can't be played. See `XNAVideoPlayer` in [INISystem.md](INISystem.md).
+
 - In Dynamic (V3) mode, each pair of players now switches to another tunnel during a game when the current one stops responding, loses packets, or a better one is found. The timings and thresholds can be tuned in the new `[V3TunnelNegotiation]` section of `NetworkDefinitions.ini`; every key is optional. See [V3 Dynamic Tunnel Settings section of INISystem.md](INISystem.md#v3-dynamic-tunnel-settings).
 
 - An optional, host-only "Auto Launch" checkbox is available for the CnCNet game lobby, letting the game start automatically once the room is full and all players are ready. See `chkAutoLaunch` under `MultiplayerGameLobby Controls` in [INISystem.md](INISystem.md).
