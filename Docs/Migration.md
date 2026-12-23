@@ -31,6 +31,9 @@ This document lists all the breaking changes and how to address them. Each secti
   - If you change the size of a button but not its textures, add `IdleTexture` and `HoverTexture`. The client now picks the default textures by the size in the INI file.
   - In translation files, copy the texts of the controls to `INI:Controls:<window>:<control>:Text`. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`.
 
+  This affects the following windows:
+  - `CheaterScreen`
+
 ## 3.0.1
 
 - The OK button of the password request window has been renamed from `btnOK` to `btnPasswordOK`, so that a `[btnOK]` section in `GenericWindow.ini` (such as the one used for the privacy notification) no longer moves it over the Cancel button. If you style this button in `PasswordRequestWindow.ini`, rename the `[btnOK]` section there to `[btnPasswordOK]`. Translation keys `INI:Controls:PasswordRequestWindow:btnOK:*` become `INI:Controls:PasswordRequestWindow:btnPasswordOK:*`.
