@@ -400,10 +400,8 @@ namespace DTAClient.DXGUI.Multiplayer
                 var btnResetDefaults = scrollPanel.GetContentPanel().Children.FirstOrDefault(c => c.Name == "btnResetDefaults") as XNAClientButton;
                 if (btnResetDefaults != null)
                 {
-                    btnResetDefaults.ClientRectangle = new Rectangle(
-                        GAP, currentY,
-                        UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT
-                    );
+                    // Only Y follows the filters, so that X, Width and Height from the INI file are kept.
+                    btnResetDefaults.Y = currentY;
                 }
                 UpdateScrollContentHeight();
             }
