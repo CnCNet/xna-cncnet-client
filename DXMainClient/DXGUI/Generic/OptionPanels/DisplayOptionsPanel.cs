@@ -1,25 +1,20 @@
-using ClientCore.Extensions;
 using ClientCore;
+using ClientCore.Display;
+using ClientCore.Extensions;
+using ClientCore.I18N;
 using ClientGUI;
 using DTAClient.Domain;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Win32;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
 using System.Collections.Generic;
-#if WINFORMS
-using System.Windows.Forms;
-#endif
-using Microsoft.Win32;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.IO;
-using ClientCore.I18N;
-using System.Diagnostics;
-using System.Linq;
-using ClientCore.Display;
 
 namespace DTAClient.DXGUI.Generic.OptionPanels
 {
@@ -65,18 +60,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
         {
             base.Initialize();
 
-            Name = "DisplayOptionsPanel";
-
-            var lblIngameResolution = new XNALabel(WindowManager);
-            lblIngameResolution.Name = nameof(lblIngameResolution);
-            lblIngameResolution.ClientRectangle = new Rectangle(12, 14, 0, 0);
-            lblIngameResolution.Text = "In-game Resolution:".L10N("Client:DTAConfig:InGameResolution");
-
-            ddIngameResolution = new XNAClientDropDown(WindowManager);
-            ddIngameResolution.Name = nameof(ddIngameResolution);
-            ddIngameResolution.ClientRectangle = new Rectangle(
-                lblIngameResolution.Right + 12,
-                lblIngameResolution.Y - 2, 120, 19);
+            ddIngameResolution = FindChild<XNAClientDropDown>(nameof(ddIngameResolution));
 
             // Add in-game resolutions
             {
@@ -105,36 +89,12 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                     ddIngameResolution.AddItem(res.ToString());
             }
 
-            var lblDetailLevel = new XNALabel(WindowManager);
-            lblDetailLevel.Name = nameof(lblDetailLevel);
-            lblDetailLevel.ClientRectangle = new Rectangle(lblIngameResolution.X,
-                ddIngameResolution.Bottom + 16, 0, 0);
-            lblDetailLevel.Text = "Detail Level:".L10N("Client:DTAConfig:DetailLevel");
-
-            ddDetailLevel = new XNAClientDropDown(WindowManager);
-            ddDetailLevel.Name = nameof(ddDetailLevel);
-            ddDetailLevel.ClientRectangle = new Rectangle(
-                ddIngameResolution.X,
-                lblDetailLevel.Y - 2,
-                ddIngameResolution.Width,
-                ddIngameResolution.Height);
+            ddDetailLevel = FindChild<XNAClientDropDown>(nameof(ddDetailLevel));
             ddDetailLevel.AddItem("Low".L10N("Client:DTAConfig:DetailLevelLow"));
             ddDetailLevel.AddItem("Medium".L10N("Client:DTAConfig:DetailLevelMedium"));
             ddDetailLevel.AddItem("High".L10N("Client:DTAConfig:DetailLevelHigh"));
 
-            var lblRenderer = new XNALabel(WindowManager);
-            lblRenderer.Name = nameof(lblRenderer);
-            lblRenderer.ClientRectangle = new Rectangle(lblDetailLevel.X,
-                ddDetailLevel.Bottom + 16, 0, 0);
-            lblRenderer.Text = "Renderer:".L10N("Client:DTAConfig:Renderer");
-
-            ddRenderer = new XNAClientDropDown(WindowManager);
-            ddRenderer.Name = nameof(ddRenderer);
-            ddRenderer.ClientRectangle = new Rectangle(
-                ddDetailLevel.X,
-                lblRenderer.Y - 2,
-                ddDetailLevel.Width,
-                ddDetailLevel.Height);
+            ddRenderer = FindChild<XNAClientDropDown>(nameof(ddRenderer));
 
             foreach (var renderer in directDrawWrapperManager.GetRenderers(ClientConfiguration.Instance.GetOperatingSystemVersion()))
             {
@@ -145,43 +105,17 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                 });
             }
 
-            chkWindowedMode = new XNAClientCheckBox(WindowManager);
-            chkWindowedMode.Name = nameof(chkWindowedMode);
-            chkWindowedMode.ClientRectangle = new Rectangle(lblDetailLevel.X,
-                ddRenderer.Bottom + 16, 0, 0);
-            chkWindowedMode.Text = "Windowed Mode".L10N("Client:DTAConfig:WindowedMode");
+            chkWindowedMode = FindChild<XNAClientCheckBox>(nameof(chkWindowedMode));
             chkWindowedMode.CheckedChanged += ChkWindowedMode_CheckedChanged;
 
-            chkBorderlessWindowedMode = new XNAClientCheckBox(WindowManager);
-            chkBorderlessWindowedMode.Name = nameof(chkBorderlessWindowedMode);
-            chkBorderlessWindowedMode.ClientRectangle = new Rectangle(
-                chkWindowedMode.X + 50,
-                chkWindowedMode.Bottom + 5, 0, 0);
-            chkBorderlessWindowedMode.Text = "Borderless Windowed Mode".L10N("Client:DTAConfig:BorderlessWindowedMode");
+            chkBorderlessWindowedMode = FindChild<XNAClientCheckBox>(nameof(chkBorderlessWindowedMode));
             chkBorderlessWindowedMode.AllowChecking = false;
 
-            chkBackBufferInVRAM = new XNAClientCheckBox(WindowManager);
-            chkBackBufferInVRAM.Name = nameof(chkBackBufferInVRAM);
-            chkBackBufferInVRAM.ClientRectangle = new Rectangle(
-                lblDetailLevel.X,
-                chkBorderlessWindowedMode.Bottom + 9, 0, 0);
-            chkBackBufferInVRAM.Text = ("Back Buffer in Video Memory\n(lower performance, but is\nnecessary on some systems)").L10N("Client:DTAConfig:BackBuffer");
+            chkBackBufferInVRAM = FindChild<XNAClientCheckBox>(nameof(chkBackBufferInVRAM));
 
-            var lblClientResolution = new XNALabel(WindowManager);
-            lblClientResolution.Name = nameof(lblClientResolution);
-            lblClientResolution.ClientRectangle = new Rectangle(
-                285, 14, 0, 0);
-            lblClientResolution.Text = "Client Resolution:".L10N("Client:DTAConfig:ClientResolution");
-
-            ddClientResolution = new XNAClientPreferredItemDropDown(WindowManager);
-            ddClientResolution.Name = nameof(ddClientResolution);
-            ddClientResolution.ClientRectangle = new Rectangle(
-                lblClientResolution.Right + 12,
-                lblClientResolution.Y - 2,
-                Width - (lblClientResolution.Right + 24),
-                ddIngameResolution.Height);
+            ddClientResolution = FindChild<XNAClientPreferredItemDropDown>(nameof(ddClientResolution));
             ddClientResolution.AllowDropDown = false;
-            ddClientResolution.PreferredItemLabel = "(recommended)".L10N("Client:DTAConfig:Recommended");
+            ddClientResolution.PreferredItemLabel ??= "(recommended)".L10N("Client:DTAConfig:Recommended");
 
             // Add client resolutions
             {
@@ -220,47 +154,14 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                 }
             }
 
-            chkBorderlessClient = new XNAClientCheckBox(WindowManager);
-            chkBorderlessClient.Name = nameof(chkBorderlessClient);
-            chkBorderlessClient.ClientRectangle = new Rectangle(
-                lblClientResolution.X,
-                lblDetailLevel.Y, 0, 0);
-            chkBorderlessClient.Text = "Fullscreen Client".L10N("Client:DTAConfig:FullscreenClient");
+            chkBorderlessClient = FindChild<XNAClientCheckBox>(nameof(chkBorderlessClient));
             chkBorderlessClient.CheckedChanged += ChkBorderlessMenu_CheckedChanged;
             chkBorderlessClient.Checked = true;
 
-            chkIntegerScaledClient = new XNAClientCheckBox(WindowManager);
-            chkIntegerScaledClient.Name = nameof(chkIntegerScaledClient);
-            chkIntegerScaledClient.ClientRectangle = new Rectangle(
-                lblClientResolution.X,
-                lblRenderer.Y, 0, 0);
-            chkIntegerScaledClient.Text = "Integer Scaled Client".L10N("Client:DTAConfig:IntegerScaledClient");
+            chkIntegerScaledClient = FindChild<XNAClientCheckBox>(nameof(chkIntegerScaledClient));
             chkIntegerScaledClient.Checked = IniSettings.IntegerScaledClient.Value;
-            chkIntegerScaledClient.ToolTipText =
-                """
-                Enable integer scaling for the client. This will cause the client to use
-                the closest fitting resolution that is required to maintain sharp graphics,
-                at the expense of black borders that may appear at some resolutions.
 
-                Additionally, enabling this option will also allow the client window 
-                to be resized (does not affect the selected client resolution).
-                """
-                .L10N("Client:DTAConfig:IntegerScaledClientToolTip");
-
-            var lblClientTheme = new XNALabel(WindowManager);
-            lblClientTheme.Name = nameof(lblClientTheme);
-            lblClientTheme.ClientRectangle = new Rectangle(
-                lblClientResolution.X,
-                chkWindowedMode.Y, 0, 0);
-            lblClientTheme.Text = "Client Theme:".L10N("Client:DTAConfig:ClientTheme");
-
-            ddClientTheme = new XNAClientDropDown(WindowManager);
-            ddClientTheme.Name = nameof(ddClientTheme);
-            ddClientTheme.ClientRectangle = new Rectangle(
-                ddClientResolution.X,
-                chkWindowedMode.Y,
-                ddClientResolution.Width,
-                ddRenderer.Height);
+            ddClientTheme = FindChild<XNAClientDropDown>(nameof(ddClientTheme));
 
             int themeCount = ClientConfiguration.Instance.ThemeCount;
 
@@ -272,116 +173,29 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                 ddClientTheme.AddItem(new XNADropDownItem { Text = displayName, Tag = themeName });
             }
 
-            var lblTranslation = new XNALabel(WindowManager);
-            lblTranslation.Name = nameof(lblTranslation);
-            lblTranslation.ClientRectangle = new Rectangle(
-                lblClientTheme.X,
-                ddClientTheme.Bottom + 16, 0, 0);
-            lblTranslation.Text = "Language:".L10N("Client:DTAConfig:Language");
-
-            ddTranslation = new XNAClientDropDown(WindowManager);
-            ddTranslation.Name = nameof(ddTranslation);
-            ddTranslation.ClientRectangle = new Rectangle(
-                ddClientTheme.X,
-                lblTranslation.Y - 2,
-                ddClientTheme.Width,
-                ddClientTheme.Height);
+            ddTranslation = FindChild<XNAClientDropDown>(nameof(ddTranslation));
 
             foreach (var (translation, name) in Translation.GetTranslations())
                 ddTranslation.AddItem(new XNADropDownItem { Text = name, Tag = translation });
 
-            if (ClientConfiguration.Instance.ClientGameType == ClientType.TS && RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                AddCompatibilityFixControls();
-            }
-
-            AddChild(chkWindowedMode);
-            AddChild(chkBorderlessWindowedMode);
-            AddChild(chkBackBufferInVRAM);
-            AddChild(chkBorderlessClient);
-            AddChild(chkIntegerScaledClient);
-            AddChild(lblClientTheme);
-            AddChild(ddClientTheme);
-            AddChild(lblTranslation);
-            AddChild(ddTranslation);
-            AddChild(lblClientResolution);
-            AddChild(ddClientResolution);
-            AddChild(lblRenderer);
-            AddChild(ddRenderer);
-            AddChild(lblDetailLevel);
-            AddChild(ddDetailLevel);
-            AddChild(lblIngameResolution);
-            AddChild(ddIngameResolution);
+            if (ClientConfiguration.Instance.ClientGameType == ClientType.TS)
+                SetUpCompatibilityFixControls();
         }
 
-        [SupportedOSPlatform("windows")]
-        private void AddCompatibilityFixControls()
+        private void SetUpCompatibilityFixControls()
         {
-            lblCompatibilityFixes = new XNALabel(WindowManager);
-            lblCompatibilityFixes.Name = "lblCompatibilityFixes";
-            lblCompatibilityFixes.FontIndex = 1;
-            lblCompatibilityFixes.Text = "Legacy Compatibility Fixes:".L10N("Client:DTAConfig:TSCompatibilityFixLegacy");
-            AddChild(lblCompatibilityFixes);
-            lblCompatibilityFixes.CenterOnParent();
-            lblCompatibilityFixes.Y = Height - 97;
+            lblCompatibilityFixes = FindChild<XNALabel>(nameof(lblCompatibilityFixes));
+            lblGameCompatibilityFix = FindChild<XNALabel>(nameof(lblGameCompatibilityFix));
+            btnGameCompatibilityFix = FindChild<XNAClientButton>(nameof(btnGameCompatibilityFix));
+            lblMapEditorCompatibilityFix = FindChild<XNALabel>(nameof(lblMapEditorCompatibilityFix));
+            btnMapEditorCompatibilityFix = FindChild<XNAClientButton>(nameof(btnMapEditorCompatibilityFix));
 
-            lblGameCompatibilityFix = new XNALabel(WindowManager);
-            lblGameCompatibilityFix.Name = "lblGameCompatibilityFix";
-            lblGameCompatibilityFix.ClientRectangle = new Rectangle(132,
-                lblCompatibilityFixes.Bottom + 20, 0, 0);
-            lblGameCompatibilityFix.Text = "DTA/TI/TS Compatibility Fix:".L10N("Client:DTAConfig:TSCompatibilityFix");
-
-            btnGameCompatibilityFix = new XNAClientButton(WindowManager);
-            btnGameCompatibilityFix.Name = "btnGameCompatibilityFix";
-            btnGameCompatibilityFix.ClientRectangle = new Rectangle(
-                lblGameCompatibilityFix.Right + 20,
-                lblGameCompatibilityFix.Y - 4, 133, 23);
-            btnGameCompatibilityFix.FontIndex = 1;
-            btnGameCompatibilityFix.Text = "Disable".L10N("Client:DTAConfig:TSDisable");
-            btnGameCompatibilityFix.LeftClick += BtnGameCompatibilityFix_LeftClick;
-
-            lblMapEditorCompatibilityFix = new XNALabel(WindowManager);
-            lblMapEditorCompatibilityFix.Name = "lblMapEditorCompatibilityFix";
-            lblMapEditorCompatibilityFix.ClientRectangle = new Rectangle(
-                lblGameCompatibilityFix.X,
-                lblGameCompatibilityFix.Bottom + 20, 0, 0);
-            lblMapEditorCompatibilityFix.Text = "FinalSun Compatibility Fix:".L10N("Client:DTAConfig:TSFinalSunFix");
-
-            btnMapEditorCompatibilityFix = new XNAClientButton(WindowManager);
-            btnMapEditorCompatibilityFix.Name = "btnMapEditorCompatibilityFix";
-            btnMapEditorCompatibilityFix.ClientRectangle = new Rectangle(
-                btnGameCompatibilityFix.X,
-                lblMapEditorCompatibilityFix.Y - 4,
-                btnGameCompatibilityFix.Width,
-                btnGameCompatibilityFix.Height);
-            btnMapEditorCompatibilityFix.FontIndex = 1;
-            btnMapEditorCompatibilityFix.Text = "Disable".L10N("Client:DTAConfig:TSDisable");
-            btnMapEditorCompatibilityFix.LeftClick += BtnMapEditorCompatibilityFix_LeftClick;
-
-            AddChild(lblGameCompatibilityFix);
-            AddChild(btnGameCompatibilityFix);
-            AddChild(lblMapEditorCompatibilityFix);
-            AddChild(btnMapEditorCompatibilityFix);
-
-            RegistryKey regKey = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Tiberian Sun Client");
-
-            if (regKey != null)
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                object tsCompatFixValue = regKey.GetValue("TSCompatFixInstalled", "No");
-                string tsCompatFixString = (string)tsCompatFixValue;
+                btnGameCompatibilityFix.LeftClick += BtnGameCompatibilityFix_LeftClick;
+                btnMapEditorCompatibilityFix.LeftClick += BtnMapEditorCompatibilityFix_LeftClick;
 
-                if (tsCompatFixString == "Yes")
-                {
-                    GameCompatFixInstalled = true;
-                }
-
-                object fsCompatFixValue = regKey.GetValue("FSCompatFixInstalled", "No");
-                string fsCompatFixString = (string)fsCompatFixValue;
-
-                if (fsCompatFixString == "Yes")
-                {
-                    FinalSunCompatFixInstalled = true;
-                }
+                FindInstalledCompatibilityFixes();
             }
 
             // These compatibility fixes from 2015 are no longer necessary on modern systems.
@@ -401,6 +215,31 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
             if (!FinalSunCompatFixInstalled && !GameCompatFixInstalled)
             {
                 lblCompatibilityFixes.Disable();
+            }
+        }
+
+        [SupportedOSPlatform("windows")]
+        private void FindInstalledCompatibilityFixes()
+        {
+            RegistryKey regKey = Registry.CurrentUser.OpenSubKey("SOFTWARE\\Tiberian Sun Client");
+
+            if (regKey != null)
+            {
+                object tsCompatFixValue = regKey.GetValue("TSCompatFixInstalled", "No");
+                string tsCompatFixString = (string)tsCompatFixValue;
+
+                if (tsCompatFixString == "Yes")
+                {
+                    GameCompatFixInstalled = true;
+                }
+
+                object fsCompatFixValue = regKey.GetValue("FSCompatFixInstalled", "No");
+                string fsCompatFixString = (string)fsCompatFixValue;
+
+                if (fsCompatFixString == "Yes")
+                {
+                    FinalSunCompatFixInstalled = true;
+                }
             }
         }
 
