@@ -1,16 +1,16 @@
-﻿using ClientCore.Extensions;
-using System;
-using Microsoft.Xna.Framework;
-using Rampastring.XNAUI.XNAControls;
-using Rampastring.XNAUI;
+﻿using System;
+
 using Microsoft.Xna.Framework.Input;
+
+using Rampastring.XNAUI;
+using Rampastring.XNAUI.XNAControls;
 
 namespace ClientGUI
 {
     /// <summary>
     /// A generic message box with OK or Yes/No or OK/Cancel buttons.
     /// </summary>
-    public class XNAMessageBox : XNAWindow
+    public class XNAMessageBox : INItializableWindow
     {
         /// <summary>
         /// Creates a new message box.
@@ -57,133 +57,59 @@ namespace ClientGUI
         {
             Name = "MessageBox";
             BackgroundTexture = AssetLoader.LoadTexture("msgboxform.png");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
 
-            XNALabel lblCaption = new XNALabel(WindowManager);
-            lblCaption.Text = caption;
-            lblCaption.ClientRectangle = new Rectangle(12, 9, 0, 0);
-            lblCaption.FontIndex = 1;
+            base.Initialize();
 
-            XNAPanel line = new XNAPanel(WindowManager);
-            line.ClientRectangle = new Rectangle(6, 29, 0, 1);
+            XNAButton btnOK = FindChild<XNAButton>("btnOK");
+            btnOK.HotKey = Keys.Enter;
 
-            XNALabel lblDescription = new XNALabel(WindowManager);
-            lblDescription.Text = description;
-            lblDescription.ClientRectangle = new Rectangle(12, 39, 0, 0);
+            XNAButton btnYes = FindChild<XNAButton>("btnYes");
+            btnYes.LeftClick += BtnYes_LeftClick;
+            btnYes.HotKey = Keys.Y;
 
-            AddChild(lblCaption);
-            AddChild(line);
-            AddChild(lblDescription);
+            XNAButton btnNo = FindChild<XNAButton>("btnNo");
+            btnNo.LeftClick += BtnNo_LeftClick;
+            btnNo.HotKey = Keys.N;
 
-            Vector2 textDimensions = Renderer.GetTextDimensions(lblDescription.Text, lblDescription.FontIndex);
-            ClientRectangle = new Rectangle(0, 0, (int)textDimensions.X + 24, (int)textDimensions.Y + 81);
-            line.ClientRectangle = new Rectangle(6, 29, Width - 12, 1);
+            XNAButton btnCancel = FindChild<XNAButton>("btnCancel");
+            btnCancel.LeftClick += BtnCancel_LeftClick;
+            btnCancel.HotKey = Keys.C;
 
             if (messageBoxButtons == XNAMessageBoxButtons.OK)
             {
-                AddOKButton();
+                btnOK.LeftClick += BtnOK_LeftClick;
+                btnYes.Disable();
+                btnNo.Disable();
+                btnCancel.Disable();
             }
             else if (messageBoxButtons == XNAMessageBoxButtons.YesNo)
             {
-                AddYesNoButtons();
+                btnOK.Disable();
+                btnCancel.Disable();
             }
-            else // messageBoxButtons == DXMessageBoxButtons.OKCancel
+            else // messageBoxButtons == XNAMessageBoxButtons.OKCancel
             {
-                AddOKCancelButtons();
+                btnOK.LeftClick += BtnYes_LeftClick;
+                btnOK.X = btnYes.X;
+                btnYes.Disable();
+                btnNo.Disable();
             }
-
-            base.Initialize();
 
             WindowManager.CenterControlOnScreen(this);
         }
 
-        private void AddOKButton()
+        protected override void SetUpChildControl(XNAControl child)
         {
-            XNAButton btnOK = new XNAButton(WindowManager);
-            btnOK.FontIndex = 1;
-            btnOK.ClientRectangle = new Rectangle(0, 0, 75, 23);
-            btnOK.IdleTexture = AssetLoader.LoadTexture("75pxbtn.png");
-            btnOK.HoverTexture = AssetLoader.LoadTexture("75pxbtn_c.png");
-            btnOK.HoverSoundEffect = new EnhancedSoundEffect("button.wav");
-            btnOK.Name = "btnOK";
-            btnOK.Text = "OK".L10N("Client:ClientGUI:ButtonOK");
-            btnOK.LeftClick += BtnOK_LeftClick;
-            btnOK.HotKey = Keys.Enter;
-
-            AddChild(btnOK);
-
-            btnOK.CenterOnParent();
-            btnOK.ClientRectangle = new Rectangle(btnOK.X,
-                Height - 28, btnOK.Width, btnOK.Height);
-        }
-
-        private void AddYesNoButtons()
-        {
-            XNAButton btnYes = new XNAButton(WindowManager);
-            btnYes.FontIndex = 1;
-            btnYes.ClientRectangle = new Rectangle(0, 0, 75, 23);
-            btnYes.IdleTexture = AssetLoader.LoadTexture("75pxbtn.png");
-            btnYes.HoverTexture = AssetLoader.LoadTexture("75pxbtn_c.png");
-            btnYes.HoverSoundEffect = new EnhancedSoundEffect("button.wav");
-            btnYes.Name = "btnYes";
-            btnYes.Text = "Yes".L10N("Client:ClientGUI:ButtonYes");
-            btnYes.LeftClick += BtnYes_LeftClick;
-            btnYes.HotKey = Keys.Y;
-
-            AddChild(btnYes);
-
-            btnYes.ClientRectangle = new Rectangle((Width - ((btnYes.Width + 5) * 2)) / 2,
-                Height - 28, btnYes.Width, btnYes.Height);
-
-            XNAButton btnNo = new XNAButton(WindowManager);
-            btnNo.FontIndex = 1;
-            btnNo.ClientRectangle = new Rectangle(0, 0, 75, 23);
-            btnNo.IdleTexture = AssetLoader.LoadTexture("75pxbtn.png");
-            btnNo.HoverTexture = AssetLoader.LoadTexture("75pxbtn_c.png");
-            btnNo.HoverSoundEffect = new EnhancedSoundEffect("button.wav");
-            btnNo.Name = "btnNo";
-            btnNo.Text = "No".L10N("Client:ClientGUI:ButtonNo");
-            btnNo.LeftClick += BtnNo_LeftClick;
-            btnNo.HotKey = Keys.N;
-
-            AddChild(btnNo);
-
-            btnNo.ClientRectangle = new Rectangle(btnYes.X + btnYes.Width + 10,
-                Height - 28, btnNo.Width, btnNo.Height);
-        }
-
-        private void AddOKCancelButtons()
-        {
-            XNAButton btnOK = new XNAButton(WindowManager);
-            btnOK.FontIndex = 1;
-            btnOK.ClientRectangle = new Rectangle(0, 0, 75, 23);
-            btnOK.IdleTexture = AssetLoader.LoadTexture("75pxbtn.png");
-            btnOK.HoverTexture = AssetLoader.LoadTexture("75pxbtn_c.png");
-            btnOK.HoverSoundEffect = new EnhancedSoundEffect("button.wav");
-            btnOK.Name = "btnOK";
-            btnOK.Text = "OK".L10N("Client:ClientGUI:ButtonOK");
-            btnOK.LeftClick += BtnYes_LeftClick;
-            btnOK.HotKey = Keys.Enter;
-
-            AddChild(btnOK);
-
-            btnOK.ClientRectangle = new Rectangle((Width - ((btnOK.Width + 5) * 2)) / 2,
-                Height - 28, btnOK.Width, btnOK.Height);
-
-            XNAButton btnCancel = new XNAButton(WindowManager);
-            btnCancel.FontIndex = 1;
-            btnCancel.ClientRectangle = new Rectangle(0, 0, 75, 23);
-            btnCancel.IdleTexture = AssetLoader.LoadTexture("75pxbtn.png");
-            btnCancel.HoverTexture = AssetLoader.LoadTexture("75pxbtn_c.png");
-            btnCancel.HoverSoundEffect = new EnhancedSoundEffect("button.wav");
-            btnCancel.Name = "btnCancel";
-            btnCancel.Text = "Cancel".L10N("Client:ClientGUI:ButtonCancel");
-            btnCancel.LeftClick += BtnCancel_LeftClick;
-            btnCancel.HotKey = Keys.C;
-
-            AddChild(btnCancel);
-
-            btnCancel.ClientRectangle = new Rectangle(btnOK.X + btnOK.Width + 10,
-                Height - 28, btnCancel.Width, btnCancel.Height);
+            switch (child.Name)
+            {
+                case "lblCaption":
+                    child.Text = caption;
+                    break;
+                case "lblDescription":
+                    child.Text = description;
+                    break;
+            }
         }
 
         private void BtnOK_LeftClick(object sender, EventArgs e)
@@ -247,7 +173,6 @@ namespace ClientGUI
 
             panel.AddChild(msgBox);
             msgBox.OKClickedAction = MsgBox_OKClicked;
-            windowManager.AddAndInitializeControl(msgBox);
             windowManager.SelectedControl = null;
         }
 
