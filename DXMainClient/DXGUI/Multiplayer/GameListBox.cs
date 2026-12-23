@@ -199,8 +199,6 @@ namespace DTAClient.DXGUI.Multiplayer
             panelGameInformation.Name = nameof(panelGameInformation);
             panelGameInformation.BackgroundTexture = AssetLoader.LoadTexture("cncnetlobbypanelbg.png");
             panelGameInformation.DrawMode = ControlDrawMode.UNIQUE_RENDER_TARGET;
-            panelGameInformation.Initialize();
-            panelGameInformation.ClearInfo();
             panelGameInformation.Disable();
             panelGameInformation.InputEnabled = false;
             panelGameInformation.Alpha = 0f;
