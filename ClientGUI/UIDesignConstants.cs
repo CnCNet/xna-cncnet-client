@@ -16,7 +16,6 @@
         public const int BUTTON_WIDTH_75 = 75;
         public const int BUTTON_WIDTH_78 = 78;
         public const int BUTTON_WIDTH_92 = 92;
-        public const int BUTTON_WIDTH_121 = 121;
         public const int BUTTON_WIDTH_133 = 133;
         public const int BUTTON_WIDTH_160 = 160;
     }

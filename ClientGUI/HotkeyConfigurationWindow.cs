@@ -19,9 +19,8 @@ namespace ClientGUI
     /// <summary>
     /// A window for configuring in-game hotkeys.
     /// </summary>
-    public class HotkeyConfigurationWindow : XNAWindow
+    public class HotkeyConfigurationWindow : INItializableWindow
     {
-        private readonly string HOTKEY_TIP_TEXT = "Press a key...".L10N("Client:DTAConfig:PressAKey");
         private const string KEYBOARD_COMMANDS_INI = "KeyboardCommands.ini";
 
         public HotkeyConfigurationWindow(WindowManager windowManager) : base(windowManager)
@@ -56,6 +55,8 @@ namespace ClientGUI
         private XNALabel lblDefaultHotkeyValue = null!;
         private XNAClientButton btnResetKey = null!;
 
+        private string hotkeyTipText = string.Empty;
+
         private Hotkey pendingHotkey = Hotkey.None;
         private KeyModifiers lastFrameModifiers;
 
@@ -67,15 +68,29 @@ namespace ClientGUI
             ClientRectangle = new Rectangle(0, 0, 600, 450);
             BackgroundTexture = AssetLoader.LoadTextureUncached("hotkeyconfigbg.png");
 
-            var lblCategory = new XNALabel(WindowManager);
-            lblCategory.Name = "lblCategory";
-            lblCategory.ClientRectangle = new Rectangle(12, 12, 0, 0);
-            lblCategory.Text = "Category:".L10N("Client:DTAConfig:Category");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
 
-            ddCategory = new XNAClientDropDown(WindowManager);
-            ddCategory.Name = "ddCategory";
-            ddCategory.ClientRectangle = new Rectangle(lblCategory.Right + 12,
-                lblCategory.Y - 1, 250, ddCategory.Height);
+            base.Initialize();
+
+            ddCategory = FindChild<XNAClientDropDown>(nameof(ddCategory));
+            lbHotkeys = FindChild<XNAMultiColumnListBox>(nameof(lbHotkeys));
+            hotkeyInfoPanel = FindChild<XNAPanel>("HotkeyInfoPanel");
+            lblCommandCaption = FindChild<XNALabel>(nameof(lblCommandCaption));
+            lblDescription = FindChild<XNALabel>(nameof(lblDescription));
+            lblCurrentHotkeyValue = FindChild<XNALabel>(nameof(lblCurrentHotkeyValue));
+            lblCurrentlyAssignedTo = FindChild<XNALabel>(nameof(lblCurrentlyAssignedTo));
+            lblDefaultHotkeyValue = FindChild<XNALabel>(nameof(lblDefaultHotkeyValue));
+
+            lblNewHotkeyValue = FindChild<XNALabel>(nameof(lblNewHotkeyValue));
+            hotkeyTipText = lblNewHotkeyValue.Text;
+
+            btnResetKey = FindChild<XNAClientButton>(nameof(btnResetKey));
+            btnResetKey.LeftClick += BtnReset_LeftClick;
+
+            FindChild<XNAClientButton>("btnAssign").LeftClick += BtnAssign_LeftClick;
+            FindChild<XNAClientButton>("btnSave").LeftClick += BtnSave_LeftClick;
+            FindChild<XNAClientButton>("btnResetAllToDefaults").LeftClick += BtnResetToDefaults_LeftClick;
+            FindChild<XNAClientButton>("btnExit").LeftClick += BtnCancel_LeftClick;
 
             HashSet<string> categories = new HashSet<string>();
 
@@ -87,123 +102,6 @@ namespace ClientGUI
 
             foreach (string category in categories)
                 ddCategory.AddItem(category);
-
-            lbHotkeys = new XNAMultiColumnListBox(WindowManager);
-            lbHotkeys.Name = "lbHotkeys";
-            lbHotkeys.ClientRectangle = new Rectangle(12, ddCategory.Bottom + 12,
-                ddCategory.Right - 12, Height - ddCategory.Bottom - 59);
-            lbHotkeys.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbHotkeys.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbHotkeys.AddColumn("Command".L10N("Client:DTAConfig:Command"), 150);
-            lbHotkeys.AddColumn("Shortcut".L10N("Client:DTAConfig:Shortcut"), lbHotkeys.Width - 150);
-
-            hotkeyInfoPanel = new XNAPanel(WindowManager);
-            hotkeyInfoPanel.Name = "HotkeyInfoPanel";
-            hotkeyInfoPanel.ClientRectangle = new Rectangle(lbHotkeys.Right + 12,
-                ddCategory.Y, Width - lbHotkeys.Right - 24, lbHotkeys.Height + ddCategory.Height + 12);
-
-            lblCommandCaption = new XNALabel(WindowManager);
-            lblCommandCaption.Name = "lblCommandCaption";
-            lblCommandCaption.FontIndex = 1;
-            lblCommandCaption.ClientRectangle = new Rectangle(12, 12, 0, 0);
-            lblCommandCaption.Text = "Command name".L10N("Client:DTAConfig:CommandName");
-
-            lblDescription = new XNALabel(WindowManager);
-            lblDescription.Name = "lblDescription";
-            lblDescription.ClientRectangle = new Rectangle(12, lblCommandCaption.Bottom + 12, 0, 0);
-            lblDescription.Text = "Command description".L10N("Client:DTAConfig:CommandDescription");
-
-            var lblCurrentHotkey = new XNALabel(WindowManager);
-            lblCurrentHotkey.Name = "lblCurrentHotkey";
-            lblCurrentHotkey.ClientRectangle = new Rectangle(lblDescription.X,
-                lblDescription.Bottom + 48, 0, 0);
-            lblCurrentHotkey.FontIndex = 1;
-            lblCurrentHotkey.Text = "Currently assigned hotkey:".L10N("Client:DTAConfig:CurrentHotKey");
-
-            lblCurrentHotkeyValue = new XNALabel(WindowManager);
-            lblCurrentHotkeyValue.Name = "lblCurrentHotkeyValue";
-            lblCurrentHotkeyValue.ClientRectangle = new Rectangle(lblDescription.X,
-                lblCurrentHotkey.Bottom + 6, 0, 0);
-            lblCurrentHotkeyValue.Text = "Current hotkey value".L10N("Client:DTAConfig:CurrentHotKeyValue");
-
-            var lblNewHotkey = new XNALabel(WindowManager);
-            lblNewHotkey.Name = "lblNewHotkey";
-            lblNewHotkey.ClientRectangle = new Rectangle(lblDescription.X,
-                lblCurrentHotkeyValue.Bottom + 48, 0, 0);
-            lblNewHotkey.FontIndex = 1;
-            lblNewHotkey.Text = "New hotkey:".L10N("Client:DTAConfig:NewHotKey");
-
-            lblNewHotkeyValue = new XNALabel(WindowManager);
-            lblNewHotkeyValue.Name = "lblNewHotkeyValue";
-            lblNewHotkeyValue.ClientRectangle = new Rectangle(lblDescription.X,
-                lblNewHotkey.Bottom + 6, 0, 0);
-            lblNewHotkeyValue.Text = HOTKEY_TIP_TEXT;
-
-            lblCurrentlyAssignedTo = new XNALabel(WindowManager);
-            lblCurrentlyAssignedTo.Name = "lblCurrentlyAssignedTo";
-            lblCurrentlyAssignedTo.ClientRectangle = new Rectangle(lblDescription.X,
-                lblNewHotkeyValue.Bottom + 12, 0, 0);
-            lblCurrentlyAssignedTo.Text = "Currently assigned to:".L10N("Client:DTAConfig:CurrentHotKeyAssign") + "\nKey";
-
-            var btnAssign = new XNAClientButton(WindowManager);
-            btnAssign.Name = "btnAssign";
-            btnAssign.ClientRectangle = new Rectangle(lblDescription.X,
-                lblCurrentlyAssignedTo.Bottom + 24, UIDesignConstants.BUTTON_WIDTH_121, UIDesignConstants.BUTTON_HEIGHT);
-            btnAssign.Text = "Assign Hotkey".L10N("Client:DTAConfig:AssignHotkey");
-            btnAssign.LeftClick += BtnAssign_LeftClick;
-
-            btnResetKey = new XNAClientButton(WindowManager);
-            btnResetKey.Name = "btnResetKey";
-            btnResetKey.ClientRectangle = new Rectangle(btnAssign.X, btnAssign.Bottom + 12, btnAssign.Width, 23);
-            btnResetKey.Text = "Reset to Default".L10N("Client:DTAConfig:ResetToDefault");
-            btnResetKey.LeftClick += BtnReset_LeftClick;
-
-            var lblDefaultHotkey = new XNALabel(WindowManager);
-            lblDefaultHotkey.Name = "lblOriginalHotkey";
-            lblDefaultHotkey.ClientRectangle = new Rectangle(lblCurrentHotkey.X, btnResetKey.Bottom + 12, 0, 0);
-            lblDefaultHotkey.Text = "Default hotkey:".L10N("Client:DTAConfig:DefaultHotKey");
-
-            lblDefaultHotkeyValue = new XNALabel(WindowManager);
-            lblDefaultHotkeyValue.Name = "lblDefaultHotkeyValue";
-            lblDefaultHotkeyValue.ClientRectangle = new Rectangle(lblDefaultHotkey.Right + 12, lblDefaultHotkey.Y, 0, 0);
-
-            var btnSave = new XNAClientButton(WindowManager);
-            btnSave.Name = "btnSave";
-            btnSave.ClientRectangle = new Rectangle(12, lbHotkeys.Bottom + 12, UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT);
-            btnSave.Text = "Save".L10N("Client:DTAConfig:ButtonSave");
-            btnSave.LeftClick += BtnSave_LeftClick;
-
-            var btnResetAllKeys = new XNAClientButton(WindowManager);
-            btnResetAllKeys.Name = "btnResetAllToDefaults";
-            btnResetAllKeys.ClientRectangle = new Rectangle(0, btnSave.Y, UIDesignConstants.BUTTON_WIDTH_121, UIDesignConstants.BUTTON_HEIGHT);
-            btnResetAllKeys.Text = "Reset All Keys".L10N("Client:DTAConfig:ResetAllHotkey");
-            btnResetAllKeys.LeftClick += BtnResetToDefaults_LeftClick;
-            AddChild(btnResetAllKeys);
-            btnResetAllKeys.CenterOnParentHorizontally();
-
-            var btnCancel = new XNAClientButton(WindowManager);
-            btnCancel.Name = "btnExit";
-            btnCancel.ClientRectangle = new Rectangle(Width - 104, btnSave.Y, UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT);
-            btnCancel.Text = "Cancel".L10N("Client:DTAConfig:ButtonCancel");
-            btnCancel.LeftClick += BtnCancel_LeftClick;
-
-            AddChild(lbHotkeys);
-            AddChild(lblCategory);
-            AddChild(ddCategory);
-            AddChild(hotkeyInfoPanel);
-            AddChild(btnSave);
-            AddChild(btnCancel);
-            hotkeyInfoPanel.AddChild(lblCommandCaption);
-            hotkeyInfoPanel.AddChild(lblDescription);
-            hotkeyInfoPanel.AddChild(lblCurrentHotkey);
-            hotkeyInfoPanel.AddChild(lblCurrentHotkeyValue);
-            hotkeyInfoPanel.AddChild(lblNewHotkey);
-            hotkeyInfoPanel.AddChild(lblNewHotkeyValue);
-            hotkeyInfoPanel.AddChild(lblCurrentlyAssignedTo);
-            hotkeyInfoPanel.AddChild(lblDefaultHotkey);
-            hotkeyInfoPanel.AddChild(lblDefaultHotkeyValue);
-            hotkeyInfoPanel.AddChild(btnAssign);
-            hotkeyInfoPanel.AddChild(btnResetKey);
 
             if (categories.Count > 0)
             {
@@ -218,8 +116,6 @@ namespace ClientGUI
 
             GameSessionManager.GameExited += GameProcessLogic_GameProcessExited;
 
-            base.Initialize();
-
             CenterOnParent();
 
             Keyboard.OnKeyPressed += Keyboard_OnKeyPressed;
@@ -229,6 +125,18 @@ namespace ClientGUI
             LoadKeyboardINI();
             RefreshHotkeyList();
             WriteKeyboardINI(writeEvenIfSettingsIniAsKeyboardIniHolds: true);
+        }
+
+        protected override void SetUpChildControl(XNAControl child)
+        {
+            if (child.Name == nameof(lbHotkeys))
+            {
+                var hotkeyList = (XNAMultiColumnListBox)child;
+                hotkeyList.AddColumn("Command".L10N("Client:DTAConfig:Command"), 150);
+
+                // The last column gets the remaining width of the list box
+                hotkeyList.AddColumn("Shortcut".L10N("Client:DTAConfig:Shortcut"), 0);
+            }
         }
 
         /// <summary>
@@ -418,7 +326,7 @@ namespace ClientGUI
             lblDefaultHotkeyValue.Text = command.DefaultHotkey?.ToStringWithNone();
             btnResetKey.Enabled = command.DefaultHotkey != command.Hotkey;
 
-            lblNewHotkeyValue.Text = HOTKEY_TIP_TEXT;
+            lblNewHotkeyValue.Text = hotkeyTipText;
             pendingHotkey = Hotkey.None;
             lblCurrentlyAssignedTo.Text = string.Empty;
         }
@@ -540,7 +448,7 @@ namespace ClientGUI
             if (displayString != string.Empty)
                 lblNewHotkeyValue.Text = pendingHotkey.ToString();
             else
-                lblNewHotkeyValue.Text = HOTKEY_TIP_TEXT;
+                lblNewHotkeyValue.Text = hotkeyTipText;
 
             lastFrameModifiers = currentModifiers;
         }
