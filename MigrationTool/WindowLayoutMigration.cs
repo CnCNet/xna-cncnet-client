@@ -25,7 +25,9 @@ namespace MigrationTool;
 /// changed the text but not the locations of the controls below it.</item>
 /// <item><c>$NewIniFile=yes</c> marks a window that has not been reading any INI file.</item>
 /// <item>A section named <c>[section?setting=value]</c> only applies to clients with this value in
-/// ClientDefinitions.ini. Its keys replace the ones of <c>[section]</c>.</item>
+/// ClientDefinitions.ini. Its keys replace the ones of <c>[section]</c>. <c>[section?FileExists=path]</c> applies
+/// to clients with this file in the Resources folder.</item>
+/// <item>A layout with an empty section belongs to a window that has no controls of its own, only extra controls.</item>
 /// </list>
 /// </remarks>
 internal sealed class WindowLayoutMigration
@@ -38,6 +40,8 @@ internal sealed class WindowLayoutMigration
     private const string BaseSection = "$BaseSection";
     private const string DefaultHeight = "$DefaultHeight";
     private const string NewIniFile = "$NewIniFile";
+    private const string FileExists = nameof(FileExists);
+    private const string ThemeDir = @"$THEME_DIR$\";
 
     /// <summary>
     /// Keys of the default layouts that name an old translation key, with the attributes that they belong to.
@@ -103,7 +107,7 @@ internal sealed class WindowLayoutMigration
             var genericWindowIni = new IniFile(file.FullName, applyBaseIni: false);
 
             // The remaining windows with controls in the code still read the old section
-            if (AddNewExtraControls(genericWindowIni))
+            if (AddNewExtraControls(genericWindowIni, resourcesDir))
                 genericWindowIni.WriteIniFile();
         }
 
@@ -115,16 +119,16 @@ internal sealed class WindowLayoutMigration
             string windowName = Path.GetFileNameWithoutExtension(resourceName.Substring(resourcePrefix.Length));
 
             var layout = new IniFile(stream);
-            ApplyConditionalSections(layout, clientDefinitionsIni);
+            ApplyConditionalSections(layout, clientDefinitionsIni, resourcesDir);
 
             new WindowLayoutMigration(resourcesDir, windowName, layout).Apply();
         }
     }
 
     /// <summary>
-    /// Merges the sections of a layout that depend on a setting of the client into the sections that they belong to.
+    /// Merges the sections of a layout that depend on a setting or a file of the client into the sections that they belong to.
     /// </summary>
-    private static void ApplyConditionalSections(IniFile layout, IniFile clientDefinitionsIni)
+    private static void ApplyConditionalSections(IniFile layout, IniFile clientDefinitionsIni, DirectoryInfo resourcesDir)
     {
         foreach (string conditionalSection in layout.GetSections().Where(name => name.Contains('?')))
         {
@@ -132,10 +136,14 @@ internal sealed class WindowLayoutMigration
             string section = parts[0];
             string setting = parts[1];
             string value = parts[2];
+            bool applies;
 
-            bool applies = bool.TryParse(value, out bool booleanValue)
-                ? clientDefinitionsIni.GetBooleanValue("Settings", setting, false) == booleanValue
-                : clientDefinitionsIni.GetStringValue("Settings", setting, string.Empty).Equals(value, StringComparison.OrdinalIgnoreCase);
+            if (setting == FileExists)
+                applies = GetFile(resourcesDir, value).Exists;
+            else if (bool.TryParse(value, out bool booleanValue))
+                applies = clientDefinitionsIni.GetBooleanValue("Settings", setting, false) == booleanValue;
+            else
+                applies = clientDefinitionsIni.GetStringValue("Settings", setting, string.Empty).Equals(value, StringComparison.OrdinalIgnoreCase);
 
             if (applies)
             {
@@ -192,7 +200,7 @@ internal sealed class WindowLayoutMigration
 
         var genericWindowIni = ReadWithBaseInis(GetFile(resourcesDir, GenericWindowIni));
 
-        CreateWindowIni(resourcesDir, $@"$THEME_DIR$\{GenericWindowIni}", genericWindowIni);
+        CreateWindowIni(resourcesDir, $"{ThemeDir}{GenericWindowIni}", genericWindowIni);
 
         foreach (DirectoryInfo themeDir in FindFiles(resourcesDir, GenericWindowIni).Select(file => file.Directory!))
         {
@@ -243,8 +251,19 @@ internal sealed class WindowLayoutMigration
             return;
         }
 
-        if (AddNewExtraControls(windowIni))
+        bool extraControlsAdded = AddNewExtraControls(windowIni, resourcesDir);
+
+        if (extraControlsAdded)
             windowIni.RemoveSection(OldExtraControls);
+
+        // Without controls in the layout, the file only has to name the section of the window
+        if (!DefinesControls(layout) && (oldIni.SectionExists(windowName) || !oldIni.SectionExists(GenericWindow)))
+        {
+            if (extraControlsAdded)
+                windowIni.WriteIniFile();
+
+            return;
+        }
 
         MoveExtraControlsOfPanels(windowIni);
         MoveExtraControlsOfPanels(oldIni);
@@ -278,6 +297,10 @@ internal sealed class WindowLayoutMigration
 
             AddKeys(updatedIni, controlName, MergeKeys(controlName, AddDefaultTextures(controlName, oldKeys), oldKeys, oldIni)
                 .Select(kvp => oldKeys.Contains(kvp) && !windowIni.KeyExists(controlName, kvp.Key) ? ConvertInheritedKey(kvp) : kvp));
+
+            // The client now gives a button without a size the size of its texture, so this doesn't hide it anymore
+            if (GetControlType(controlName) == "XNAClientButton" && HasNoSize(oldKeys) && updatedIni.GetBooleanValue(controlName, "Visible", true))
+                updatedIni.SetStringValue(controlName, "Visible", "false");
         }
 
         foreach (string section in windowIni.GetSections().Where(name => !updatedIni.SectionExists(name)))
@@ -300,8 +323,13 @@ internal sealed class WindowLayoutMigration
     private List<KeyValuePair<string, string>> MergeKeys(string section, List<KeyValuePair<string, string>> oldKeys,
         List<KeyValuePair<string, string>> replacingKeys, IniFile oldIni)
     {
+        bool hasAnchorPoint = HasAnchorPoint(replacingKeys);
+        bool hasTextureSize = HasTextureSize(replacingKeys);
+
         List<KeyValuePair<string, string>> keys = GetKeys(layout, section)
             .Where(kvp => kvp.Key is not (DefaultHeight or NewIniFile) && !oldTranslationKeys.Any(key => key.LayoutKey == kvp.Key))
+            .Where(kvp => !hasAnchorPoint || kvp.Key is not ("Location" or "$X" or "$Y"))
+            .Where(kvp => !hasTextureSize || kvp.Key is not ("$Width" or "$Height"))
             .Where(kvp => !replacingKeys.Any(oldKey => IsReplacedBy(kvp.Key, oldKey.Key)
                 || (oldKey.Key == kvp.Key && (IsGeometryKey(oldKey) || !oldKeys.Contains(oldKey)))))
             .Select(kvp => new KeyValuePair<string, string>(kvp.Key, ReplaceReferences(section, kvp.Value, oldIni)))
@@ -409,10 +437,15 @@ internal sealed class WindowLayoutMigration
         if (property == "Height" && layout.KeyExists(controlName, DefaultHeight) && oldKeys.Any(kvp => kvp.Key == "Text"))
             return layout.GetStringValue(controlName, DefaultHeight, string.Empty);
 
-        if (!oldKeys.Any(kvp => IsReplacedBy($"${property}", kvp.Key)))
+        bool isChanged = property is "X" or "Y" ? HasAnchorPoint(oldKeys) : oldKeys.Any(kvp => kvp.Key == "IdleTexture");
+
+        if (!isChanged && !oldKeys.Any(kvp => IsReplacedBy($"${property}", kvp.Key)))
             return null;
 
         string expression = layout.GetStringValue(controlName, $"${property}", string.Empty);
+
+        if (int.TryParse(expression, out _))
+            return expression;
 
         if (expression != string.Empty)
             return expression.Contains("OnParent") ? null : $"({ReplaceReferences(controlName, expression, oldIni)})";
@@ -486,6 +519,36 @@ internal sealed class WindowLayoutMigration
         => geometryKeys.Contains(kvp.Key) || expressionKeys.Values.Any(replacements => replacements.Contains(kvp.Key));
 
     /// <summary>
+    /// Checks whether the keys place a label by an anchor point, which replaces any other location.
+    /// </summary>
+    private static bool HasAnchorPoint(List<KeyValuePair<string, string>> keys)
+    {
+        int textAnchorIndex = keys.FindIndex(kvp => kvp.Key == "TextAnchor" && kvp.Value != "NONE");
+
+        return textAnchorIndex > -1 && keys.FindIndex(kvp => kvp.Key == "AnchorPoint") > textAnchorIndex;
+    }
+
+    /// <summary>
+    /// Checks whether the keys give a button the size of its texture before any of them uses the size.
+    /// </summary>
+    private static bool HasTextureSize(List<KeyValuePair<string, string>> keys)
+    {
+        int textureIndex = keys.FindIndex(kvp => kvp.Key == "IdleTexture");
+
+        return textureIndex > -1 && !keys.Take(textureIndex).Any(kvp => kvp.Key is "DistanceFromRightBorder" or "DistanceFromBottomBorder");
+    }
+
+    /// <summary>
+    /// Checks whether the keys reduce the size of a control to zero.
+    /// </summary>
+    private static bool HasNoSize(List<KeyValuePair<string, string>> keys)
+    {
+        KeyValuePair<string, string> lastSizeKey = keys.LastOrDefault(kvp => kvp.Key is "Size" or "Width" or "Height" or "FillWidth" or "FillHeight" or "IdleTexture");
+
+        return lastSizeKey.Key == "Size" && lastSizeKey.Value.Split(',').All(value => value.Trim() == "0");
+    }
+
+    /// <summary>
     /// Gets the keys that the client has been reading for the window itself.
     /// </summary>
     private List<KeyValuePair<string, string>> GetWindowKeys(IniFile oldIni)
@@ -513,17 +576,27 @@ internal sealed class WindowLayoutMigration
 
     /// <summary>
     /// Copies [ExtraControls] to the section that is read by windows that define their controls in an INI file.
+    /// The keys only replace controls of a file that this one is based on if they have been doing so before.
     /// </summary>
     /// <returns><see langword="true"/> if the file was changed.</returns>
-    private static bool AddNewExtraControls(IniFile iniFile)
+    private static bool AddNewExtraControls(IniFile iniFile, DirectoryInfo resourcesDir)
     {
         if (!iniFile.SectionExists(OldExtraControls) || iniFile.SectionExists(NewExtraControls))
             return false;
 
         Logger.Log($"Update {iniFile.FilePath}: Copy [{OldExtraControls}] to [{NewExtraControls}]");
 
+        List<IniFile> baseInis = ReadBaseInis(iniFile, resourcesDir);
+
         foreach (KeyValuePair<string, string> kvp in GetKeys(iniFile, OldExtraControls))
-            iniFile.SetStringValue(NewExtraControls, ControlKeyPrefix + kvp.Key, kvp.Value);
+        {
+            string key = $"{ControlKeyPrefix}{kvp.Key}";
+
+            if (baseInis.Any(baseIni => baseIni.KeyExists(NewExtraControls, key)) && !baseInis.Any(baseIni => baseIni.KeyExists(OldExtraControls, kvp.Key)))
+                key = $"{ControlKeyPrefix}Extra{kvp.Key}";
+
+            iniFile.SetStringValue(NewExtraControls, key, kvp.Value);
+        }
 
         return true;
     }
@@ -558,7 +631,26 @@ internal sealed class WindowLayoutMigration
     /// <summary>
     /// Reads an INI file of the Resources folder or of a theme the way the client reads it.
     /// </summary>
-    private IniFile ReadWithBaseInis(FileInfo file) => new CCIniFile(file.FullName, file.DirectoryName!, resourcesDir.FullName);
+    private IniFile ReadWithBaseInis(FileInfo file) => ReadWithBaseInis(file, resourcesDir);
+
+    private static IniFile ReadWithBaseInis(FileInfo file, DirectoryInfo resourcesDir) => new CCIniFile(file.FullName, file.DirectoryName!, resourcesDir.FullName);
+
+    /// <summary>
+    /// Reads the files that an INI file is based on.
+    /// </summary>
+    private static List<IniFile> ReadBaseInis(IniFile iniFile, DirectoryInfo resourcesDir)
+    {
+        DirectoryInfo directory = new FileInfo(iniFile.FilePath).Directory!;
+
+        return iniFile.GetStringValue("INISystem", "BasedOn", string.Empty)
+            .Split([','], StringSplitOptions.RemoveEmptyEntries)
+            .Select(path => path.StartsWith(ThemeDir, StringComparison.Ordinal)
+                ? GetFile(resourcesDir, path.Substring(ThemeDir.Length))
+                : GetFile(directory, path))
+            .Where(file => file.Exists)
+            .Select(file => ReadWithBaseInis(file, resourcesDir))
+            .ToList();
+    }
 
     private static List<KeyValuePair<string, string>> GetKeys(IniFile iniFile, string section)
         => iniFile.GetSection(section)?.Keys ?? [];
