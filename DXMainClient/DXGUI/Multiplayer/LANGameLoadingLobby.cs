@@ -106,6 +106,14 @@ namespace DTAClient.DXGUI.Multiplayer
         private int sessionId;
         private readonly LANHandshakeLimiter handshakeLimiter = new LANHandshakeLimiter();
 
+        public override void Initialize()
+        {
+            base.Initialize();
+
+            // CnCNetGameLoadingLobby shares the INI file with this window, but there are no tunnels in LAN games
+            FindChild<XNAClientButton>("btnChangeTunnel").Disable();
+        }
+
         public bool SetUp(bool isHost,
             IPEndPoint hostEndPoint, TcpClient client,
             int loadedGameId)
