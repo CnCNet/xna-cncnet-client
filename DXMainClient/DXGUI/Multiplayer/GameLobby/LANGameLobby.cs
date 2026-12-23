@@ -44,6 +44,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private const string GAME_OPTIONS_COMMAND = "OPTS";
         private const string PLAYER_READY_REQUEST = "READY";
         private const string LAUNCH_GAME_COMMAND = "LAUNCH";
+        private const string LAUNCH_COUNTDOWN_COMMAND = "COUNTDOWN";
+        private const string LAUNCH_CANCEL_COMMAND = "STOPCOUNTDOWN";
         private const string FILE_HASH_COMMAND = "FHASH";
         private const string DICE_ROLL_COMMAND = "DR";
         public const string PING = "PING";
@@ -75,6 +77,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 new ClientStringCommandHandler(PLAYER_OPTIONS_BROADCAST_COMMAND, HandlePlayerOptionsBroadcast),
                 new ClientStringCommandHandler(PlayerExtraOptions.LAN_MESSAGE_KEY, HandlePlayerExtraOptionsBroadcast),
                 new ClientStringCommandHandler(LAUNCH_GAME_COMMAND, HandleGameLaunchCommand),
+                new ClientNoParamCommandHandler(LAUNCH_COUNTDOWN_COMMAND, StartLaunchCountdown),
+                new ClientIntCommandHandler(LAUNCH_CANCEL_COMMAND, HandleLaunchCancellation),
                 new ClientStringCommandHandler(GAME_OPTIONS_COMMAND, HandleGameOptionsMessage),
                 new ClientStringCommandHandler(DICE_ROLL_COMMAND, Client_HandleDiceRoll),
                 new ClientNoParamCommandHandler(PING, HandlePing),
@@ -378,6 +382,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             Players.Remove(lpInfo);
 
             AddNotice(string.Format("{0} has left the game.".L10N("Client:Main:PlayerLeftGame"), lpInfo.Name));
+            CancelPendingLaunch(LaunchCancelReason.PlayerLeft);
 
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
@@ -657,6 +662,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected override void HostLaunchGame() => BroadcastMessage(LAUNCH_GAME_COMMAND + " " + UniqueGameID);
 
+        protected override void BroadcastLaunchCountdown() => BroadcastMessage(LAUNCH_COUNTDOWN_COMMAND, true);
+
+        protected override void BroadcastLaunchCancellation(LaunchCancelReason reason) =>
+            BroadcastMessage(LAUNCH_CANCEL_COMMAND + " " + (int)reason, true);
+
         protected override string GetIPAddressForPlayer(PlayerInfo player)
         {
             var lpInfo = (LANPlayerInfo)player;
@@ -674,8 +684,21 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             SendMessageToHost(sb.ToString());
         }
 
-        protected override void RequestReadyStatus() =>
-            SendMessageToHost(PLAYER_READY_REQUEST + " " + Convert.ToInt32(chkAutoReady.Checked));
+        protected override void RequestReadyStatus()
+        {
+            bool isReady = chkAutoReady.Checked || (FindLocalPlayer()?.Ready != true && !IsLaunchCountdownActive);
+
+            if (Map == null || GameMode == null)
+            {
+                AddNotice(("The game host needs to select a different map or " +
+                    "you will be unable to participate in the match.").L10N("Client:Main:HostMustReplaceMap"));
+
+                isReady = false;
+            }
+
+            // -1 = not ready, 0 = ready, 1 = ready with Auto Accept
+            SendMessageToHost(PLAYER_READY_REQUEST + " " + (isReady ? Convert.ToInt32(chkAutoReady.Checked) : -1));
+        }
 
         protected override void SendChatMessage(string message)
         {
@@ -713,6 +736,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             sb.Append(ddDifficulty?.SelectedIndex ?? -1);
 
             BroadcastMessage(sb.ToString());
+
+            // The change cleared the ready statuses, which players have to know to become ready again.
+            BroadcastPlayerOptions();
         }
 
         protected override void GetReadyNotification()
@@ -846,6 +872,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                         CleanUpPlayer(lpInfo);
                         Players.RemoveAt(i);
                         AddNotice(string.Format("{0} - connection timed out".L10N("Client:Main:PlayerTimeout"), lpInfo.Name));
+                        CancelPendingLaunch(LaunchCancelReason.PlayerLeft);
                         CopyPlayerDataToUI();
                         BroadcastPlayerOptions();
                         BroadcastPlayerExtraOptions();
@@ -1110,6 +1137,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             CopyPlayerDataToUI();
 
             localPlayer = FindLocalPlayer();
+            btnLaunchGame.Text = localPlayer?.Ready == true ? BTN_LAUNCH_NOT_READY : BTN_LAUNCH_READY;
+
             if (localPlayer != null && oldSideId != localPlayer.SideId)
                 UpdateDiscordPresence();
         }
@@ -1123,6 +1152,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             AddNotice(string.Format("{0} has left the game.".L10N("Client:Main:PlayerLeftGame"), pInfo.Name));
             Players.Remove(pInfo);
+            CancelPendingLaunch(LaunchCancelReason.PlayerLeft);
             ClearReadyStatuses();
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
@@ -1223,15 +1253,20 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
         }
 
-        private void GameHost_HandleReadyRequest(string sender, string autoReady)
+        private void GameHost_HandleReadyRequest(string sender, string data)
         {
             PlayerInfo pInfo = Players.Find(p => p.Name == sender);
 
             if (pInfo == null)
                 return;
 
-            pInfo.Ready = true;
-            pInfo.AutoReady = Convert.ToBoolean(Conversions.IntFromString(autoReady, 0));
+            int readyStatus = Conversions.IntFromString(data, 0);
+            pInfo.Ready = readyStatus >= 0;
+            pInfo.AutoReady = readyStatus > 0;
+
+            if (!pInfo.Ready)
+                CancelPendingLaunch(LaunchCancelReason.PlayerNotReady);
+
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
         }
