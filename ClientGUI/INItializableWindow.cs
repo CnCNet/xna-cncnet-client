@@ -109,10 +109,8 @@ namespace ClientGUI
         /// </summary>
         protected void ReadINIForCurrentName()
         {
-            string configIniPath = GetConfigPath();
-
-            if (string.IsNullOrEmpty(configIniPath))
-                return;
+            string configIniPath = GetConfigPath()
+                ?? throw new INIConfigException($"There is no {Name}.ini. If you have updated the client, run the migration tool to update the INI files.");
 
             _updatingLayout = true;
             ReadINI(configIniPath);

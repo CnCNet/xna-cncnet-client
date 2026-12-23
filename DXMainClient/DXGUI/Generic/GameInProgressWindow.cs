@@ -68,6 +68,8 @@ namespace DTAClient.DXGUI
 
             base.Initialize();
 
+            window.FindChild<XNALabel>("lblGameInProgress"); // Throws if the INI file is missing
+
             GameSessionManager.GameStarted += SharedUILogic_GameProcessStarted;
             GameSessionManager.GameExited += SharedUILogic_GameProcessExited;
 
