@@ -36,6 +36,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - `ExtrasWindow`
   - `ManualUpdateQueryWindow`
   - `UpdateQueryWindow`
+  - `UpdateWindow`
 
 ## 3.0.1
 
