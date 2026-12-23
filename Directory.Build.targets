@@ -38,9 +38,9 @@
     <Warning Text="This is a development build of the client. Stability and reliability may not be fully guaranteed." Condition="'$(BuildingInsideVisualStudio)' != 'true'"></Warning>
   </Target>
 
-  <!-- In release builds, MigrationTool/Patch_Latest.cs must still match its template.
-       Otherwise migration steps added for the next release would ship without being
-       moved to a versioned patch class. -->
+  <!-- In release builds, MigrationTool/Patch_Latest.cs must still match its template
+       and MigrationTool/Layouts/Latest must be empty. Otherwise migration steps added
+       for the next release would ship without being moved to a versioned patch class. -->
   <Target Name="VerifyMigrationToolPatchLatestMatchesTemplate"
           AfterTargets="GetVersion"
           BeforeTargets="CoreCompile"
@@ -59,6 +59,13 @@
 
     <Error Condition="'$(_MigrationToolPatchLatestMatchesTemplate)' != 'true'"
            Text="MigrationTool/Patch_Latest.cs still has pending changes in this release build. Move them to a versioned patch class such as MigrationTool/Patch_vX_Y_Z.cs and restore MigrationTool/Patch_Latest.cs from MigrationTool/Patch_Latest.cs.template before releasing." />
+
+    <ItemGroup>
+      <_MigrationToolLatestLayout Include="$(MSBuildThisFileDirectory)MigrationTool/Layouts/Latest/*.ini" />
+    </ItemGroup>
+
+    <Error Condition="'@(_MigrationToolLatestLayout)' != ''"
+           Text="MigrationTool/Layouts/Latest still has window layouts in this release build. Move them to the folder of a versioned patch class such as MigrationTool/Layouts/vX_Y_Z before releasing." />
   </Target>
 
   <Target Name="RestoreUpdater" AfterTargets="Restore" Condition="'$(PublishDir)' != '' AND '$(MSBuildProjectName)' == 'DXMainClient'">

@@ -1,12 +1,29 @@
-﻿using Rampastring.Tools;
+﻿using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+
+using Rampastring.Tools;
 
 namespace ClientCore
 {
     public class CCIniFile : IniFile
     {
-        public CCIniFile(string path) : base(path)
+        private readonly string[] themePaths;
+
+        public CCIniFile(string path) : this(path, ProgramConstants.GetResourcePath(), ProgramConstants.GetBaseResourcePath())
         {
+        }
+
+        /// <summary>
+        /// Creates a new INI file instance and parses it, without using the paths of the client.
+        /// </summary>
+        /// <param name="path">The path of the INI file.</param>
+        /// <param name="themePaths">The folders to search for files based on $THEME_DIR$, in order.</param>
+        public CCIniFile(string path, params string[] themePaths) : base(path, applyBaseIni: false)
+        {
+            this.themePaths = themePaths;
+            ApplyBaseIni();
+
             foreach (IniSection section in Sections)
             {
                 string baseSectionName = section.GetStringValue("$BaseSection", null);
@@ -53,11 +70,9 @@ namespace ClientCore
             FileInfo baseIniFile;
             if (basedOn.Contains("$THEME_DIR$"))
             {
-                baseIniFile = SafePath.GetFile(basedOn.Replace("$THEME_DIR$", ProgramConstants.GetResourcePath()));
-
                 // Not every theme has its own copy of the file
-                if (!baseIniFile.Exists)
-                    baseIniFile = SafePath.GetFile(basedOn.Replace("$THEME_DIR$", ProgramConstants.GetBaseResourcePath()));
+                IEnumerable<FileInfo> files = themePaths.Select(themePath => SafePath.GetFile(basedOn.Replace("$THEME_DIR$", themePath)));
+                baseIniFile = files.FirstOrDefault(file => file.Exists) ?? files.Last();
             }
             else
             {
@@ -68,7 +83,7 @@ namespace ClientCore
             if (!baseIniFile.Exists)
                 Logger.Log(FilePath + ": Base INI file not found! " + baseIniFile.FullName);
 
-            CCIniFile baseIni = new CCIniFile(baseIniFile.FullName);
+            CCIniFile baseIni = new CCIniFile(baseIniFile.FullName, themePaths);
             ConsolidateIniFiles(baseIni, this);
             Sections = baseIni.Sections;
         }
