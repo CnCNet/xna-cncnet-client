@@ -18,14 +18,15 @@
 * 
 *********************************************************************/
 
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
 using ClientCore;
 
 using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
-
-using System;
-using System.Collections.Generic;
 
 namespace ClientGUI
 {
@@ -171,6 +172,10 @@ namespace ClientGUI
                 {
                     value = GetFunctionValue();
                 }
+                else
+                {
+                    throw UnexpectedCharacter(c);
+                }
             }
         }
 
@@ -202,8 +207,38 @@ namespace ClientGUI
             }
             else
             {
-                throw new INIConfigException("Unexpected character " + c + " when parsing input: " + Input);
+                throw UnexpectedCharacter(c);
             }
+        }
+
+        /// <summary>
+        /// Creates the exception for a character that cannot start a value or an operator
+        /// at the current position. A character that is invisible or does not show on its own
+        /// is written as its code point, such as U+200B.
+        /// </summary>
+        private INIConfigException UnexpectedCharacter(char c)
+        {
+            string character = IsVisibleOnItsOwn(c)
+                ? $"'{c}'"
+                : FormattableString.Invariant($"U+{(int)c:X4}");
+
+            return new INIConfigException(FormattableString.Invariant(
+                $"Unexpected character {character} at position {tokenPlace + 1} in expression: {Input}"));
+        }
+
+        /// <summary>
+        /// False for whitespace, control and format characters (such as U+200B and U+FEFF), combining marks,
+        /// surrogates, and private-use or unassigned code points: written between quotes, these are invisible
+        /// or change how the text around them looks.
+        /// </summary>
+        private static bool IsVisibleOnItsOwn(char c)
+        {
+            if (char.IsWhiteSpace(c))
+                return false;
+
+            return CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Surrogate
+                or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);
         }
 
         private void SkipWhitespace()
@@ -214,7 +249,7 @@ namespace ClientGUI
                     return;
 
                 char c = Input[tokenPlace];
-                if (c == ' ' || c == '\r' || c == '\n')
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
                     tokenPlace++;
                 else
                     break;
@@ -295,6 +330,9 @@ namespace ClientGUI
 
         private void ConsumeChar(char token)
         {
+            if (IsEndOfInput())
+                throw new INIConfigException($"Parse error: expected '{token}' in expression {Input}. Instead reached the end of the expression.");
+
             if (Input[tokenPlace] != token)
                 throw new INIConfigException($"Parse error: expected '{token}' in expression {Input}. Instead encountered '{Input[tokenPlace]}'.");
 
