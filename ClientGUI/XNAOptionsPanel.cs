@@ -54,6 +54,12 @@ namespace ClientGUI
         protected T FindChild<T>(string childName) where T : XNAControl
             => ParentWindow.FindChild<T>(childName);
 
+        /// <summary>
+        /// Reads the attributes of a control that the panel creates in its code from the INI file.
+        /// </summary>
+        /// <param name="control">The control.</param>
+        protected void ReadINIForControl(XNAControl control) => ParentWindow.ReadINIForControl(control);
+
         private void GameProcessExited_Callback()
         {
             foreach (IUserSetting setting in userSettings)
@@ -90,7 +96,7 @@ namespace ClientGUI
             foreach (XNAControl control in controls)
             {
                 ReadINIForControls(control.Children);
-                ParentWindow.ReadINIForControl(control);
+                ReadINIForControl(control);
             }
         }
 
