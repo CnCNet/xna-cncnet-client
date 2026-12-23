@@ -203,10 +203,13 @@ internal sealed class WindowLayoutMigration
         foreach ((WindowLayoutMigration migration, FileInfo file) in files)
             migration.UpdateWindowIni(new IniFile(file.FullName, applyBaseIni: false), migration.oldInis[file.FullName]);
 
+        DirectoryInfo translationsDir = SafePath.GetDirectory(resourcesDir.Parent!.FullName,
+            clientDefinitionsIni.GetStringValue("Translations", "TranslationsFolder", "Resources/Translations"));
+
         foreach (WindowLayoutMigration migration in migrations)
         {
             migration.CreateMissingInis();
-            migration.UpdateTranslations();
+            migration.UpdateTranslations(translationsDir);
         }
     }
 
@@ -804,14 +807,9 @@ internal sealed class WindowLayoutMigration
     /// Copies translations of texts that the client used to look up by a key of its code to the keys that belong
     /// to the INI files. The files are edited as text to keep their comments.
     /// </summary>
-    private void UpdateTranslations()
+    private void UpdateTranslations(DirectoryInfo translationsDir)
     {
-        if (changedAttributes.Count == 0)
-            return;
-
-        DirectoryInfo translationsDir = SafePath.GetDirectory(resourcesDir.FullName, "Translations");
-
-        if (!translationsDir.Exists)
+        if (changedAttributes.Count == 0 || !translationsDir.Exists)
             return;
 
         foreach (FileInfo file in FindFiles(translationsDir, "*.ini"))
