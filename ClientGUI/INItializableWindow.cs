@@ -39,7 +39,8 @@ namespace ClientGUI
             {
                 throw new INIConfigException($"Window {Name} requires a control named {childName}, but " +
                     (ConfigIni == null ? $"there is no {Name}.ini. " : $"{ConfigIni.FilePath} does not define it. ") +
-                    "If you have updated the client, run the migration tool to update the INI files.");
+                    "If you have updated the client, run the migration tool to update the INI files. " +
+                    "If you have changed ReplaySupport or ClientGameType, see Docs/Migration.md.");
             }
 
             return child;
