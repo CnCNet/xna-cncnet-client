@@ -42,7 +42,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - A button with `Size=0,0` gets the size of its texture now. Use `Visible=false` to hide it.
   - In translation files, copy the texts of the controls to `INI:Controls:<parent control>:<control>:Text` and their tool tips to `INI:Controls:<parent control>:<control>:ToolTip`. The parent is the window or the panel whose section has the `$CC` key of the control. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`, and `Client:DTAConfig:ForceUpdate` becomes `INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Text`. The layouts name the old keys in `$OldTranslationKey` and `$OldToolTipTranslationKey`. Remove translations of `Location` and `Size` for controls whose INI file didn't set these keys. The client used to ignore them.
 
-  The `Migration Tool` removes the comments of the INI files that it changes. It creates a backup, unless you use `--no-backup`.
+  The `Migration Tool` removes the comments of the INI files that it changes. It creates a backup in `<client folder>_backup`, unless this folder already exists or you use `--no-backup`.
 
   It can't keep the following keys working:
   - `Size`, `Width` and `Height` of check boxes. A check box always has the size of its text and texture now.
@@ -52,6 +52,8 @@ This document lists all the breaking changes and how to address them. Each secti
   - Sections for the controls of `LANGameCreationWindow` (`lblDescription`, `btnNewGame`, `btnLoadGame` and `btnCancel`) in `LANLobby.ini`. Copy the keys that you need to `LANGameCreationWindow.ini`, but keep `[btnNewGame]` in `LANLobby.ini`. The lobby has a button with the same name.
   - The place of a centered label whose text you have changed but not its location. It's centered with the new text now, not with the default one.
   - `DistanceFromBottomBorder` and `FillHeight` of the tunnel list and the controls above it in `GameCreationWindow` and `TunnelSelectionWindow`, and of the text in `PasswordRequestWindow`. The height of these windows depends on these controls. If you need the keys, set `Size` of the window.
+  - `DistanceFromRightBorder`, `DistanceFromBottomBorder`, `FillWidth` and `FillHeight` of controls in `StorageOptionsPanel`. Use `Location` and `Size` instead.
+  - The place of the replay options if `Watch as:` or `Speed:` is longer than `Seek checkpoints:` in a translation. Set `INI:Controls:ReplaysPanel:ddWatchAs:$X=getRight(lblGameSpeed) + 8` in the translation.
 
   If you change `ReplaySupport` or `ClientGameType` in `ClientDefinitions.ini` later, the windows can need other controls. Add the keys of the sections marked with this setting in the layouts, for example `[GameLoadingWindow?ReplaySupport=true]`, as described above. Do the same if you add `Mission Previews/Default.png` later.
 
