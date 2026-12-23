@@ -558,6 +558,8 @@ internal sealed class WindowLayoutMigration
     {
         bool hasAnchorPoint = HasAnchorPoint(replacingKeys);
         bool hasTextureSize = replacingKeys.Any(kvp => kvp.Key == "IdleTexture");
+        bool hasBackground = replacingKeys.Any(kvp => kvp.Key is "BackgroundTexture" or "SolidColorBackgroundTexture");
+        bool hasVisible = replacingKeys.Any(kvp => kvp.Key == "Visible");
         bool keepReferences = layout.GetBooleanValue(section, KeepReferences, false);
         bool fillsParent = section == windowName && replacingKeys.Any(kvp => kvp.Key is "FillWidth" or "FillHeight");
 
@@ -566,6 +568,8 @@ internal sealed class WindowLayoutMigration
             .Where(kvp => kvp.Key is not (DefaultWidth or DefaultHeight or KeepReferences or NewIniFile) && !oldTranslationKeys.Any(key => key.LayoutKey == kvp.Key))
             .Where(kvp => !hasAnchorPoint || kvp.Key is not ("Location" or "$X" or "$Y"))
             .Where(kvp => !hasTextureSize || kvp.Key is not ("$Width" or "$Height"))
+            .Where(kvp => !hasBackground || kvp.Key is not ("BackgroundTexture" or "SolidColorBackgroundTexture"))
+            .Where(kvp => !hasVisible || kvp.Key != "Enabled")
             .Where(kvp => !replacingKeys.Any(oldKey => IsReplacedBy(kvp.Key, oldKey.Key)
                 || (oldKey.Key == kvp.Key && (IsGeometryKey(oldKey) || !oldKeys.Contains(oldKey)))))
             .Select(kvp => keepReferences ? kvp : new KeyValuePair<string, string>(kvp.Key, ReplaceReferences(section, kvp.Value, oldIni)))
