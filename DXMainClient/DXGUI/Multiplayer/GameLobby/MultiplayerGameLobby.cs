@@ -29,6 +29,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
     {
         private const int MAX_DICE = 10;
         private const int MAX_DIE_SIDES = 100;
+        private const int LAUNCH_COUNTDOWN_SECONDS = 5;
 
         public MultiplayerGameLobby(WindowManager windowManager, string iniName,
             TopBar topBar, MapLoader mapLoader, DiscordHandler discordHandler, PrivateMessagingWindow pmWindow, Random random)
@@ -68,11 +69,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private bool autoLaunchBlockedNoticeShown;
         private bool autoLaunchOverMapLimitNoticeShown;
-        private bool autoLaunchStartedGame;
-        private bool autoLaunchAttemptPending;
         private int autoLaunchAnnouncedTarget = -1;
         private bool autoLaunchMapChangePending;
         private XNATimerControl autoLaunchDelayTimer;
+
+        private XNATimerControl launchCountdownTimer;
+        private int launchCountdownSecondsLeft;
+
+        protected bool IsLaunchCountdownActive => launchCountdownSecondsLeft > 0;
 
         private Random random;
 
@@ -88,6 +92,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 locked = value;
                 if (oldLocked != value)
                 {
+                    if (!value)
+                        CancelPendingLaunch(LaunchCancelReason.HostStopped);
+
                     CopyPlayerDataToUI();
                     UpdateDiscordPresence();
                 }
@@ -210,7 +217,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             sndGetReadySound = new EnhancedSoundEffect("getready.wav", 0.0, 0.0, ClientConfiguration.Instance.SoundGameLobbyGetReadyCooldown);
             sndReturnSound = new EnhancedSoundEffect("return.wav", 0.0, 0.0, ClientConfiguration.Instance.SoundGameLobbyReturnCooldown);
 
-            // The timer is not a child of the lobby, because it also has to run while the lobby is hidden.
+            // The timers are not children of the lobby, because they also have to run while it is hidden.
+            launchCountdownTimer = new XNATimerControl(WindowManager);
+            launchCountdownTimer.AutoReset = true;
+            launchCountdownTimer.Interval = TimeSpan.FromSeconds(1);
+            launchCountdownTimer.TimeElapsed += LaunchCountdownTimer_TimeElapsed;
+            WindowManager.AddAndInitializeControl(launchCountdownTimer);
+
             autoLaunchDelayTimer = new XNATimerControl(WindowManager);
             autoLaunchDelayTimer.Interval = TimeSpan.FromSeconds(5);
             autoLaunchDelayTimer.TimeElapsed += AutoLaunchDelayTimer_TimeElapsed;
@@ -310,13 +323,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected override void StartGame()
         {
+            StopLaunchCountdown();
+
             if (fsw != null)
                 fsw.EnableRaisingEvents = true;
 
             if (UserINISettings.Instance.StopGameLobbyMessageAudio)
                 sndMessageSound.Enabled = false;
 
-            autoLaunchStartedGame = true;
             DisarmAutoLaunch();
 
             gameStartTime = DateTime.Now;
@@ -457,10 +471,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             autoLaunchBlockedNoticeShown = false;
             autoLaunchOverMapLimitNoticeShown = false;
-            autoLaunchAttemptPending = false;
             autoLaunchAnnouncedTarget = -1;
 
             OnAutoLaunchArmedChanged();
+
+            if (!chkAutoLaunch.Checked)
+                CancelPendingLaunch(LaunchCancelReason.HostStopped);
+
             CheckAutoStartGame();
         }
 
@@ -515,9 +532,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         /// Automatically starts the game if the host has enabled auto-launch,
         /// the game room has the players it is waiting for and all players are
         /// ready. Locks the room first if it is not locked already.
-        /// Auto-launch is one-shot: it disarms itself before attempting the launch,
-        /// so a failed launch attempt or a finished match requires the host
-        /// to enable it again for another attempt.
+        /// Auto-launch is one-shot: it disarms itself when the launch succeeds or fails,
+        /// so the host has to enable it again for another attempt. It stays on during
+        /// the countdown and tries again if the countdown is cancelled.
         /// </summary>
         protected void CheckAutoStartGame()
         {
@@ -527,7 +544,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             AnnounceAutoLaunchTarget();
 
             // Give the other players time to report that they do not have
-            // a newly selected map. The check is run again when the delay ends.
+            // a newly selected map, or to react to a cancelled countdown.
+            // The check is run again when the delay ends.
             if (autoLaunchMapChangePending)
                 return;
 
@@ -569,41 +587,22 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 LockGame();
             }
 
-            autoLaunchStartedGame = false;
-            chkAutoLaunch.Checked = false;
-
             BtnLaunchGame_LeftClick(this, EventArgs.Empty);
 
-            if (autoLaunchStartedGame)
-                return;
-
-            // The launch attempt carries on once the preparations are done.
-            // The host is notified from OnLaunchPreparationAborted if they fail.
-            if (IsLaunchPreparationInProgress)
-            {
-                autoLaunchAttemptPending = true;
-                return;
-            }
-
-            NotifyAutoLaunchFailed();
+            if (!IsLaunchCountdownActive)
+                OnLaunchPreparationAborted();
         }
 
         /// <summary>
-        /// Called when the work that a launch attempt was waiting for has ended
-        /// without the game being launched.
+        /// Turns auto-launch off and notifies the host if it is on when a launch fails.
         /// </summary>
         protected void OnLaunchPreparationAborted()
         {
-            if (!autoLaunchAttemptPending)
+            if (chkAutoLaunch?.Checked != true)
                 return;
 
-            autoLaunchAttemptPending = false;
+            chkAutoLaunch.Checked = false;
 
-            NotifyAutoLaunchFailed();
-        }
-
-        private void NotifyAutoLaunchFailed()
-        {
             AddNotice("Auto Launch could not start the game and has been turned off."
                 .L10N("Client:Main:AutoLaunchFailed"), Color.Yellow);
             AlertHostOfAutoLaunchProblem();
@@ -667,9 +666,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         }
 
         /// <summary>
-        /// Holds auto-launch back for a few seconds after the host selects a map,
-        /// so that players without the map can report it before the game starts.
-        /// Each further map change restarts the delay.
+        /// Holds auto-launch back for a few seconds after a change in the lobby or a cancelled
+        /// countdown, so that other players can react to it, for example if they do not have
+        /// the selected map. Each further call restarts the delay.
         /// </summary>
         private void DelayAutoLaunchAfterMapChange()
         {
@@ -726,7 +725,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             autoLaunchBlockedNoticeShown = false;
             autoLaunchOverMapLimitNoticeShown = false;
-            autoLaunchAttemptPending = false;
             autoLaunchAnnouncedTarget = -1;
         }
 
@@ -1123,7 +1121,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         /// <summary>
         /// Handles the user's click on the "Launch Game" / "I'm Ready" button.
         /// If the local player is the game host, checks if the game can be launched and then
-        /// launches the game if it's allowed. If the local player isn't the game host,
+        /// starts the launch countdown if it's allowed. If the local player isn't the game host,
         /// sends a ready request.
         /// </summary>
         protected override void BtnLaunchGame_LeftClick(object sender, EventArgs e)
@@ -1135,7 +1133,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
 
             if (ValidateGameLaunch())
-                HostLaunchGame();
+            {
+                BroadcastLaunchCountdown();
+                StartLaunchCountdown();
+            }
         }
 
         /// <summary>
@@ -1258,6 +1259,133 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             return true;
         }
 
+        /// <summary>
+        /// Starts the launch countdown in the chat of the local player.
+        /// </summary>
+        protected void StartLaunchCountdown()
+        {
+            launchCountdownSecondsLeft = LAUNCH_COUNTDOWN_SECONDS;
+            launchCountdownTimer.Start();
+
+            sndGetReadySound.Play();
+#if WINFORMS
+            WindowManager.FlashWindow();
+#endif
+            UpdateLaunchGameButtonStatus();
+            AddLaunchCountdownNotice();
+
+            if (IsHost)
+                return;
+
+            // The player options that show the player as ready can arrive after the countdown has started.
+            btnLaunchGame.Text = BTN_LAUNCH_NOT_READY;
+
+            // Tell the host that this player can't take part in the match, which cancels the launch.
+            if (Map == null || GameMode == null)
+                RequestReadyStatus();
+        }
+
+        private void StopLaunchCountdown()
+        {
+            launchCountdownSecondsLeft = 0;
+            launchCountdownTimer.Pause();
+            UpdateLaunchGameButtonStatus();
+        }
+
+        private void AddLaunchCountdownNotice() =>
+            AddNotice(string.Format("Game starting in {0}...".L10N("Client:Main:LaunchCountdown"), launchCountdownSecondsLeft));
+
+        private void LaunchCountdownTimer_TimeElapsed(object sender, EventArgs e)
+        {
+            if (launchCountdownSecondsLeft > 1)
+            {
+                launchCountdownSecondsLeft--;
+                AddLaunchCountdownNotice();
+
+                return;
+            }
+
+            StopLaunchCountdown();
+
+            if (!IsHost)
+                AddNotice("Waiting for the host to start the game...".L10N("Client:Main:LaunchCountdownWaitingForHost"));
+            else if (RevalidateGameLaunch())
+                HostLaunchGame();
+        }
+
+        /// <summary>
+        /// Checks if the game can still be launched after waiting for something,
+        /// and cancels the launch for all players if it can't.
+        /// </summary>
+        protected bool RevalidateGameLaunch()
+        {
+            if (GameModeMap != null && ValidateGameLaunch())
+                return true;
+
+            FailLaunch();
+
+            return false;
+        }
+
+        /// <summary>
+        /// Cancels the countdown for all players if the local player is the game host.
+        /// Does nothing if there is no countdown.
+        /// </summary>
+        protected void CancelPendingLaunch(LaunchCancelReason reason)
+        {
+            if (!IsHost || !IsLaunchCountdownActive)
+                return;
+
+            CancelLaunch(reason);
+            DelayAutoLaunchAfterMapChange();
+        }
+
+        /// <summary>
+        /// Tells all players that the game could not be launched, and turns auto-launch off.
+        /// </summary>
+        protected void FailLaunch()
+        {
+            // The lobby can be closed while the connections of the players are checked.
+            if (!IsHost || Players.Count == 0)
+                return;
+
+            CancelLaunch(LaunchCancelReason.LaunchFailed);
+            OnLaunchPreparationAborted();
+        }
+
+        private void CancelLaunch(LaunchCancelReason reason)
+        {
+            BroadcastLaunchCancellation(reason);
+            HandleLaunchCancellation((int)reason);
+
+            // The countdown has made the ready button of all players say "Not Ready".
+            BroadcastPlayerOptions();
+        }
+
+        /// <summary>
+        /// Stops the countdown and tells the local player why the launch was cancelled.
+        /// </summary>
+        /// <param name="reason">The <see cref="LaunchCancelReason"/> received from the game host.</param>
+        protected void HandleLaunchCancellation(int reason)
+        {
+            StopLaunchCountdown();
+
+            string message = (LaunchCancelReason)reason switch
+            {
+                LaunchCancelReason.LobbyChanged => "Launch cancelled: the game lobby was changed.".L10N("Client:Main:LaunchCancelledLobbyChanged"),
+                LaunchCancelReason.PlayerNotReady => "Launch cancelled: a player is no longer ready.".L10N("Client:Main:LaunchCancelledPlayerNotReady"),
+                LaunchCancelReason.PlayerLeft => "Launch cancelled: a player has left the game.".L10N("Client:Main:LaunchCancelledPlayerLeft"),
+                LaunchCancelReason.HostStopped => "Launch cancelled: the game host stopped it.".L10N("Client:Main:LaunchCancelledHostStopped"),
+                _ => "Launch cancelled: the game could not be started.".L10N("Client:Main:LaunchCancelledLaunchFailed")
+            };
+
+            AddNotice(message, Color.Yellow);
+        }
+
+        protected abstract void BroadcastLaunchCountdown();
+
+        protected abstract void BroadcastLaunchCancellation(LaunchCancelReason reason);
+
         protected virtual void LockGameNotification() =>
             AddNotice("The host needs to lock the game room before launching the game.".L10N("Client:Main:LockGameNotificationV2"));
 
@@ -1318,6 +1446,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         public virtual void Clear()
         {
+            StopLaunchCountdown();
             autoLaunchMapChangePending = false;
             autoLaunchDelayTimer.Pause();
 
@@ -1333,6 +1462,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             ClearReadyStatuses();
             CopyPlayerDataToUI();
+        }
+
+        protected override void ClearReadyStatuses(bool resetAutoReady = false)
+        {
+            base.ClearReadyStatuses(resetAutoReady);
+
+            CancelPendingLaunch(LaunchCancelReason.LobbyChanged);
         }
 
         protected abstract void HostLaunchGame();
@@ -1588,7 +1724,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected override bool UpdateLaunchGameButtonStatus()
         {
             if (IsHost)
-                btnLaunchGame.Enabled = base.UpdateLaunchGameButtonStatus() && GameMode != null && Map != null;
+                btnLaunchGame.Enabled = base.UpdateLaunchGameButtonStatus() && GameMode != null && Map != null && !IsLaunchCountdownActive;
             else
                 btnLaunchGame.Enabled = base.UpdateLaunchGameButtonStatus() && !chkAutoReady.Checked;
 

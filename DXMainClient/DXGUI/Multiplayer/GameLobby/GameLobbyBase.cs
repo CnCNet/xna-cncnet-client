@@ -2450,7 +2450,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         /// Sets the ready status of all non-host human players to false.
         /// </summary>
         /// <param name="resetAutoReady">If set, players with autoready enabled are reset as well.</param>
-        protected void ClearReadyStatuses(bool resetAutoReady = false)
+        protected virtual void ClearReadyStatuses(bool resetAutoReady = false)
         {
             for (int i = 1; i < Players.Count; i++)
             {

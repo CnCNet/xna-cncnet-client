@@ -394,7 +394,8 @@ namespace DTAClient.Online
             }
             else
             {
-                connection.QueueMessage(QueuedMessageType.SYSTEM_MESSAGE, 9, "PART " + ChannelName);
+                // Game rooms are left right away, so that the host can still cancel the launch countdown.
+                connection.QueueMessage(QueuedMessageType.INSTANT_MESSAGE, 0, "PART " + ChannelName);
             }
             ClearUsers();
         }
