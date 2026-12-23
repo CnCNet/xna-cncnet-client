@@ -60,7 +60,7 @@ internal sealed class INIAttributeReader
 
         foreach (var kvp in section.Keys)
         {
-            if (kvp.Key.StartsWith("$CC"))
+            if (kvp.Key.StartsWith("$CC", StringComparison.Ordinal))
                 ReadChildDeclaration(control, kvp.Value);
             else if (!TryReadDynamicAttribute(control, kvp.Key, kvp.Value))
                 control.ParseINIAttribute(iniFile, kvp.Key, kvp.Value);
@@ -126,7 +126,7 @@ internal sealed class INIAttributeReader
 
         foreach (var kvp in section.Keys)
         {
-            if (!kvp.Key.StartsWith("$CC"))
+            if (!kvp.Key.StartsWith("$CC", StringComparison.Ordinal))
                 continue;
 
             string[] parts = kvp.Value.Split(':');
