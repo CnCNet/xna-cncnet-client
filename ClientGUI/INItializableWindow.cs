@@ -367,7 +367,7 @@ namespace ClientGUI
             XNAControl childControl = ClientGUICreator.GetXnaControl(parts[1]);
 
             if (Array.Exists(childName.ToCharArray(), c => !char.IsLetterOrDigit(c) && c != '_'))
-                throw new INIConfigException("Names of INItializableWindow child controls must consist of letters, digits and underscores only. Offending name: " + parts[0]);
+                Logger.Log($"WARNING: Expressions can only use names of controls that consist of letters, digits and underscores. Offending name: {childName} in {ConfigIni.FilePath}");
 
             childControl.Name = childName;
             parent.AddChildWithoutInitialize(childControl);
