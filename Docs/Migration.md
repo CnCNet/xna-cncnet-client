@@ -33,6 +33,7 @@ This document lists all the breaking changes and how to address them. Each secti
 
   This affects the following windows:
   - `CheaterScreen`
+  - `ExtrasWindow`
 
 ## 3.0.1
 
