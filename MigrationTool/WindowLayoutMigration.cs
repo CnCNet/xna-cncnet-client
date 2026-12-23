@@ -353,7 +353,12 @@ internal sealed class WindowLayoutMigration
             return oldKeys;
         }
 
-        string defaultWidth = layout.GetStringValue(controlName, "Size", string.Empty).Split(',')[0];
+        string defaultWidth = layout.GetStringValue(controlName, "$Width", layout.GetStringValue(controlName, "Size", string.Empty)).Split(',')[0];
+
+        // A layout that a window switches to only changes buttons that already have their textures
+        if (defaultWidth == string.Empty)
+            return oldKeys;
+
         List<KeyValuePair<string, string>> keys = [new("IdleTexture", $"{defaultWidth}pxbtn.png")];
 
         if (!oldKeys.Any(kvp => kvp.Key == "HoverTexture"))
