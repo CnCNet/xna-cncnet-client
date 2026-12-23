@@ -19,7 +19,8 @@ namespace MigrationTool;
 /// The default layouts are embedded from <c>Layouts/{version}/{window name}.ini</c>. A layout defines the
 /// controls that the code used to create, with the values that the code used to give them. In addition:
 /// <list type="bullet">
-/// <item><c>$OldTranslationKey</c> names the translation key that the code used for the text of a control.</item>
+/// <item><c>$OldTranslationKey</c> names the translation key that the code used for the text of a control,
+/// <c>$OldToolTipTranslationKey</c> the one for its tool tip.</item>
 /// <item><c>$NewIniFile=yes</c> marks a window that has not been reading any INI file.</item>
 /// <item>A section named <c>[section?setting=value]</c> only applies to clients with this value in
 /// ClientDefinitions.ini. Its keys replace the ones of <c>[section]</c>.</item>
@@ -33,8 +34,16 @@ internal sealed class WindowLayoutMigration
     private const string NewExtraControls = $"${OldExtraControls}";
     private const string ControlKeyPrefix = "$CC";
     private const string BaseSection = "$BaseSection";
-    private const string OldTranslationKey = "$OldTranslationKey";
     private const string NewIniFile = "$NewIniFile";
+
+    /// <summary>
+    /// Keys of the default layouts that name an old translation key, with the attributes that they belong to.
+    /// </summary>
+    private static readonly (string LayoutKey, string Attribute)[] oldTranslationKeys =
+    [
+        ("$OldTranslationKey", "Text"),
+        ("$OldToolTipTranslationKey", "ToolTip"),
+    ];
 
     /// <summary>
     /// Keys that change the location or the size, so their order matters.
@@ -59,9 +68,9 @@ internal sealed class WindowLayoutMigration
     private readonly IniFile layout;
 
     /// <summary>
-    /// Controls whose text has been changed in an INI file, so that a translation of the default text doesn't fit.
+    /// Attributes that have been changed in an INI file, so that a translation of the default text doesn't fit.
     /// </summary>
-    private readonly HashSet<string> controlsWithCustomText = [];
+    private readonly HashSet<(string ControlName, string Attribute)> changedAttributes = [];
 
     private bool controlsAdded;
 
@@ -261,8 +270,8 @@ internal sealed class WindowLayoutMigration
                 .Where(kvp => kvp.Key != BaseSection && !expressionKeys.ContainsKey(kvp.Key))
                 .ToList();
 
-            if (oldKeys.Any(kvp => kvp.Key == "Text"))
-                controlsWithCustomText.Add(controlName);
+            foreach (KeyValuePair<string, string> oldKey in oldKeys)
+                changedAttributes.Add((controlName, oldKey.Key));
 
             AddKeys(updatedIni, controlName, MergeKeys(controlName, AddDefaultTextures(controlName, oldKeys), oldKeys, oldIni));
         }
@@ -288,7 +297,7 @@ internal sealed class WindowLayoutMigration
         List<KeyValuePair<string, string>> replacingKeys, IniFile oldIni)
     {
         List<KeyValuePair<string, string>> keys = GetKeys(layout, section)
-            .Where(kvp => kvp.Key is not (OldTranslationKey or NewIniFile))
+            .Where(kvp => kvp.Key != NewIniFile && !oldTranslationKeys.Any(key => key.LayoutKey == kvp.Key))
             .Where(kvp => !replacingKeys.Any(oldKey => IsReplacedBy(kvp.Key, oldKey.Key)
                 || (oldKey.Key == kvp.Key && (IsGeometryKey(oldKey) || !oldKeys.Contains(oldKey)))))
             .Select(kvp => new KeyValuePair<string, string>(kvp.Key, ReplaceReferences(section, kvp.Value, oldIni)))
@@ -404,12 +413,15 @@ internal sealed class WindowLayoutMigration
 
             string text = oldText;
 
-            foreach (string controlName in layout.GetSections().Where(name => !controlsWithCustomText.Contains(name)))
+            foreach (string controlName in layout.GetSections())
             {
-                string oldKey = layout.GetStringValue(controlName, OldTranslationKey, string.Empty);
+                foreach ((string layoutKey, string attribute) in oldTranslationKeys)
+                {
+                    string oldKey = layout.GetStringValue(controlName, layoutKey, string.Empty);
 
-                if (oldKey != string.Empty)
-                    text = CopyTranslation(text, oldKey, $"INI:Controls:{GetParentName(controlName)}:{controlName}:Text", file);
+                    if (oldKey != string.Empty && !changedAttributes.Contains((controlName, attribute)))
+                        text = CopyTranslation(text, oldKey, $"INI:Controls:{GetParentName(controlName)}:{controlName}:{attribute}", file);
+                }
             }
 
             if (text != oldText)
