@@ -72,9 +72,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private bool autoLaunchAttemptPending;
         private int autoLaunchAnnouncedTarget = -1;
         private bool autoLaunchMapChangePending;
-        private DateTime autoLaunchMapChangeTime;
-
-        private static readonly TimeSpan AutoLaunchMapChangeDelay = TimeSpan.FromSeconds(5);
+        private XNATimerControl autoLaunchDelayTimer;
 
         private Random random;
 
@@ -211,6 +209,12 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             sndMessageSound = new EnhancedSoundEffect("message.wav", 0.0, 0.0, ClientConfiguration.Instance.SoundMessageCooldown);
             sndGetReadySound = new EnhancedSoundEffect("getready.wav", 0.0, 0.0, ClientConfiguration.Instance.SoundGameLobbyGetReadyCooldown);
             sndReturnSound = new EnhancedSoundEffect("return.wav", 0.0, 0.0, ClientConfiguration.Instance.SoundGameLobbyReturnCooldown);
+
+            // The timer is not a child of the lobby, because it also has to run while the lobby is hidden.
+            autoLaunchDelayTimer = new XNATimerControl(WindowManager);
+            autoLaunchDelayTimer.Interval = TimeSpan.FromSeconds(5);
+            autoLaunchDelayTimer.TimeElapsed += AutoLaunchDelayTimer_TimeElapsed;
+            WindowManager.AddAndInitializeControl(autoLaunchDelayTimer);
 
             if (SavedGameManager.AreSavedGamesAvailable())
             {
@@ -673,18 +677,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 return;
 
             autoLaunchMapChangePending = true;
-            autoLaunchMapChangeTime = DateTime.UtcNow;
+            autoLaunchDelayTimer.Start();
         }
 
-        public override void Update(GameTime gameTime)
+        private void AutoLaunchDelayTimer_TimeElapsed(object sender, EventArgs e)
         {
-            base.Update(gameTime);
-
-            if (autoLaunchMapChangePending && DateTime.UtcNow - autoLaunchMapChangeTime >= AutoLaunchMapChangeDelay)
-            {
-                autoLaunchMapChangePending = false;
-                CheckAutoStartGame();
-            }
+            autoLaunchMapChangePending = false;
+            CheckAutoStartGame();
         }
 
         /// <summary>
@@ -1310,6 +1309,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         public virtual void Clear()
         {
+            autoLaunchMapChangePending = false;
+            autoLaunchDelayTimer.Pause();
+
             if (!IsHost)
                 AIPlayers.Clear();
 
