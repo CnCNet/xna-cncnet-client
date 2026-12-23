@@ -41,6 +41,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - `GameLoadingLobby`
   - `GameLoadingWindow`
   - `HotkeyConfigurationWindow`
+  - `LANGameCreationWindow`
   - `MainMenu`
   - `ManualUpdateQueryWindow`
   - `MessageBox`
