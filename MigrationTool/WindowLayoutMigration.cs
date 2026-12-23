@@ -494,6 +494,12 @@ internal sealed class WindowLayoutMigration
                     if (oldKey != string.Empty && !changedAttributes.Contains((controlName, attribute)))
                         text = CopyTranslation(text, oldKey, $"INI:Controls:{GetParentName(controlName)}:{controlName}:{attribute}", file);
                 }
+
+                foreach (string attribute in new[] { "Location", "Size" })
+                {
+                    if (layout.KeyExists(controlName, attribute) && !changedAttributes.Contains((controlName, attribute)))
+                        text = CommentOutTranslation(text, $"INI:Controls:{GetParentName(controlName)}:{controlName}:{attribute}", file);
+                }
             }
 
             if (text != oldText)
@@ -518,6 +524,21 @@ internal sealed class WindowLayoutMigration
             return text.Remove(existingLine.Index, existingLine.Length).Insert(existingLine.Index, newLine);
 
         return text.Insert(oldLine.Index + oldLine.Length, $"\n{newLine}");
+    }
+
+    /// <summary>
+    /// Comments out a translated value that the client has been ignoring, because no INI file set the attribute.
+    /// </summary>
+    private static string CommentOutTranslation(string text, string key, FileInfo file)
+    {
+        Match line = Regex.Match(text, $@"^{Regex.Escape(key)}[ \t]*=", RegexOptions.Multiline);
+
+        if (!line.Success)
+            return text;
+
+        Logger.Log($"Update {file.FullName}: Comment out {key}, because it has not been used");
+
+        return text.Insert(line.Index, ";");
     }
 
     private bool DefinesControls(IniFile iniFile) => GetKeys(iniFile, windowName).Any(kvp => IsControlKey(kvp.Key));
