@@ -18,7 +18,7 @@ namespace DTAClient.DXGUI.Generic
     /// <summary>
     /// A top bar that allows switching between various client windows.
     /// </summary>
-    public class TopBar : XNAPanel
+    public class TopBar : INItializableWindow
     {
         /// <summary>
         /// The number of seconds that the top bar will stay down after it has
@@ -31,8 +31,7 @@ namespace DTAClient.DXGUI.Generic
         const double DOWN_MOVEMENT_RATE = 1.7;
         const double UP_MOVEMENT_RATE = 1.7;
         const int APPEAR_CURSOR_THRESHOLD_Y = 8;
-
-        private readonly string DEFAULT_PM_BTN_LABEL = "Private Messages (F4)".L10N("Client:Main:PMButtonF4");
+        const int LABEL_FONT_INDEX = 1;
 
         public TopBar(
             WindowManager windowManager,
@@ -56,6 +55,7 @@ namespace DTAClient.DXGUI.Generic
         private XNAClientButton btnMainButton;
         private XNAClientButton btnCnCNetLobby;
         private XNAClientButton btnPrivateMessages;
+        private string privateMessagesButtonText;
         private XNAClientButton btnOptions;
         private XNAClientButton btnLogout;
         private XNALabel lblTime;
@@ -131,90 +131,42 @@ namespace DTAClient.DXGUI.Generic
             BackgroundTexture = AssetLoader.CreateTexture(Color.Black, 1, 1);
             DrawBorders = false;
 
-            btnMainButton = new XNAClientButton(WindowManager);
-            btnMainButton.Name = nameof(btnMainButton);
-            btnMainButton.ClientRectangle = new Rectangle(12, 9, UIDesignConstants.BUTTON_WIDTH_160, UIDesignConstants.BUTTON_HEIGHT);
-            btnMainButton.Text = "Main Menu (F2)".L10N("Client:Main:MainMenuF2");
+            base.Initialize();
+
+            btnMainButton = FindChild<XNAClientButton>(nameof(btnMainButton));
             btnMainButton.LeftClick += BtnMainButton_LeftClick;
 
-            btnCnCNetLobby = new XNAClientButton(WindowManager);
-            btnCnCNetLobby.Name = nameof(btnCnCNetLobby);
-            btnCnCNetLobby.ClientRectangle = new Rectangle(184, 9, UIDesignConstants.BUTTON_WIDTH_160, UIDesignConstants.BUTTON_HEIGHT);
-            btnCnCNetLobby.Text = "CnCNet Lobby (F3)".L10N("Client:Main:LobbyF3");
+            btnCnCNetLobby = FindChild<XNAClientButton>(nameof(btnCnCNetLobby));
             btnCnCNetLobby.LeftClick += BtnCnCNetLobby_LeftClick;
 
-            btnPrivateMessages = new XNAClientButton(WindowManager);
-            btnPrivateMessages.Name = nameof(btnPrivateMessages);
-            btnPrivateMessages.ClientRectangle = new Rectangle(356, 9, UIDesignConstants.BUTTON_WIDTH_160, UIDesignConstants.BUTTON_HEIGHT);
-            btnPrivateMessages.Text = DEFAULT_PM_BTN_LABEL;
+            btnPrivateMessages = FindChild<XNAClientButton>(nameof(btnPrivateMessages));
             btnPrivateMessages.LeftClick += BtnPrivateMessages_LeftClick;
+            privateMessagesButtonText = btnPrivateMessages.Text;
 
-            lblDate = new XNALabel(WindowManager);
-            lblDate.Name = nameof(lblDate);
-            lblDate.FontIndex = 1;
-            lblDate.Text = Renderer.GetSafeString(DateTime.Now.ToShortDateString(), lblDate.FontIndex);
-            lblDate.ClientRectangle = new Rectangle(Width -
-                (int)Renderer.GetTextDimensions(lblDate.Text, lblDate.FontIndex).X - 12, 18,
-                lblDate.Width, lblDate.Height);
+            btnOptions = FindChild<XNAClientButton>(nameof(btnOptions));
+            btnOptions.LeftClick += BtnOptions_LeftClick;
 
-            lblTime = new XNALabel(WindowManager);
-            lblTime.Name = nameof(lblTime);
-            lblTime.FontIndex = 1;
-            lblTime.Text = Renderer.GetSafeString(new DateTime(1, 1, 1, 23, 59, 59).ToLongTimeString(), lblTime.FontIndex);
-            lblTime.ClientRectangle = new Rectangle(Width -
-                (int)Renderer.GetTextDimensions(lblTime.Text, lblTime.FontIndex).X - 12, 4,
-                lblTime.Width, lblTime.Height);
-
-            btnLogout = new XNAClientButton(WindowManager);
-            btnLogout.Name = nameof(btnLogout);
-            btnLogout.ClientRectangle = new Rectangle(lblDate.X - 87, 9, 75, 23);
-            btnLogout.FontIndex = 1;
-            btnLogout.Text = "Log Out".L10N("Client:Main:TopBarLogOut");
+            btnLogout = FindChild<XNAClientButton>(nameof(btnLogout));
             btnLogout.AllowClick = false;
             btnLogout.LeftClick += BtnLogout_LeftClick;
 
-            btnOptions = new XNAClientButton(WindowManager);
-            btnOptions.Name = nameof(btnOptions);
-            btnOptions.ClientRectangle = new Rectangle(btnLogout.X - 122, 9, 110, 23);
-            btnOptions.Text = "Options (F12)".L10N("Client:Main:OptionsF12");
-            btnOptions.LeftClick += BtnOptions_LeftClick;
-
-            lblConnectionStatus = new XNALabel(WindowManager);
-            lblConnectionStatus.Name = "lblConnectionStatus";
-            lblConnectionStatus.FontIndex = 1;
-            lblConnectionStatus.Text = "OFFLINE".L10N("Client:Main:StatusOffline");
-
-            AddChild(btnMainButton);
-            AddChild(btnCnCNetLobby);
-            AddChild(btnPrivateMessages);
-            AddChild(btnOptions);
-            AddChild(lblTime);
-            AddChild(lblDate);
-            AddChild(btnLogout);
-            AddChild(lblConnectionStatus);
+            lblTime = FindChild<XNALabel>(nameof(lblTime));
+            lblDate = FindChild<XNALabel>(nameof(lblDate));
+            lblConnectionStatus = FindChild<XNALabel>(nameof(lblConnectionStatus));
+            lblCnCNetStatus = FindChild<XNALabel>(nameof(lblCnCNetStatus));
+            lblCnCNetPlayerCount = FindChild<XNALabel>(nameof(lblCnCNetPlayerCount));
 
             if (ClientConfiguration.Instance.DisplayPlayerCountInTopBar)
             {
-                lblCnCNetStatus = new XNALabel(WindowManager);
-                lblCnCNetStatus.Name = "lblCnCNetStatus";
-                lblCnCNetStatus.FontIndex = 1;
-                lblCnCNetStatus.Text = ClientConfiguration.Instance.LocalGame.ToUpper() + " " + "PLAYERS ONLINE:".L10N("Client:Main:OnlinePlayersNumber");
-                lblCnCNetPlayerCount = new XNALabel(WindowManager);
-                lblCnCNetPlayerCount.Name = "lblCnCNetPlayerCount";
-                lblCnCNetPlayerCount.FontIndex = 1;
-                lblCnCNetPlayerCount.Text = "-";
-                lblCnCNetPlayerCount.ClientRectangle = new Rectangle(btnOptions.X - 50, 11, lblCnCNetPlayerCount.Width, lblCnCNetPlayerCount.Height);
-                lblCnCNetStatus.ClientRectangle = new Rectangle(lblCnCNetPlayerCount.X - lblCnCNetStatus.Width - 6, 11, lblCnCNetStatus.Width, lblCnCNetStatus.Height);
-                AddChild(lblCnCNetStatus);
-                AddChild(lblCnCNetPlayerCount);
                 CnCNetPlayerCountTask.CnCNetGameCountUpdated += CnCNetInfoController_CnCNetGameCountUpdated;
                 cncnetPlayerCountCancellationSource = new CancellationTokenSource();
                 CnCNetPlayerCountTask.InitializeService(cncnetPlayerCountCancellationSource);
             }
-
-            lblConnectionStatus.CenterOnParent();
-
-            base.Initialize();
+            else
+            {
+                lblCnCNetStatus.Disable();
+                lblCnCNetPlayerCount.Disable();
+            }
 
             Keyboard.OnKeyPressed += Keyboard_OnKeyPressed;
             connectionManager.Connected += ConnectionManager_Connected;
@@ -227,12 +179,35 @@ namespace DTAClient.DXGUI.Generic
             privateMessageHandler.UnreadMessageCountUpdated += PrivateMessageHandler_UnreadMessageCountUpdated;
         }
 
+        protected override void SetUpChildControl(XNAControl child)
+        {
+            // The locations in the INI file depend on the sizes of these texts
+            switch (child.Name)
+            {
+                case nameof(lblTime):
+                    SetLabelText(child, Renderer.GetSafeString(new DateTime(1, 1, 1, 23, 59, 59).ToLongTimeString(), LABEL_FONT_INDEX));
+                    break;
+                case nameof(lblDate):
+                    SetLabelText(child, Renderer.GetSafeString(DateTime.Now.ToShortDateString(), LABEL_FONT_INDEX));
+                    break;
+                case nameof(lblCnCNetStatus):
+                    SetLabelText(child, ClientConfiguration.Instance.LocalGame.ToUpper() + " " + "PLAYERS ONLINE:".L10N("Client:Main:OnlinePlayersNumber"));
+                    break;
+            }
+        }
+
+        private static void SetLabelText(XNAControl label, string text)
+        {
+            ((XNALabel)label).FontIndex = LABEL_FONT_INDEX;
+            label.Text = text;
+        }
+
         private void PrivateMessageHandler_UnreadMessageCountUpdated(object sender, UnreadMessageCountEventArgs args)
             => UpdatePrivateMessagesBtnLabel(args.UnreadMessageCount);
 
         private void UpdatePrivateMessagesBtnLabel(int unreadMessageCount)
         {
-            btnPrivateMessages.Text = DEFAULT_PM_BTN_LABEL;
+            btnPrivateMessages.Text = privateMessagesButtonText;
             if (unreadMessageCount > 0)
             {
                 // TODO need to make a wider button to accommodate count
@@ -282,7 +257,6 @@ namespace DTAClient.DXGUI.Generic
         private void ConnectionEvent(string text)
         {
             lblConnectionStatus.Text = text;
-            lblConnectionStatus.CenterOnParent();
             isDown = true;
             downTime = TimeSpan.FromSeconds(DOWN_TIME_WAIT_SECONDS - EVENT_DOWN_TIME_WAIT_SECONDS);
         }
