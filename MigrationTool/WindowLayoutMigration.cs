@@ -402,7 +402,7 @@ internal sealed class WindowLayoutMigration
         if (inheritsControls && (DefinesControls(oldIni) || (layoutFiles.Count == 1 && !ChangesLayout(windowIni, oldIni))))
         {
             Logger.Log($"Update {windowIni.FilePath}: The controls are defined in the file that it is based on");
-            windowIni.WriteIniFile();
+            WriteIniFile(windowIni);
             return;
         }
 
@@ -468,7 +468,7 @@ internal sealed class WindowLayoutMigration
             AddKeys(updatedIni, section, GetKeys(windowIni, section));
 
         Logger.Log($"Update {updatedIni.FilePath}: Add the controls of {windowName}");
-        updatedIni.WriteIniFile();
+        WriteIniFile(updatedIni);
         changedAttributes[updatedIni.FilePath] = fileChanges;
 
         bool IsChangedByLayoutFiles(string section)
@@ -1017,7 +1017,7 @@ internal sealed class WindowLayoutMigration
         {
             Logger.Log($"Update {iniFile.FilePath}: Replace [{OldExtraControls}] with [{NewExtraControls}]");
             iniFile.RemoveSection(OldExtraControls);
-            iniFile.WriteIniFile();
+            WriteIniFile(iniFile);
         }
 
         void AddWithBaseInis(FileInfo file)
@@ -1102,6 +1102,20 @@ internal sealed class WindowLayoutMigration
 
     private static List<KeyValuePair<string, string>> GetKeys(IniFile iniFile, string section)
         => iniFile.GetSection(section)?.Keys ?? [];
+
+    /// <summary>
+    /// Writes an INI file. The texts of text blocks need another line break and semicolon, because they become normal keys.
+    /// </summary>
+    private static void WriteIniFile(IniFile iniFile)
+    {
+        foreach (string section in iniFile.GetSections())
+        {
+            foreach (KeyValuePair<string, string> kvp in GetKeys(iniFile, section).Where(kvp => kvp.Value.Contains("\n") || kvp.Value.Contains(";")).ToList())
+                iniFile.SetStringValue(section, kvp.Key, kvp.Value.Replace("\r", string.Empty).Replace("\n", "@").Replace(";", @"\semicolon"));
+        }
+
+        iniFile.WriteIniFile();
+    }
 
     private static void AddKeys(IniFile iniFile, string section, IEnumerable<KeyValuePair<string, string>> keys)
     {
