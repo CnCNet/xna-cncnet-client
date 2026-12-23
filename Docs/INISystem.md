@@ -803,7 +803,7 @@ If `PreviewImage` property is not set for a mission, `Resources/Mission Previews
 
 _(inherits [XNATextBlock](#XNATextBlock))_
 
-This control shows the mission description in the campaign selector. Note that, when mission preview panel is active, the *default* size of mission description text block size will be automatically changed.
+This control shows the mission description in the campaign selector. Its size doesn't depend on the mission preview panel, so if you activate the panel, make room for it.
 
 To adjust the text block size and position, modify `tbMissionDescription` in `CampaignSelector.ini`. Inherits all properties from `XNATextBlock`.
 

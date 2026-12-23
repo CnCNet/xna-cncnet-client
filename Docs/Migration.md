@@ -32,6 +32,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - In translation files, copy the texts of the controls to `INI:Controls:<window>:<control>:Text`. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`.
 
   This affects the following windows:
+  - `CampaignSelector`
   - `CheaterScreen`
   - `ExtrasWindow`
   - `GameInProgressWindow`
