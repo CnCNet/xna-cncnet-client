@@ -41,11 +41,7 @@ namespace ClientGUI
 
         private XNAControl GetParentControl(XNAControl parent)
         {
-            if (parent is XNAWindow)
-                return parent as XNAWindow;
-            else if (parent is INItializableWindow)
-                return parent as INItializableWindow;
-            else if (parent.Parent != null)
+            if (parent is not INItializableWindow && parent.Parent != null)
                 return GetParentControl(parent.Parent);
             else
                 return parent;
