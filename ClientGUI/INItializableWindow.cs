@@ -137,6 +137,10 @@ namespace ClientGUI
             ReadLateAttributesForControl(this);
 
             ParseExtraControls();
+
+            // The parent of a check box can be defined after it
+            foreach (SettingCheckBoxBase checkBox in Children.OfType<SettingCheckBoxBase>().Where(checkBox => checkBox.ParentCheckBoxName != null))
+                checkBox.FindParentCheckBox();
         }
 
         /// <summary>
