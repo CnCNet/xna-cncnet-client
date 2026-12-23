@@ -55,9 +55,7 @@ namespace DTAClient.DXGUI.Multiplayer
         /// </summary>
         public Predicate<GenericHostedGame> GameMatchesFilter { get; set; }
 
-        /// <summary>
-        /// The game lobby whose broadcast options are shown for the games. Has to be set before the initialization.
-        /// </summary>
+        // Has to be set before the initialization
         public GameLobbyBase GameLobby { get; set; }
 
         private Texture2D txLockedGame;

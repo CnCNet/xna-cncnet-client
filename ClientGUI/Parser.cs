@@ -32,10 +32,7 @@ namespace ClientGUI
     /// <summary>
     /// Parses arithmetic expressions.
     /// </summary>
-    /// <remarks>
-    /// Every thread has its own instance, because windows can be created outside of the main thread,
-    /// for example a message box that is shown by a timer.
-    /// </remarks>
+    /// <remarks>Every thread has its own instance, because a timer can show a message box outside of the main thread.</remarks>
     class Parser
     {
         private const int CHAR_VALUE_ZERO = 48;

@@ -27,7 +27,6 @@ namespace DTAClient.DXGUI.Generic.LoadGamePanels;
 /// </summary>
 public class ReplaysPanel : XNAPanel
 {
-    /// <summary>The name of the control that the replays are listed in.</summary>
     public const string REPLAY_LIST_NAME = nameof(lbReplayList);
 
     /// <summary>
@@ -132,9 +131,7 @@ public class ReplaysPanel : XNAPanel
         chkShowChatAndBeacons = FindCheckBox(nameof(chkShowChatAndBeacons), UserINISettings.Instance.ReplayPlaybackShowChatAndBeacons);
     }
 
-    /// <summary>
-    /// Adds the columns to the list of replays. They have to exist before the client reads the attributes of the list.
-    /// </summary>
+    // The columns have to exist before the attributes of the list are read
     public static void AddReplayListColumns(XNAMultiColumnListBox replayList)
     {
         replayList.AddColumn("REPLAY".L10N("Client:Main:ReplayNameColumnHeader"), 356);

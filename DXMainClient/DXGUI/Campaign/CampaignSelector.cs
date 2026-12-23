@@ -119,7 +119,6 @@ namespace DTAClient.DXGUI.Campaign
             gameOptionsIni = new IniFile(SafePath.CombineFilePath(ProgramConstants.GetBaseResourcePath(),
                 ClientConfiguration.GAME_OPTIONS));
 
-            // Set control attributes from INI file
             base.Initialize();
 
             lbCampaignList = FindChild<XNAListBox>(nameof(lbCampaignList));

@@ -56,7 +56,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             {
                 var playerNameTextBox = (XNATextBox)child;
                 playerNameTextBox.MaximumTextLength = ClientConfiguration.Instance.MaxNameLength;
-                playerNameTextBox.IMEDisabled = true; // Has no effect after the initialization
+                playerNameTextBox.IMEDisabled = true;
             }
         }
 

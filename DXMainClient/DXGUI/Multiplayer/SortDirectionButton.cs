@@ -11,9 +11,6 @@ using Rampastring.XNAUI;
 
 namespace DTAClient.DXGUI.Multiplayer
 {
-    /// <summary>
-    /// A button for switching between the sort directions of a list.
-    /// </summary>
     public class SortDirectionButton : XNAClientStateButton<SortDirection>
     {
         public SortDirectionButton(WindowManager windowManager) : base(windowManager, new Dictionary<SortDirection, Texture2D>()

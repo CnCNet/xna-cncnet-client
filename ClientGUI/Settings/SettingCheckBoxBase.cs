@@ -107,9 +107,7 @@ namespace ClientGUI.Settings
             base.ParseControlINIAttribute(iniFile, key, value);
         }
 
-        /// <summary>
-        /// Looks for the parent check-box again, in case it has been created after this check-box.
-        /// </summary>
+        // The parent can be created after this check-box
         internal void FindParentCheckBox()
             => UpdateParentCheckBox(Parent.FindChild<XNAClientCheckBox>(_parentCheckBoxName, optional: true, recursive: false));
 

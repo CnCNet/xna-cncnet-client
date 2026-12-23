@@ -46,17 +46,9 @@ namespace ClientGUI
         private static IEnumerable<IUserSetting> FindUserSettings(IEnumerable<XNAControl> controls)
             => controls.SelectMany(control => control is IUserSetting setting ? [setting] : FindUserSettings(control.Children));
 
-        /// <summary>
-        /// Finds a control that the INI file of the window has to define.
-        /// </summary>
-        /// <param name="childName">The name of the control.</param>
         protected T FindChild<T>(string childName) where T : XNAControl
             => ParentWindow.FindChild<T>(childName);
 
-        /// <summary>
-        /// Reads the attributes of a control that the panel creates in its code from the INI file.
-        /// </summary>
-        /// <param name="control">The control.</param>
         protected void ReadINIForControl(XNAControl control) => ParentWindow.ReadINIForControl(control);
 
         private void GameProcessExited_Callback()

@@ -15,11 +15,7 @@ namespace ClientCore
         {
         }
 
-        /// <summary>
-        /// Creates a new INI file instance and parses it, without using the paths of the client.
-        /// </summary>
-        /// <param name="path">The path of the INI file.</param>
-        /// <param name="themePaths">The folders to search for files based on $THEME_DIR$, in order.</param>
+        /// <summary>Reads an INI file without the paths of the client. $THEME_DIR$ is searched in <paramref name="themePaths"/>, in order.</summary>
         public CCIniFile(string path, params string[] themePaths) : base(path, applyBaseIni: false)
         {
             this.themePaths = themePaths;

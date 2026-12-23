@@ -45,9 +45,6 @@ namespace DTAClient.DXGUI.Multiplayer
         {
         }
 
-        /// <summary>
-        /// The game lobby whose broadcast options can be used as filters.
-        /// </summary>
         public GameLobbyBase GameLobby { get; set; }
 
         private static int GetVerticalScrollbarReserveWidth()

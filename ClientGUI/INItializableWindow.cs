@@ -103,10 +103,7 @@ namespace ClientGUI
             _initialized = true;
         }
 
-        /// <summary>
-        /// Reads the INI file for the current name of the window again. Allows a window to change its name
-        /// to switch to another layout. Controls that already exist are updated instead of being created again.
-        /// </summary>
+        /// <summary>Switches to the INI file for a changed name. Existing controls are updated instead of being created again.</summary>
         protected void ReadINIForCurrentName()
         {
             string configIniPath = GetConfigPath()
@@ -115,7 +112,7 @@ namespace ClientGUI
             _updatingLayout = true;
             ReadINI(configIniPath);
 
-            // The new INI file can also have sections for controls that only the previous one has created
+            // Controls that only the previous INI file has created can have sections too
             List<string> readControls = new[] { Name, "$ExtraControls" }
                 .SelectMany(sectionName => ConfigIni.GetSection(sectionName)?.Keys ?? [])
                 .Where(kvp => kvp.Key.StartsWith("$CC"))
@@ -142,12 +139,7 @@ namespace ClientGUI
                 checkBox.FindParentCheckBox();
         }
 
-        /// <summary>
-        /// Called for every child control that is defined in the INI file, before its attributes are read.
-        /// Allows a window to set up what the INI file can't define but its attributes can change or depend on,
-        /// like tabs, columns, or a text that is only known at runtime.
-        /// </summary>
-        /// <param name="child">The new child control.</param>
+        /// <summary>Called for every child control before its INI attributes are read, for example to add columns or a text that is only known at runtime.</summary>
         protected virtual void SetUpChildControl(XNAControl child)
         {
         }
@@ -192,10 +184,6 @@ namespace ClientGUI
             base.ParseControlINIAttribute(iniFile, key, value);
         }
 
-        /// <summary>
-        /// Reads the attributes of a control from the INI file.
-        /// </summary>
-        /// <param name="control">The control.</param>
         protected internal void ReadINIForControl(XNAControl control)
         {
             var section = ConfigIni.GetSection(control.Name);
@@ -224,7 +212,7 @@ namespace ClientGUI
                     else
                         InitializeChildControl(CreateChildControl(control, kvp.Value));
 
-                    // The child may have created a window that has been reading its own INI file
+                    // The child may have created another window
                     Parser.Instance.SetPrimaryControl(this);
                 }
                 else if (kvp.Key == "$X")
@@ -336,10 +324,6 @@ namespace ClientGUI
             }
         }
 
-        /// <summary>
-        /// Reads the attributes of a newly created child control and initializes it,
-        /// along with its sub-controls if it is a composite control.
-        /// </summary>
         private void InitializeChildControl(XNAControl child)
         {
             SetUpChildControl(child);

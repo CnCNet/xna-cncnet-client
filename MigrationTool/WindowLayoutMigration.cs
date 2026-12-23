@@ -13,23 +13,18 @@ using Rampastring.Tools;
 namespace MigrationTool;
 
 /// <summary>
-/// Updates the INI files of windows whose controls have been moved from the client's code to INI files.
+/// Adds the controls that the client used to create in its code to the INI files of existing clients.
 /// </summary>
 /// <remarks>
-/// The default layouts are embedded from <c>Layouts/{version}/{window name}.ini</c>. A layout defines the
-/// controls that the code used to create, with the values that the code used to give them. In addition:
+/// <c>Layouts/{version}/{window name}.ini</c> has these controls with their values from the code. Only layouts have these keys and sections:
 /// <list type="bullet">
-/// <item><c>$OldTranslationKey</c> names the translation key that the code used for the text of a control,
-/// <c>$OldToolTipTranslationKey</c> the one for its tool tip.</item>
-/// <item><c>$DefaultWidth</c> and <c>$DefaultHeight</c> are the size that the text or the code gave to a control, for
-/// clients that have changed the control but not the locations of the ones next to it.</item>
-/// <item><c>$KeepReferences=yes</c> marks a control that the code created after it had read the INI file, so it follows
-/// other controls that a client has moved, and keys of its own had no effect.</item>
-/// <item><c>$NewIniFile=yes</c> marks a window that has not been reading any INI file.</item>
-/// <item>A section named <c>[section?setting=value]</c> only applies to clients with this value in
-/// ClientDefinitions.ini, and <c>[section?setting!=value]</c> to all others. Its keys replace the ones
-/// of <c>[section]</c>. <c>[section?FileExists=path]</c> applies to clients with this file in the Resources folder.</item>
-/// <item>A layout with an empty section belongs to a window that has no controls of its own, only extra controls.</item>
+/// <item><c>$OldTranslationKey</c>, <c>$OldToolTipTranslationKey</c>: the translation keys that the code used.</item>
+/// <item><c>$DefaultWidth</c>, <c>$DefaultHeight</c>: the size that the text or the code gave to a control.</item>
+/// <item><c>$KeepReferences=yes</c>: the code created the control after it had read the INI file, so it follows moved controls and ignored its own keys.</item>
+/// <item><c>$NewIniFile=yes</c>: the window has not been reading any INI file.</item>
+/// <item><c>[section?setting=value]</c>, <c>[section?setting!=value]</c>: only for clients with or without this value in ClientDefinitions.ini, replaces keys of
+/// <c>[section]</c>. <c>[section?FileExists=path]</c> is for clients with this file in the Resources folder.</item>
+/// <item>An empty section: the window has no controls of its own, only extra controls.</item>
 /// </list>
 /// </remarks>
 internal sealed class WindowLayoutMigration
@@ -51,23 +46,16 @@ internal sealed class WindowLayoutMigration
     private const string ThemeDir = "$THEME_DIR$";
     private const string ValuePattern = @"[ \t]*=(?:[ \t]*\$\$\$TextBlockBegin\$\$\$[\s\S]*?\$\$\$TextBlockEnd\$\$\$)?.*";
 
-    /// <summary>
-    /// Keys of the default layouts that name an old translation key, with the attributes that they belong to.
-    /// </summary>
     private static readonly (string LayoutKey, string Attribute)[] oldTranslationKeys =
     [
         ("$OldTranslationKey", "Text"),
         ("$OldToolTipTranslationKey", "ToolTip"),
     ];
 
-    /// <summary>
-    /// Keys that change the location or the size, so their order matters.
-    /// </summary>
+    // The order of these keys matters
     private static readonly string[] geometryKeys = ["Location", "X", "Y", "Size", "Width", "Height", "IdleTexture"];
 
-    /// <summary>
-    /// Expression keys of the default layouts, with the keys that replace them.
-    /// </summary>
+    // Expression keys of the layouts, with the old keys that replace them
     private static readonly Dictionary<string, string[]> expressionKeys = new()
     {
         ["$X"] = ["Location", "X", "DistanceFromRightBorder"],
@@ -76,9 +64,7 @@ internal sealed class WindowLayoutMigration
         ["$Height"] = ["Size", "Height", "FillHeight"],
     };
 
-    /// <summary>
-    /// Keys that set a property by the current value of another property.
-    /// </summary>
+    // Keys that set a property by the current value of another one
     private static readonly (string Key, string Property, string Dependency)[] relativeKeys =
     [
         ("DistanceFromRightBorder", "X", "Width"),
@@ -87,9 +73,7 @@ internal sealed class WindowLayoutMigration
         ("FillHeight", "Height", "Y"),
     ];
 
-    /// <summary>
-    /// The types of buttons that get the size of their texture if they have no size.
-    /// </summary>
+    // Buttons that get the size of their texture if they have no size
     private static readonly string[] buttonTypes = ["XNAButton", "XNAClientButton", "XNAClientToggleButton", "SortDirectionButton"];
 
     private static readonly StringComparer pathComparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -100,35 +84,19 @@ internal sealed class WindowLayoutMigration
     private readonly string windowName;
     private readonly IniFile layout;
 
-    /// <summary>
-    /// The window's INI file in the Resources folder, which might not exist.
-    /// </summary>
+    // The window's INI files in the Resources folder and in the folders of the themes, which might not exist
     private readonly FileInfo baseFile;
-
-    /// <summary>
-    /// The window's INI files in the folders of the themes, which might not exist.
-    /// </summary>
     private readonly List<FileInfo> themeFiles;
 
-    /// <summary>
-    /// Whether the client can use the Resources folder without a theme.
-    /// </summary>
+    // Whether the client can use the Resources folder without a theme
     private readonly bool isResourcesDirUsed;
 
-    /// <summary>
-    /// The old values of the window's INI file in the Resources folder, without inherited ones.
-    /// </summary>
+    // The old values of baseFile without inherited ones, and the ones of all files with inherited ones by the path of the file.
+    // A theme without an INI file for the window can have other values than the Resources folder.
     private readonly IniFile oldBaseIni;
-
-    /// <summary>
-    /// All values that the client has been reading for the window, including inherited ones, by the path of the INI file.
-    /// A theme without an INI file for the window can have other values than the Resources folder.
-    /// </summary>
     private readonly Dictionary<string, IniFile> oldInis;
 
-    /// <summary>
-    /// Attributes of controls that have been changed in the updated INI files, by the path of the file.
-    /// </summary>
+    // Attributes that the updated INI files have been changing, by the path of the file
     private readonly Dictionary<string, HashSet<(string ControlName, string Attribute)>> changedAttributes = new(pathComparer);
 
     private WindowLayoutMigration(DirectoryInfo resourcesDir, List<string> themeDirs, string windowName, IniFile layout)
@@ -160,9 +128,7 @@ internal sealed class WindowLayoutMigration
             MoveExtraControlsOfPanels(oldIni);
     }
 
-    /// <summary>
-    /// Migrates all windows that have a default layout for the specified client version.
-    /// </summary>
+    /// <summary>Migrates all windows that have a layout for the specified client version.</summary>
     public static void ApplyAll(ClientVersion version, DirectoryInfo resourcesDir)
     {
         string resourcePrefix = $"{nameof(MigrationTool)}.Layouts.{version.Name}.";
@@ -194,8 +160,7 @@ internal sealed class WindowLayoutMigration
             migrations.Add(new WindowLayoutMigration(resourcesDir, themeDirs, windowNames[i], layout));
         }
 
-        // The INI files of windows can be based on each other, so all of them have to be read before any is changed,
-        // and a file has to be updated after the ones that it is based on
+        // INI files can be based on each other, so all are read before any is changed, and base files are updated first
         var files = migrations
             .SelectMany(migration => FindFiles(resourcesDir, migration.baseFile.Name).Select(file => (Migration: migration, File: file)))
             .OrderBy(item => GetBaseFileDepth(item.File, resourcesDir))
@@ -214,9 +179,7 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Finds the folders of the client's themes. The Resources folder can be one of them.
-    /// </summary>
+    // The Resources folder can be one of them
     private static List<string> FindThemeDirectories(IniFile clientDefinitionsIni, DirectoryInfo resourcesDir)
     {
         string resourcesPath = GetFile(resourcesDir, GenericWindowIni).DirectoryName!;
@@ -238,18 +201,14 @@ internal sealed class WindowLayoutMigration
         return themeDirs;
     }
 
-    /// <summary>
-    /// Counts how many files come one after the other in the files that an INI file is based on.
-    /// </summary>
+    // The length of the longest chain of files that an INI file is based on
     private static int GetBaseFileDepth(FileInfo file, DirectoryInfo resourcesDir)
         => FindBaseFiles(new IniFile(file.FullName, applyBaseIni: false), resourcesDir)
             .Select(baseFile => GetBaseFileDepth(baseFile, resourcesDir) + 1)
             .DefaultIfEmpty()
             .Max();
 
-    /// <summary>
-    /// Merges the sections of a layout that depend on a setting or a file of the client into the sections that they belong to.
-    /// </summary>
+    // Merges sections like [name?setting=value] into [name] if they apply
     private static void ApplyConditionalSections(IniFile layout, IniFile clientDefinitionsIni, DirectoryInfo resourcesDir)
     {
         foreach (string conditionalSection in layout.GetSections().Where(name => name.Contains('?')))
@@ -299,15 +258,11 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Checks whether an expression key sets the same property as another key that comes after it.
-    /// </summary>
+    // Whether an expression key sets the same property as another key that comes after it
     private static bool IsReplacedBy(string expressionKey, string key)
         => expressionKeys.TryGetValue(expressionKey, out string[]? replacements) && replacements.Contains(key);
 
-    /// <summary>
-    /// Creates the window's INI file in the Resources folder, and in themes that have other values than this file.
-    /// </summary>
+    // Creates the INI file in the Resources folder, and in themes that have other values than this file
     private void CreateMissingInis()
     {
         if (layout.GetBooleanValue(windowName, NewIniFile, false))
@@ -336,11 +291,7 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Copies the old values of the INI file in the Resources folder.
-    /// </summary>
-    /// <param name="file">The new file.</param>
-    /// <param name="pathToResources">The relative path from the folder of the new file to the Resources folder.</param>
+    // pathToResources is relative to the folder of the new file
     private IniFile CopyBaseIni(FileInfo file, string pathToResources)
     {
         var copy = new IniFile { FilePath = file.FullName };
@@ -354,16 +305,12 @@ internal sealed class WindowLayoutMigration
         return copy;
     }
 
-    /// <summary>
-    /// Gets the files that an INI file is based on for a file in another folder.
-    /// </summary>
+    // Gets the BasedOn key for a file in another folder
     private static string MoveBasedOn(IniFile iniFile, string pathToFolder)
         => string.Join(",", iniFile.GetStringValue(IniSystem, BasedOn, string.Empty).Split(',')
             .Select(basedOn => basedOn.Contains(ThemeDir) || basedOn == string.Empty ? basedOn : pathToFolder + basedOn));
 
-    /// <summary>
-    /// Checks whether both files leave the window in the same state, apart from keys that it inherits in any case.
-    /// </summary>
+    // Whether both files leave the window in the same state, apart from keys that it inherits in any case
     private bool HasSameValues(IniFile first, IniFile second)
     {
         if (first.SectionExists(windowName) != second.SectionExists(windowName))
@@ -380,11 +327,7 @@ internal sealed class WindowLayoutMigration
             .All(name => GetKeys(first, name).SequenceEqual(GetKeys(second, name)));
     }
 
-    /// <summary>
-    /// Adds the default layout to an INI file of the window.
-    /// </summary>
-    /// <param name="windowIni">The INI file to update.</param>
-    /// <param name="oldIni">All values that the client has been reading for the window, including inherited ones.</param>
+    // Adds the layout to an INI file of the window. oldIni has all values that the client has been reading, including inherited ones.
     private void UpdateWindowIni(IniFile windowIni, IniFile oldIni)
     {
         if (DefinesControls(windowIni))
@@ -456,8 +399,7 @@ internal sealed class WindowLayoutMigration
                 updatedIni.SetStringValue(controlName, "Visible", "false");
         }
 
-        // The layout of another window can have keys for controls with the same name that this one doesn't replace or has in
-        // another order. The place of an inherited key counts, even if it gets another value here.
+        // The layout of another window can add keys to controls with the same name or change their order, because inherited keys keep their place
         if (!inheritsControls && layoutFiles.Count > 0 && layout.GetSections().Where(name => name != windowName).Any(IsChangedByLayoutFiles))
         {
             IniFile independentIni = CreateIndependentIni(windowIni, oldIni);
@@ -486,11 +428,7 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Checks whether an INI file has to define the controls itself instead of using the ones of the file that it is based
-    /// on: because it changes the default layout, so that other controls or the order of the keys matter, or because it
-    /// inherits other values than the file in the Resources folder.
-    /// </summary>
+    // Whether an INI file changes the layout or inherits other values, so that it can't use the controls of the file that it is based on
     private bool ChangesLayout(IniFile windowIni, IniFile oldIni)
     {
         IniFile oldResourcesIni = oldInis[baseFile.FullName];
@@ -504,10 +442,7 @@ internal sealed class WindowLayoutMigration
                 : GetOldKeys(iniFile, section).Where(kvp => !windowIni.KeyExists(section, kvp.Key));
     }
 
-    /// <summary>
-    /// Copies the old values of the INI files that now have a layout, of this or of another window, into an INI file
-    /// that is based on them.
-    /// </summary>
+    // Copies the old values of the files with a layout that an INI file is based on, so that it doesn't need these files anymore
     private IniFile CreateIndependentIni(IniFile windowIni, IniFile oldIni)
     {
         var independentIni = new IniFile { FilePath = windowIni.FilePath };
@@ -547,16 +482,9 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Applies the old keys of a control on top of its default layout. The client used to read the old keys after
-    /// the control had been set up, so keys that change the location or the size have to stay in order at the end.
-    /// In a control that contains other controls, they come before these, so that the other controls can use them.
-    /// Only the padding of a panel comes after its controls, because it moves them.
-    /// </summary>
-    /// <param name="section">The section of the control.</param>
-    /// <param name="oldKeys">The old keys to add.</param>
-    /// <param name="replacingKeys">The old keys, including the ones that the section inherits, that replace default values.</param>
-    /// <param name="oldIni">All values that the client has been reading for the window.</param>
+    // Applies the old keys of a control on top of its layout. The client used to read them after it had set up the control, so location and size
+    // keys stay in order at the end, but before the controls inside, which can use them. Only the padding of a panel moves the controls inside,
+    // so it comes after them. replacingKeys are the old keys with inherited ones, which replace default values.
     private List<KeyValuePair<string, string>> MergeKeys(string section, List<KeyValuePair<string, string>> oldKeys,
         List<KeyValuePair<string, string>> replacingKeys, IniFile oldIni)
     {
@@ -595,17 +523,13 @@ internal sealed class WindowLayoutMigration
         return keys;
     }
 
-    /// <summary>
-    /// Converts keys like DistanceFromRightBorder to expressions if the client would now calculate them with another size
-    /// or location of the control: before a later key changes it, or before the default values of the section are added.
-    /// </summary>
+    // Converts keys like DistanceFromRightBorder to expressions if the client would now calculate them with another size or location
     private List<KeyValuePair<string, string>> ConvertRelativeKeys(string controlName, List<KeyValuePair<string, string>> oldKeys,
         List<string> baseKeys, IniFile oldIni)
     {
         List<KeyValuePair<string, string>> keys = [.. oldKeys];
 
-        // The client used to read the keys of a panel after the ones of its controls. It read the INI file of the options
-        // window twice for these controls, so the keys have been using the final values there.
+        // The client used to read the keys of a panel after the ones of its controls, and in the options window twice, so with the final values
         bool isInPanel = GetParentName(controlName) != windowName;
         bool isReadTwice = isInPanel && windowName == "OptionsWindow";
 
@@ -636,8 +560,7 @@ internal sealed class WindowLayoutMigration
                 ? $"{oldParentSize} {distance} - {current}"
                 : $"{oldParentSize} - {current} {distance}");
 
-            // A button without a default size had the one of its default texture. If another texture replaces it, the button
-            // has no size before this texture, so its size is the closest value.
+            // A button without a default size had the one of its default texture. The size of the texture that replaces it is the closest value.
             if (isChangedLater && (isReadTwice || (defaultValue == null && keys.Skip(index).Any(kvp => kvp.Key == "IdleTexture"))))
                 keys.Insert(keys.FindLastIndex(kvp => ChangesProperty(kvp.Key, dependency)) + 1, expression);
             else
@@ -649,10 +572,7 @@ internal sealed class WindowLayoutMigration
         return keys;
     }
 
-    /// <summary>
-    /// Converts keys that set the location or the size to expressions if a base file has the same key. The client reads
-    /// inherited keys before the default values that the section adds, so these would replace them.
-    /// </summary>
+    // The client reads inherited keys before the default values of the section, which would replace them, so they become expressions
     private static IEnumerable<KeyValuePair<string, string>> ConvertInheritedKeys(List<KeyValuePair<string, string>> keys, List<string> baseKeys)
     {
         for (int i = 0; i < keys.Count; i++)
@@ -681,9 +601,7 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Converts a location or a size to one expression for each of its values.
-    /// </summary>
+    // Converts a location or a size to one expression for each of its values
     private static KeyValuePair<string, string>[] SplitPair(KeyValuePair<string, string> pair)
     {
         string[] values = pair.Value.Split(',');
@@ -692,10 +610,7 @@ internal sealed class WindowLayoutMigration
         return [new KeyValuePair<string, string>(firstKey, values[0].Trim()), new KeyValuePair<string, string>(secondKey, values[1].Trim())];
     }
 
-    /// <summary>
-    /// Gets the default textures of a button if its width or one of the textures has been changed.
-    /// The client now picks them by the width of the button in the INI file.
-    /// </summary>
+    // The client now picks the default textures of a button by its width in the INI file, so changed buttons need the old ones
     private List<KeyValuePair<string, string>> GetDefaultTextures(string controlName, List<KeyValuePair<string, string>> oldKeys)
     {
         if (GetControlType(controlName) != "XNAClientButton" || layout.KeyExists(controlName, "IdleTexture")
@@ -716,10 +631,7 @@ internal sealed class WindowLayoutMigration
             .ToList();
     }
 
-    /// <summary>
-    /// Replaces references to controls that have been moved or resized in an INI file with their default values.
-    /// The client used to calculate the default layout before it read the INI file.
-    /// </summary>
+    // The client used to calculate the layout before it read the INI file, so references to changed controls become default values
     private string ReplaceReferences(string section, string value, IniFile oldIni)
     {
         if (value == CenterOnParent)
@@ -762,10 +674,7 @@ internal sealed class WindowLayoutMigration
         });
     }
 
-    /// <summary>
-    /// Gets the default value of a property that has been changed in an INI file.
-    /// </summary>
-    /// <returns>The default value, or <see langword="null"/> if the property wasn't changed or has no default value.</returns>
+    // Returns null if the INI file hasn't changed the property or if it has no default value
     private string? GetDefaultValue(string controlName, string property, IniFile oldIni)
     {
         List<KeyValuePair<string, string>> oldKeys = controlName == windowName ? GetWindowKeys(oldIni) : GetOldKeys(oldIni, controlName);
@@ -781,9 +690,7 @@ internal sealed class WindowLayoutMigration
         static int CountLines(string text) => text == string.Empty ? 0 : text.Split('@', '\n').Length;
     }
 
-    /// <summary>
-    /// Gets the default value of a property for the use in an expression, or <see langword="null"/> if it has none.
-    /// </summary>
+    // Returns null if the property has no default value
     private string? GetLayoutExpression(string controlName, string property, IniFile oldIni)
     {
         string value = layout.GetStringValue(controlName, $"$Default{property}", GetLayoutValue(controlName, property));
@@ -794,9 +701,7 @@ internal sealed class WindowLayoutMigration
         return value == string.Empty || value == CenterOnParent ? null : $"({ReplaceReferences(controlName, value, oldIni)})";
     }
 
-    /// <summary>
-    /// Gets the value of a property in the default layout, or an empty string if it isn't set.
-    /// </summary>
+    // Returns an empty string if the property isn't set
     private string GetLayoutValue(string controlName, string property)
     {
         string[] pair = layout.GetStringValue(controlName, property is "X" or "Y" ? "Location" : "Size", ",").Split(',');
@@ -804,10 +709,7 @@ internal sealed class WindowLayoutMigration
         return layout.GetStringValue(controlName, $"${property}", pair[property is "X" or "Width" ? 0 : 1].Trim());
     }
 
-    /// <summary>
-    /// Copies translations of texts that the client used to look up by a key of its code to the keys that belong
-    /// to the INI files. The files are edited as text to keep their comments.
-    /// </summary>
+    // Copies translations from the keys of the code to the ones of the INI files. The files are edited as text to keep their comments.
     private void UpdateTranslations(DirectoryInfo translationsDir)
     {
         if (changedAttributes.Count == 0 || !translationsDir.Exists)
@@ -853,14 +755,7 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Copies the translation of a key of the client's code to the key of the INI file.
-    /// </summary>
-    /// <param name="text">The text of the translation file.</param>
-    /// <param name="oldKey">The key of the client's code.</param>
-    /// <param name="newKey">The key of the INI file.</param>
-    /// <param name="file">The translation file.</param>
-    /// <param name="isChanged">Whether an INI file has been changing the translated text.</param>
+    // isChanged: whether an INI file has been changing the translated text
     private static string CopyTranslation(string text, string oldKey, string newKey, FileInfo file, bool isChanged)
     {
         Match oldLine = Regex.Match(text, $@"^{Regex.Escape(oldKey)}(?<value>{ValuePattern})", RegexOptions.Multiline);
@@ -886,9 +781,7 @@ internal sealed class WindowLayoutMigration
         return text.Insert(oldLine.Index + oldLine.Length, $"\n{newLine}");
     }
 
-    /// <summary>
-    /// Comments out a translated value that the client has been ignoring, because no INI file set the attribute.
-    /// </summary>
+    // The client has been ignoring this translation, because no INI file set the attribute
     private static string CommentOutTranslation(string text, string key, FileInfo file)
     {
         Match line = Regex.Match(text, $@"^{Regex.Escape(key)}[ \t]*=", RegexOptions.Multiline);
@@ -901,17 +794,13 @@ internal sealed class WindowLayoutMigration
         return text.Insert(line.Index, ";");
     }
 
-    /// <summary>
-    /// Checks whether a key changes a property of a control. The size of a button follows its texture.
-    /// </summary>
+    // The size of a button follows its texture
     private static bool ChangesProperty(string key, string property)
         => IsReplacedBy($"${property}", key) || key == $"${property}" || (key == "IdleTexture" && property is "Width" or "Height");
 
     private bool DefinesControls(IniFile iniFile) => GetKeys(iniFile, windowName).Any(kvp => IsControlKey(kvp.Key));
 
-    /// <summary>
-    /// Checks whether the INI file of a window defines the window's controls, itself or by a file that it is based on.
-    /// </summary>
+    // Whether the INI file of a window defines the controls, itself or by a file that it is based on
     private bool HasLayout(FileInfo file)
         => GetKeys(ReadWithBaseInis(file), Path.GetFileNameWithoutExtension(file.Name)).Any(kvp => IsControlKey(kvp.Key));
 
@@ -920,15 +809,11 @@ internal sealed class WindowLayoutMigration
     private static bool IsGeometryKey(KeyValuePair<string, string> kvp)
         => geometryKeys.Contains(kvp.Key) || expressionKeys.Values.Any(replacements => replacements.Contains(kvp.Key));
 
-    /// <summary>
-    /// Checks whether other controls, the order of the keys or the translations depend on a key.
-    /// </summary>
+    // Whether other controls, the order of the keys or the translations depend on a key
     private static bool IsLayoutKey(KeyValuePair<string, string> kvp)
         => IsGeometryKey(kvp) || kvp.Key is "Text" or "ToolTip" or "FontIndex" or "HoverTexture" or "MatchTextureSize" or "TextAnchor" or "AnchorPoint" or "Padding";
 
-    /// <summary>
-    /// Checks whether the keys place a label by an anchor point, which replaces any other location.
-    /// </summary>
+    // An anchor point replaces any other location of a label
     private static bool HasAnchorPoint(List<KeyValuePair<string, string>> keys)
     {
         int textAnchorIndex = keys.FindIndex(kvp => kvp.Key == "TextAnchor" && kvp.Value != "NONE");
@@ -936,10 +821,7 @@ internal sealed class WindowLayoutMigration
         return textAnchorIndex > -1 && keys.FindIndex(kvp => kvp.Key == "AnchorPoint") > textAnchorIndex;
     }
 
-    /// <summary>
-    /// Checks whether the keys hide a button by a size of zero. A button of the client only needs a width of zero to get
-    /// the size of its texture, the one of the UI framework also needs a height of zero.
-    /// </summary>
+    // Whether a size of zero hides a button. For XNAClientButton a width of zero has been enough to get the size of its texture.
     private bool HasNoSize(string controlName, List<KeyValuePair<string, string>> keys)
     {
         string controlType = GetControlType(controlName);
@@ -955,15 +837,10 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Gets the keys that the client has been reading for the window itself.
-    /// </summary>
     private List<KeyValuePair<string, string>> GetWindowKeys(IniFile oldIni)
         => GetOldKeys(oldIni, oldIni.SectionExists(windowName) ? windowName : GenericWindow);
 
-    /// <summary>
-    /// Gets the keys that the client has been reading for a control. It used to ignore expression keys.
-    /// </summary>
+    // The client used to ignore expression keys
     private static List<KeyValuePair<string, string>> GetOldKeys(IniFile oldIni, string section)
         => GetKeys(oldIni, section).Where(kvp => !expressionKeys.ContainsKey(kvp.Key)).ToList();
 
@@ -987,11 +864,8 @@ internal sealed class WindowLayoutMigration
         return (string.Empty, string.Empty);
     }
 
-    /// <summary>
-    /// Renames [ExtraControls] to [$ExtraControls] in the specified files and in the files that they are based on.
-    /// The section is only removed from files that already have the new one, because its controls are the ones that
-    /// other windows have been using. Panels that only show a texture become extra panels, which let clicks through.
-    /// </summary>
+    // Renames [ExtraControls] to [$ExtraControls] in the files and in the ones that they are based on.
+    // Files with both sections keep [$ExtraControls], because other windows have been using it.
     private static void RenameExtraControls(IEnumerable<FileInfo> files, DirectoryInfo resourcesDir)
     {
         // Every file comes after the ones that it is based on
@@ -1019,7 +893,7 @@ internal sealed class WindowLayoutMigration
 
         foreach (IniFile iniFile in iniFiles)
         {
-            // Other panels take the clicks on the controls that they cover, and all windows have these panels now
+            // All windows have these panels now, and only extra panels let clicks through to the controls that they cover
             List<KeyValuePair<string, string>> framePanels = GetKeys(iniFile, NewExtraControls)
                 .Where(kvp => kvp.Value.EndsWith(":XNAPanel", StringComparison.Ordinal))
                 .Where(kvp => !GetPanelKeys(iniFiles, kvp.Value.Split(':')[0]).Any(key => IsControlKey(key) || key == "$LeftClickAction"))
@@ -1078,10 +952,8 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Moves the controls of sections like [GameOptionsPanelExtraControls] to the section of the panel.
-    /// The client used to draw them behind the other controls and to ignore them if their name was already in use.
-    /// </summary>
+    // Moves the controls of sections like [GameOptionsPanelExtraControls] to the section of the panel.
+    // The client used to draw them behind the other controls and to ignore them if their name was already in use.
     private void MoveExtraControlsOfPanels(IniFile iniFile)
     {
         foreach (string panelName in layout.GetSections())
@@ -1112,24 +984,17 @@ internal sealed class WindowLayoutMigration
         }
     }
 
-    /// <summary>
-    /// Finds files in a directory and its subdirectories. Files of parent directories come first.
-    /// </summary>
+    // Files of parent directories come first
     private static List<FileInfo> FindFiles(DirectoryInfo directory, string searchPattern)
         => directory.GetFiles(searchPattern, SearchOption.AllDirectories).OrderBy(file => file.DirectoryName!.Length).ToList();
 
     private static FileInfo GetFile(DirectoryInfo directory, string fileName) => SafePath.GetFile(directory.FullName, fileName);
 
-    /// <summary>
-    /// Reads an INI file of the Resources folder or of a theme the way the client reads it.
-    /// </summary>
     private IniFile ReadWithBaseInis(FileInfo file) => ReadWithBaseInis(file, file.Directory!);
 
     private IniFile ReadWithBaseInis(FileInfo file, DirectoryInfo themeDir) => new CCIniFile(file.FullName, themeDir.FullName, resourcesDir.FullName);
 
-    /// <summary>
-    /// Finds the files that an INI file is based on. For a file in the Resources folder, $THEME_DIR$ can be any theme.
-    /// </summary>
+    // For a file in the Resources folder, $THEME_DIR$ can be any theme
     private static List<FileInfo> FindBaseFiles(IniFile iniFile, DirectoryInfo resourcesDir)
     {
         DirectoryInfo directory = new FileInfo(iniFile.FilePath).Directory!;
@@ -1158,9 +1023,7 @@ internal sealed class WindowLayoutMigration
     private static List<KeyValuePair<string, string>> GetKeys(IniFile iniFile, string section)
         => iniFile.GetSection(section)?.Keys ?? [];
 
-    /// <summary>
-    /// Writes an INI file. The texts of text blocks need another line break and semicolon, because they become normal keys.
-    /// </summary>
+    // Text blocks become normal keys, so their texts need another line break and semicolon
     private static void WriteIniFile(IniFile iniFile)
     {
         foreach (string section in iniFile.GetSections())

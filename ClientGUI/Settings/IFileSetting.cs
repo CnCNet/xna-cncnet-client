@@ -15,10 +15,7 @@ namespace ClientGUI.Settings
         /// </summary>
         bool ResetUnavailableValue { get; }
 
-        /// <summary>
-        /// Parses the files that the setting switches between.
-        /// </summary>
-        /// <param name="section">The INI section of the setting.</param>
+        /// <summary>Parses the files that the setting switches between.</summary>
         void ParseFiles(IniSection section);
 
         /// <summary>
