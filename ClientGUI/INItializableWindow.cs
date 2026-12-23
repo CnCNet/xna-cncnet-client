@@ -31,7 +31,18 @@ namespace ClientGUI
         protected string IniNameOverride { get; set; }
 
         public T FindChild<T>(string childName, StringComparison comparisonType = StringComparison.Ordinal, bool optional = false, bool recursive = true) where T : XNAControl
-            => ClientGUI.Extensions.XNAControlExtensions.FindChild<T>(this, childName, comparisonType, optional, recursive);
+        {
+            T child = ClientGUI.Extensions.XNAControlExtensions.FindChild<T>(this, childName, comparisonType, optional: true, recursive);
+
+            if (child == null && !optional)
+            {
+                throw new INIConfigException($"Window {Name} requires a control named {childName}, but " +
+                    (ConfigIni == null ? $"there is no {Name}.ini. " : $"{ConfigIni.FilePath} does not define it. ") +
+                    "If you have updated the client, run the migration tool to update the INI files.");
+            }
+
+            return child;
+        }
 
         public List<T> FindChildrenStartWith<T>(string prefix, StringComparison comparisonType = StringComparison.Ordinal, bool recursive = true) where T : XNAControl
             => ClientGUI.Extensions.XNAControlExtensions.FindChildrenStartWith<T>(this, prefix, comparisonType, recursive);
