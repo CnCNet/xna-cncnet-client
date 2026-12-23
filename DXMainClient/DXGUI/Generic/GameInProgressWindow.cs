@@ -71,6 +71,9 @@ namespace DTAClient.DXGUI
             window.AddChild(explanation);
             explanation.CenterOnParent();
 
+            // The window has read its INI file when it was added, before the label was.
+            INILayout.ReadFromContainingWindow(explanation);
+
             base.Initialize();
 
             // The window is centered before the overlay reads its INI file, so that expressions there see

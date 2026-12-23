@@ -298,12 +298,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             mapSharingConfirmationPanel = new MapSharingConfirmationPanel(WindowManager);
             MapPreviewBox.AddChild(mapSharingConfirmationPanel);
+            ReadINIForControl(mapSharingConfirmationPanel);
             mapSharingConfirmationPanel.MapDownloadConfirmed += MapSharingConfirmationPanel_MapDownloadConfirmed;
 
             WindowManager.AddAndInitializeControl(gameBroadcastTimer);
 
             globalContextMenu = new GlobalContextMenu(WindowManager, connectionManager, cncnetUserData, pmWindow);
             AddChild(globalContextMenu);
+            ReadINIForControl(globalContextMenu);
 
             MultiplayerNameRightClicked += MultiplayerName_RightClick;
 

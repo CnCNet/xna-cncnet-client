@@ -107,8 +107,18 @@ namespace ClientGUI
 
         /// <summary>
         /// Applies the section of the window's INI file that is named like the control.
+        /// Does nothing if the window found no INI file.
         /// </summary>
-        protected void ReadINIForControl(XNAControl control) => CreateINIAttributeReader().ReadSection(control);
+        /// <remarks>
+        /// Controls outside the window's class reach it through <see cref="INILayout.ReadFromContainingWindow"/>.
+        /// </remarks>
+        protected internal void ReadINIForControl(XNAControl control)
+        {
+            if (ConfigIni == null)
+                return;
+
+            CreateINIAttributeReader().ReadSection(control);
+        }
 
         private INIAttributeReader CreateINIAttributeReader() => new INIAttributeReader(this, ConfigIni, Disable);
     }

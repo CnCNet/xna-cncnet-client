@@ -175,6 +175,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     0, 0);
 
                 PlayerOptionsPanel.AddChild(indicatorPlayerReady);
+                ReadINIForControl(indicatorPlayerReady);
 
                 StatusIndicators[i] = indicatorPlayerReady;
 

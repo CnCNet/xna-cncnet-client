@@ -127,10 +127,12 @@ namespace ClientGUI
         /// </summary>
         /// <remarks>
         /// Unlike <see cref="INItializableWindow"/>'s ReadINIForControl, which reads the section of the
-        /// given control only, this method reads the whole tree of the control.
+        /// given control only, this method reads the whole tree of the control. Controls outside the
+        /// window's class, such as a panel that builds controls later, reach it through
+        /// <see cref="INILayout.ReadFromContainingWindow"/>.
         /// </remarks>
         /// <param name="control">The control. It must be in the window's tree.</param>
-        protected void ReadINIForControl(XNAControl control)
+        protected internal void ReadINIForControl(XNAControl control)
         {
             if (ThemeIni == null)
                 return;

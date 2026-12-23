@@ -738,6 +738,19 @@ $X=getRight(btnOptions) + 10
 $Y=getY(btnOptions)
 ```
 
+### Controls That the Code Builds Later
+
+Some controls are built after their window has read its INI file. Since 3.0.1, they read their sections from that file when they are built. In an `INItializableWindow` a control reads its own section; in other windows it reads its section and those of its descendants.
+
+- `btnChangeTunnel` in `GameLoadingLobby.ini`, or `GenericWindow.ini`.
+- `icon<name>Filter`, `lbl<name>Filter` and `dd<name>Filter` in `CnCNetLobby.ini`, when the game filters are first opened. `<name>` is the name of the game lobby check box or drop-down, for example `ddchkShortGameFilter`.
+- `mapContextMenu`, `searchContextMenu` and `loadSaveGameOptionsMenu` in the INI files of the game lobbies.
+- `playerStatusIndicator0` to `playerStatusIndicator7` in `CnCNetGameLobby.ini` and `LANGameLobby.ini`.
+- `MapSharingConfirmationPanel` and `GlobalContextMenu` in `CnCNetGameLobby.ini`.
+- `lblGameInProgress` in `GameInProgressWindow.ini`, or `GenericWindow.ini`.
+
+Other sections of the window cannot name these controls in expressions or `$CC` keys, because the controls do not exist yet. The sections of the game filters can name every filter: they are read one filter after the other, in each the icon first, then the label and the drop-down. An error in the sections of the game filters shows when the filters are first opened. Controls that the code builds again each time the data changes, such as list items and the option icons of the game information panel, read no INI file.
+
 ## Window Properties
 
 Children of [XNAWindow](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientGUI/XNAWindow.cs) that define their own properties.

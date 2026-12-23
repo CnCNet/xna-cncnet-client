@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 
 using ClientCore;
 
+using ClientGUI.Extensions;
+
 using Rampastring.Tools;
 using Rampastring.XNAUI.XNAControls;
 
@@ -13,7 +15,8 @@ namespace ClientGUI;
 
 /// <summary>
 /// Reads INI layouts for the controls that no window reads them for: panels that are added to the
-/// window manager on their own, such as the top bar and the notification boxes.
+/// window manager on their own, such as the top bar and the notification boxes, and controls that
+/// code adds to a window after the window has read its INI file.
 /// </summary>
 public static class INILayout
 {
@@ -71,6 +74,31 @@ public static class INILayout
         reader.ReadLateAttributes(control);
 
         return true;
+    }
+
+    /// <summary>
+    /// Reads the INI file of the window that contains a control, for a control that code has added after
+    /// the window read that file, such as a control that is built when a panel is first shown.
+    /// </summary>
+    /// <remarks>
+    /// The window is the nearest ancestor that is an <see cref="XNAWindow"/> or an <see cref="INItializableWindow"/>,
+    /// and the method calls its ReadINIForControl. A classic window reads the sections of the control and of its
+    /// descendants in both passes, the second one only if it read its own INI file. An INItializableWindow applies the
+    /// section of the control only. If the control is in no such window, or the window has read no INI file,
+    /// nothing changes.
+    /// </remarks>
+    /// <param name="control">The control. It must be in the tree of the window already.</param>
+    public static void ReadFromContainingWindow(XNAControl control)
+    {
+        switch (control.FindParentWindow())
+        {
+            case XNAWindow window:
+                window.ReadINIForControl(control);
+                break;
+            case INItializableWindow window:
+                window.ReadINIForControl(control);
+                break;
+        }
     }
 
     /// <summary>

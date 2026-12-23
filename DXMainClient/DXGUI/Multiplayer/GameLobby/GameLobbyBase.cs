@@ -332,6 +332,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 selectAction: ShowInFolder);
 
             AddChild(mapContextMenu);
+            ReadINIForControl(mapContextMenu);
 
             XNAPanel rankHeader = new XNAPanel(WindowManager);
             rankHeader.BackgroundTexture = AssetLoader.LoadTexture("rank.png");
@@ -397,6 +398,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             searchAllGameModes = UserINISettings.Instance.SearchAllGameModes.Value;
 
             AddChild(searchContextMenu);
+            ReadINIForControl(searchContextMenu);
 
 
             btnPickRandomMap = FindChild<XNAClientButton>(nameof(btnPickRandomMap));
@@ -467,6 +469,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     loadSaveGameOptionsMenu.Open(GetCursorPoint());
 
                 AddChild(loadSaveGameOptionsMenu);
+                ReadINIForControl(loadSaveGameOptionsMenu);
                 AddChild(loadOrSaveGameOptionPresetWindow);
             }
         }
