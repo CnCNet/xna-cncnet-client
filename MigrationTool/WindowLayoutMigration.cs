@@ -49,6 +49,7 @@ internal sealed class WindowLayoutMigration
     private const string IniSystem = "INISystem";
     private const string BasedOn = nameof(BasedOn);
     private const string ThemeDir = "$THEME_DIR$";
+    private const string ValuePattern = @"[ \t]*=(?:[ \t]*\$\$\$TextBlockBegin\$\$\$[\s\S]*?\$\$\$TextBlockEnd\$\$\$)?.*";
 
     /// <summary>
     /// Keys of the default layouts that name an old translation key, with the attributes that they belong to.
@@ -862,7 +863,7 @@ internal sealed class WindowLayoutMigration
     /// <param name="isChanged">Whether an INI file has been changing the translated text.</param>
     private static string CopyTranslation(string text, string oldKey, string newKey, FileInfo file, bool isChanged)
     {
-        Match oldLine = Regex.Match(text, $@"^{Regex.Escape(oldKey)}(?<value>[ \t]*=.*)", RegexOptions.Multiline);
+        Match oldLine = Regex.Match(text, $@"^{Regex.Escape(oldKey)}(?<value>{ValuePattern})", RegexOptions.Multiline);
 
         if (!oldLine.Success)
             return text;
@@ -870,7 +871,7 @@ internal sealed class WindowLayoutMigration
         Logger.Log($"Update {file.FullName}: Copy {oldKey} to {newKey}");
 
         string newLine = newKey + oldLine.Groups["value"].Value;
-        Match existingLine = Regex.Match(text, $@"^{Regex.Escape(newKey)}[ \t]*=.*", RegexOptions.Multiline);
+        Match existingLine = Regex.Match(text, $@"^{Regex.Escape(newKey)}{ValuePattern}", RegexOptions.Multiline);
 
         if (isChanged)
             Logger.Log($"WARNING: {newKey} is also used by themes with another text. If the translation doesn't fit, set the key in the translation of the theme.");
