@@ -1038,6 +1038,9 @@ AllowedCustomGameModes=Standard,Custom Map ; comma-separated list of strings,
 [Settings]
 ReplaySupport=false            ; boolean, enables replay recording and playback for packages with a compatible spawner.
                                ; The current implementation targets RA2/YR and is off by default.
+                               ; Set it before you run the migration tool. To enable it later, add the keys of the sections
+                               ; marked with `?ReplaySupport=true` in GameLoadingWindow.ini and OptionsWindow.ini of
+                               ; MigrationTool/Layouts to your files, without this suffix.
 ReplaysDirectory=Replays       ; string,  directory, relative to the game directory, that replays are
                                ; recorded into and listed from.
 ReplayFileExtension=yrrp       ; string,  file extension of replay files, without a leading dot.

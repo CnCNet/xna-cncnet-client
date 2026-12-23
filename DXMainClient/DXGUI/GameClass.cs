@@ -3,6 +3,7 @@ using ClientGUI;
 using ClientGUI.IME;
 using DTAClient.Domain;
 using DTAClient.DXGUI.Generic;
+using DTAClient.DXGUI.Generic.LoadGamePanels;
 using ClientCore.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
@@ -455,6 +456,7 @@ namespace DTAClient.DXGUI
                             .AddTransientXnaControl<XNAClientCheckBox>()
                             .AddTransientXnaControl<XNAClientDropDown>()
                             .AddTransientXnaControl<XNAClientScrollPanel>()
+                            .AddTransientXnaControl<XNAClientTabControl>()
                             .AddTransientXnaControl<XNALinkButton>()
                             .AddTransientXnaControl<XNAExtraPanel>()
                             .AddTransientXnaControl<XNACheckBox>()
@@ -476,6 +478,7 @@ namespace DTAClient.DXGUI
                             .AddTransientXnaControl<GameLobbyDropDown>()
                             .AddTransientXnaControl<CampaignCheckBox>()
                             .AddTransientXnaControl<CampaignDropDown>()
+                            .AddTransientXnaControl<ReplaysPanel>()
                             .AddTransientXnaControl<SettingCheckBox>()
                             .AddTransientXnaControl<SettingDropDown>()
                             .AddTransientXnaControl<FileSettingCheckBox>()
