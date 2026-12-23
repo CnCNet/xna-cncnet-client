@@ -9,9 +9,6 @@
         public const int EMPTY_SPACE_TOP = 6;
         public const int EMPTY_SPACE_BOTTOM = 6;
 
-        public const int CONTROL_VERTICAL_MARGIN = 6;
-        public const int CONTROL_HORIZONTAL_MARGIN = 6;
-
         public const int BUTTON_HEIGHT = 23;
         public const int BUTTON_WIDTH_75 = 75;
         public const int BUTTON_WIDTH_78 = 78;

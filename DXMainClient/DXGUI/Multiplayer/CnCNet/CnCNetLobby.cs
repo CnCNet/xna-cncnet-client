@@ -596,7 +596,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             gameCreationPanel = new DarkeningPanel(WindowManager);
             AddChild(gameCreationPanel);
 
-            GameCreationWindow gcw = new GameCreationWindow(WindowManager, tunnelHandler);
+            GameCreationWindow gcw = new GameCreationWindow(WindowManager);
             gameCreationPanel.AddChild(gcw);
             gameCreationPanel.Tag = gcw;
             gcw.Cancelled += Gcw_Cancelled;

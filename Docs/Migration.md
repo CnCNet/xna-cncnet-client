@@ -37,6 +37,8 @@ This document lists all the breaking changes and how to address them. Each secti
   - `ChoiceNotificationBox`, which hasn't been reading any INI file, so its new file needs no `BasedOn`
   - `CnCNetLoginWindow`
   - `ExtrasWindow`
+  - `GameCreationWindow`
+  - `GameCreationWindow_Advanced`
   - `GameInProgressWindow`
   - `GameLoadingLobby`
   - `GameLoadingWindow`
