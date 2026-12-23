@@ -986,7 +986,7 @@ internal sealed class WindowLayoutMigration
     /// <summary>
     /// Renames [ExtraControls] to [$ExtraControls] in the specified files and in the files that they are based on.
     /// The section is only removed from files that already have the new one, because its controls are the ones that
-    /// other windows have been using.
+    /// other windows have been using. Panels that only show a texture become extra panels, which let clicks through.
     /// </summary>
     private static void RenameExtraControls(IEnumerable<FileInfo> files, DirectoryInfo resourcesDir)
     {
@@ -1013,10 +1013,37 @@ internal sealed class WindowLayoutMigration
             }
         }
 
-        foreach (IniFile iniFile in iniFiles.Where(iniFile => iniFile.SectionExists(OldExtraControls)))
+        foreach (IniFile iniFile in iniFiles)
         {
-            Logger.Log($"Update {iniFile.FilePath}: Replace [{OldExtraControls}] with [{NewExtraControls}]");
-            iniFile.RemoveSection(OldExtraControls);
+            // Other panels take the clicks on the controls that they cover, and all windows have these panels now
+            List<KeyValuePair<string, string>> framePanels = GetKeys(iniFile, NewExtraControls)
+                .Where(kvp => kvp.Value.EndsWith(":XNAPanel", StringComparison.Ordinal))
+                .Where(kvp => !GetPanelKeys(iniFiles, kvp.Value.Split(':')[0]).Any(key => IsControlKey(key) || key == "$LeftClickAction"))
+                .ToList();
+
+            foreach (KeyValuePair<string, string> kvp in framePanels)
+            {
+                string name = kvp.Value.Split(':')[0];
+
+                if (!GetPanelKeys(GetBaseInis(iniFile).Append(iniFile), name).Contains("DrawBorders"))
+                    iniFile.SetStringValue(name, "DrawBorders", "true");
+
+                iniFile.SetStringValue(NewExtraControls, kvp.Key, $"{name}:XNAExtraPanel");
+            }
+
+            if (framePanels.Count > 0)
+                Logger.Log($"Update {iniFile.FilePath}: Let clicks through the panels in [{NewExtraControls}]");
+
+            if (iniFile.SectionExists(OldExtraControls))
+            {
+                Logger.Log($"Update {iniFile.FilePath}: Replace [{OldExtraControls}] with [{NewExtraControls}]");
+                iniFile.RemoveSection(OldExtraControls);
+            }
+            else if (framePanels.Count == 0)
+            {
+                continue;
+            }
+
             WriteIniFile(iniFile);
         }
 
@@ -1037,6 +1064,14 @@ internal sealed class WindowLayoutMigration
             => FindBaseFiles(iniFile, resourcesDir)
                 .Select(file => iniFiles.First(baseIni => pathComparer.Equals(baseIni.FilePath, file.FullName)))
                 .SelectMany(baseIni => GetBaseInis(baseIni).Append(baseIni));
+
+        static List<string> GetPanelKeys(IEnumerable<IniFile> inis, string name)
+        {
+            List<KeyValuePair<string, string>> keys = inis.SelectMany(ini => GetKeys(ini, name)).ToList();
+            IEnumerable<string> baseSections = keys.Where(kvp => kvp.Key == BaseSection).Select(kvp => kvp.Value);
+
+            return keys.Concat(baseSections.SelectMany(section => inis.SelectMany(ini => GetKeys(ini, section)))).Select(kvp => kvp.Key).ToList();
+        }
     }
 
     /// <summary>

@@ -28,6 +28,7 @@ This document lists all the breaking changes and how to address them. Each secti
     $BaseSection=GenericWindow ; only if `GenericWindow.ini` has no section for this window
     ```
   - Rename the `[ExtraControls]` section to `[$ExtraControls]` and add `$CC` to its keys, also in `GenericWindow.ini` and other files that windows are based on. If a file already has both sections, just remove `[ExtraControls]`. All windows then use the controls in `[$ExtraControls]`.
+  - Use `XNAExtraPanel` instead of `XNAPanel` for the window frame in `[$ExtraControls]`. An `XNAPanel` takes the clicks on the buttons that it covers. An `XNAExtraPanel` has no borders unless you add `DrawBorders=true`.
   - In `OptionsWindow.ini`, move the keys of sections like `[GameOptionsPanelExtraControls]` to the section of the panel (`[GameOptionsPanel]`) and add `$CC` to them. The client used to draw these controls behind the others. If one overlaps with another control, give it a negative `DrawOrder`.
   - If you change the size of a button but not its textures, add `IdleTexture` and `HoverTexture`. The client now picks the default textures by the size in the INI file.
   - A button with `Size=0,0` gets the size of its texture now. Use `Visible=false` to hide it.
