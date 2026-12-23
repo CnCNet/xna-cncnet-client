@@ -122,10 +122,6 @@ namespace ClientGUI
         {
             ConfigIni = new CCIniFile(configIniPath);
 
-            if (Parser.Instance == null)
-                _ = new Parser(WindowManager); // Note: Parser.Instance will be set by calling new Parser()
-
-            Parser.Instance.SetPrimaryControl(this);
             ReadINIForControl(this);
             ReadLateAttributesForControl(this);
 
@@ -186,6 +182,9 @@ namespace ClientGUI
             if (section == null)
                 return;
 
+            if (Parser.Instance == null)
+                _ = new Parser(WindowManager); // Note: Parser.Instance will be set by calling new Parser()
+
             Parser.Instance.SetPrimaryControl(this);
 
             // shorthand for localization function
@@ -205,7 +204,7 @@ namespace ClientGUI
                     else
                         InitializeChildControl(CreateChildControl(control, kvp.Value));
 
-                    // The child control might have created another window
+                    // The child may have created a window that has been reading its own INI file
                     Parser.Instance.SetPrimaryControl(this);
                 }
                 else if (kvp.Key == "$X")
