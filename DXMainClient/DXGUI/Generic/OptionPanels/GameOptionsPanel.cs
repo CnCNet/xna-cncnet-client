@@ -18,7 +18,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
         private const string TEXT_BACKGROUND_COLOR_BLACK = "12";
         private const int MAX_SCROLL_RATE = 6;
 
-        public GameOptionsPanel(WindowManager windowManager, UserINISettings iniSettings, XNAControl topBar)
+        public GameOptionsPanel(WindowManager windowManager, UserINISettings iniSettings, TopBar topBar)
             : base(windowManager, iniSettings)
         {
             this.topBar = topBar;
@@ -35,7 +35,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
         private XNAClientCheckBox chkShowHiddenObjects;
         private XNAClientCheckBox chkRecordReplays;
 
-        private XNAControl topBar;
+        private readonly TopBar topBar;
 
         private XNATextBox tbPlayerName;
 

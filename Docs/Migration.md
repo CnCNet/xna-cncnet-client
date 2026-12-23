@@ -28,6 +28,7 @@ This document lists all the breaking changes and how to address them. Each secti
     $BaseSection=GenericWindow ; only if `GenericWindow.ini` has no section for this window
     ```
   - Rename the `[ExtraControls]` section to `[$ExtraControls]` and add `$CC` to its keys. In `GenericWindow.ini` and in other files that several windows are based on, keep the old section as well, because the other windows still use it. If your `GenericWindow.ini` already has both, these windows switch to the controls in `[$ExtraControls]`.
+  - In `OptionsWindow.ini`, move the keys of sections like `[GameOptionsPanelExtraControls]` to the section of the panel (`[GameOptionsPanel]`) and add `$CC` to them. The client used to draw these controls behind the others. If one overlaps with another control, give it a negative `DrawOrder`.
   - If you change the size of a button but not its textures, add `IdleTexture` and `HoverTexture`. The client now picks the default textures by the size in the INI file.
   - In translation files, copy the texts of the controls to `INI:Controls:<window>:<control>:Text`. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`.
 
@@ -49,6 +50,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - `MainMenu`
   - `ManualUpdateQueryWindow`
   - `MessageBox`
+  - `OptionsWindow`
   - `PasswordRequestWindow`
   - `PrivacyNotification`
   - `PrivateMessageNotificationBox`, which hasn't been reading any INI file, so its new file needs no `BasedOn`

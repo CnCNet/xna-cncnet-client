@@ -528,7 +528,12 @@ Use this control type for game lobby dropdowns in `GameLobbyBase.ini`. Inherits 
 
 #### XNAOptionsPanel Controls
 
-Following controls are only available as children of `XNAOptionsPanel` and derived controls. These currently use basic control properties only.
+Following controls save their value to the settings INI file. They only work in the panels of `OptionsWindow.ini` and in `CampaignSelector.ini`. Add them with a `$CC` key to the section of the panel or window:
+
+```ini
+[GameOptionsPanel]
+$CCExtra0=chkExample:SettingCheckBox
+```
 
 ##### [SettingCheckBox](https://github.com/CnCNet/xna-cncnet-client/blob/develop/DTAConfig/Settings/SettingCheckBox.cs)
 

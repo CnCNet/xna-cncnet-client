@@ -632,7 +632,6 @@ namespace DTAClient.DXGUI.Generic
             })
                 DarkeningPanel.AddAndInitializeWithControl(WindowManager, control);
 
-            optionsWindow.SetTopBar(topBar);
             DarkeningPanel.AddAndInitializeWithControl(WindowManager, optionsWindow);
             WindowManager.AddAndInitializeControl(privateMessagingPanel);
             privateMessagingPanel.AddChild(privateMessagingWindow);

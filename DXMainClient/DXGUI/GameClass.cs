@@ -1,34 +1,41 @@
-using ClientCore;
-using ClientGUI;
-using ClientGUI.IME;
-using DTAClient.Domain;
-using DTAClient.DXGUI.Generic;
-using DTAClient.DXGUI.Generic.LoadGamePanels;
-using ClientCore.Extensions;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Content;
-using Microsoft.Xna.Framework.Graphics;
-using Rampastring.Tools;
-using Rampastring.XNAUI;
 using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
+
+using ClientCore;
+using ClientCore.Display;
+using ClientCore.Extensions;
+using ClientCore.Launch;
+
+using ClientGUI;
+using ClientGUI.IME;
+using ClientGUI.Settings;
+
+using DTAClient.Domain;
 using DTAClient.Domain.Multiplayer;
 using DTAClient.Domain.Multiplayer.CnCNet;
 using DTAClient.DXGUI.Campaign;
+using DTAClient.DXGUI.Generic;
+using DTAClient.DXGUI.Generic.LoadGamePanels;
+using DTAClient.DXGUI.Generic.OptionPanels;
 using DTAClient.DXGUI.Multiplayer;
 using DTAClient.DXGUI.Multiplayer.CnCNet;
 using DTAClient.DXGUI.Multiplayer.GameLobby;
 using DTAClient.Online;
-using ClientGUI.Settings;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
+using Microsoft.Xna.Framework.Graphics;
+
+using Rampastring.Tools;
+using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
+
 using MainMenu = DTAClient.DXGUI.Generic.MainMenu;
-using System.Threading.Tasks;
-using ClientCore.Display;
-using ClientCore.Launch;
 
 
 #if WINFORMS
@@ -412,6 +419,7 @@ namespace DTAClient.DXGUI
                         services
                             .AddSingleton<ServiceProvider>()
                             .AddSingleton(windowManager)
+                            .AddSingleton(_ => UserINISettings.Instance)
                             .AddSingleton(GraphicsDevice)
                             .AddSingleton<GameCollection>()
                             .AddSingleton<CnCNetUserData>()
@@ -455,6 +463,7 @@ namespace DTAClient.DXGUI
                             .AddTransientXnaControl<XNAClientButton>()
                             .AddTransientXnaControl<XNAClientCheckBox>()
                             .AddTransientXnaControl<XNAClientDropDown>()
+                            .AddTransientXnaControl<XNAClientPreferredItemDropDown>()
                             .AddTransientXnaControl<XNAClientScrollPanel>()
                             .AddTransientXnaControl<XNAClientTabControl>()
                             .AddTransientXnaControl<XNALinkButton>()
@@ -484,7 +493,14 @@ namespace DTAClient.DXGUI
                             .AddTransientXnaControl<SettingCheckBox>()
                             .AddTransientXnaControl<SettingDropDown>()
                             .AddTransientXnaControl<FileSettingCheckBox>()
-                            .AddTransientXnaControl<FileSettingDropDown>();
+                            .AddTransientXnaControl<FileSettingDropDown>()
+                            .AddTransientXnaControl<DisplayOptionsPanel>()
+                            .AddTransientXnaControl<AudioOptionsPanel>()
+                            .AddTransientXnaControl<GameOptionsPanel>()
+                            .AddTransientXnaControl<CnCNetOptionsPanel>()
+                            .AddTransientXnaControl<StorageOptionsPanel>()
+                            .AddTransientXnaControl<UpdaterOptionsPanel>()
+                            .AddTransientXnaControl<ComponentsPanel>();
                     }
                 )
                 .Build();
