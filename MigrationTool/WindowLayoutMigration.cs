@@ -1124,16 +1124,32 @@ internal sealed class WindowLayoutMigration
     private IniFile ReadWithBaseInis(FileInfo file, DirectoryInfo themeDir) => new CCIniFile(file.FullName, themeDir.FullName, resourcesDir.FullName);
 
     /// <summary>
-    /// Finds the files that an INI file is based on. Every theme can have its own copy of a file in $THEME_DIR$.
+    /// Finds the files that an INI file is based on. For a file in the Resources folder, $THEME_DIR$ can be any theme.
     /// </summary>
     private static List<FileInfo> FindBaseFiles(IniFile iniFile, DirectoryInfo resourcesDir)
-        => iniFile.GetStringValue(IniSystem, BasedOn, string.Empty)
+    {
+        DirectoryInfo directory = new FileInfo(iniFile.FilePath).Directory!;
+        bool isThemeFile = !pathComparer.Equals(directory.FullName, GetFile(resourcesDir, GenericWindowIni).DirectoryName);
+
+        return iniFile.GetStringValue(IniSystem, BasedOn, string.Empty)
             .Split([','], StringSplitOptions.RemoveEmptyEntries)
-            .SelectMany(basedOn => basedOn.Contains(ThemeDir)
-                ? FindFiles(resourcesDir, Path.GetFileName(basedOn.Replace('\\', '/')))
-                : [GetFile(new FileInfo(iniFile.FilePath).Directory!, basedOn)])
+            .SelectMany(GetFiles)
             .Where(file => file.Exists && !pathComparer.Equals(file.FullName, iniFile.FilePath))
             .ToList();
+
+        IEnumerable<FileInfo> GetFiles(string basedOn)
+        {
+            if (!basedOn.Contains(ThemeDir))
+                return [GetFile(directory, basedOn)];
+
+            if (!isThemeFile)
+                return FindFiles(resourcesDir, Path.GetFileName(basedOn.Replace('\\', '/')));
+
+            string relativePath = basedOn.Replace(ThemeDir, ".");
+
+            return [GetFile(directory, relativePath), GetFile(resourcesDir, relativePath)];
+        }
+    }
 
     private static List<KeyValuePair<string, string>> GetKeys(IniFile iniFile, string section)
         => iniFile.GetSection(section)?.Keys ?? [];
