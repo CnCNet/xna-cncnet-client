@@ -148,7 +148,7 @@ HeaderHeight=                    ; integer,        the height of every column he
                                  ;                 Defaults to the height of the tallest header.
 ColumnX=                         ; string:integer, the column definition. `string` is a column header text. 
                                  ;                 `integer` is a column width in pixels. `X` is an any text.
-ListBoxYAttribute:Attrname=Value ; string,         allows setting list box attributes. `Attrname` is column attribute.
+ListBoxY:AttributeAttrname=Value ; string,         allows setting list box attributes. `Attrname` is column attribute.
                                  ;                 `Value` is column attribute value.
 ```
 
@@ -1045,7 +1045,8 @@ ReplaySupport=false            ; boolean, enables replay recording and playback 
                                ; The current implementation targets RA2/YR and is off by default.
                                ; Set it before you run the migration tool. To enable it later, add the keys of the sections
                                ; marked with `?ReplaySupport=true` in GameLoadingWindow.ini and OptionsWindow.ini of
-                               ; MigrationTool/Layouts to your files, without this suffix.
+                               ; MigrationTool/Layouts to your files, without this suffix. Insert the `$CC` keys in
+                               ; the order of their numbers.
 ReplaysDirectory=Replays       ; string,  directory, relative to the game directory, that replays are
                                ; recorded into and listed from.
 ReplayFileExtension=yrrp       ; string,  file extension of replay files, without a leading dot.

@@ -30,7 +30,18 @@ This document lists all the breaking changes and how to address them. Each secti
   - Rename the `[ExtraControls]` section to `[$ExtraControls]` and add `$CC` to its keys, also in `GenericWindow.ini` and other files that windows are based on. If a file already has both sections, just remove `[ExtraControls]`. All windows then use the controls in `[$ExtraControls]`.
   - In `OptionsWindow.ini`, move the keys of sections like `[GameOptionsPanelExtraControls]` to the section of the panel (`[GameOptionsPanel]`) and add `$CC` to them. The client used to draw these controls behind the others. If one overlaps with another control, give it a negative `DrawOrder`.
   - If you change the size of a button but not its textures, add `IdleTexture` and `HoverTexture`. The client now picks the default textures by the size in the INI file.
-  - In translation files, copy the texts of the controls to `INI:Controls:<window>:<control>:Text`. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`.
+  - A button with `Size=0,0` gets the size of its texture now. Use `Visible=false` to hide it.
+  - In translation files, copy the texts of the controls to `INI:Controls:<parent control>:<control>:Text` and their tool tips to `INI:Controls:<parent control>:<control>:ToolTip`. The parent is the window or the panel whose section has the `$CC` key of the control. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`, and `Client:DTAConfig:ForceUpdate` becomes `INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Text`. The layouts name the old keys in `$OldTranslationKey` and `$OldToolTipTranslationKey`.
+
+  The `Migration Tool` can't keep the following keys working:
+  - `Size`, `Width` and `Height` of check boxes. A check box always has the size of its text and texture now.
+  - `Padding` of a window. It only moves the controls whose `$CC` keys come before it, and the tool puts it before all of them.
+  - Sections for the parts of a list, like `[lbGameList_lb0]` or `[btnScrollUp]`. Use keys like `ListBox0:AttributeDrawMode=Centered` in the section of the list, and replace the texture files of the scroll bar.
+  - Sections for the controls of `LANGameCreationWindow` (`lblDescription`, `btnNewGame`, `btnLoadGame` and `btnCancel`) in `LANLobby.ini`. Copy the keys that you need to `LANGameCreationWindow.ini`, but keep `[btnNewGame]` in `LANLobby.ini`. The lobby has a button with the same name.
+  - The place of a centered label whose text you have changed but not its location. It's centered with the new text now, not with the default one.
+  - `DistanceFromBottomBorder` and `FillHeight` of the tunnel list and the controls above it in `GameCreationWindow` and `TunnelSelectionWindow`, and of the text in `PasswordRequestWindow`. The height of these windows depends on these controls. If you need the keys, set `Size` of the window.
+
+  If you change `ReplaySupport` or `ClientGameType` in `ClientDefinitions.ini` later, the windows can need other controls. Add the keys of the sections marked with this setting in the layouts, for example `[GameLoadingWindow?ReplaySupport=true]`, to the sections without the suffix. They replace existing keys for the same property. Insert `$CC` keys in the order of their numbers, because a control can only refer to controls that come before it.
 
   This affects the following windows:
   - `CampaignSelector`
