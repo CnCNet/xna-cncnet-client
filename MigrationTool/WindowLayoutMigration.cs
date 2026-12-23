@@ -273,7 +273,8 @@ internal sealed class WindowLayoutMigration
             foreach (KeyValuePair<string, string> oldKey in oldKeys)
                 changedAttributes.Add((controlName, oldKey.Key));
 
-            AddKeys(updatedIni, controlName, MergeKeys(controlName, AddDefaultTextures(controlName, oldKeys), oldKeys, oldIni));
+            AddKeys(updatedIni, controlName, MergeKeys(controlName, AddDefaultTextures(controlName, oldKeys), oldKeys, oldIni)
+                .Select(kvp => oldKeys.Contains(kvp) && !windowIni.KeyExists(controlName, kvp.Key) ? ConvertInheritedKey(kvp) : kvp));
         }
 
         foreach (string section in windowIni.GetSections().Where(name => !updatedIni.SectionExists(name)))
@@ -317,6 +318,24 @@ internal sealed class WindowLayoutMigration
         }
 
         return keys;
+    }
+
+    /// <summary>
+    /// Converts keys that depend on other keys of the control to expressions. The client reads keys that a section
+    /// inherits before the default values that the section adds, so the expressions have to replace their results.
+    /// </summary>
+    private static KeyValuePair<string, string> ConvertInheritedKey(KeyValuePair<string, string> kvp)
+    {
+        string distance = kvp.Value.StartsWith("-", StringComparison.Ordinal) ? $"+ {kvp.Value.Substring(1)}" : $"- {kvp.Value}";
+
+        return kvp.Key switch
+        {
+            "DistanceFromRightBorder" => new("$X", $"getWidth($ParentControl) - getWidth($Self) {distance}"),
+            "DistanceFromBottomBorder" => new("$Y", $"getHeight($ParentControl) - getHeight($Self) {distance}"),
+            "FillWidth" => new("$Width", $"getWidth($ParentControl) - getX($Self) {distance}"),
+            "FillHeight" => new("$Height", $"getHeight($ParentControl) - getY($Self) {distance}"),
+            _ => kvp
+        };
     }
 
     /// <summary>
