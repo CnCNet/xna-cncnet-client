@@ -9,9 +9,9 @@ namespace ClientGUI;
 /// </summary>
 /// <remarks>
 /// Supported for child controls declared with <c>$CC</c>, in <see cref="INItializableWindow"/> as well as in
-/// classic windows (<see cref="XNAWindow"/>) and options panels: the INI reader reads the section of each
-/// sub-control and initializes it after the composite control. A composite control that the code builds
-/// does not get this.
+/// classic windows (<see cref="XNAWindow"/>), options panels and panels that read their own INI file through
+/// <see cref="INILayout"/>: the INI reader reads the section of each sub-control and initializes it after the
+/// composite control. A composite control that the code builds does not get this.
 /// </remarks>
 public interface ICompositeControl
 {

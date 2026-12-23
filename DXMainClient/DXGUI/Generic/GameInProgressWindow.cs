@@ -53,6 +53,9 @@ namespace DTAClient.DXGUI
             DrawBorders = false;
             ClientRectangle = new Rectangle(0, 0, WindowManager.RenderResolutionX, WindowManager.RenderResolutionY);
 
+            // The window in the middle reads GameInProgressWindow.ini, so the overlay has a name of its own.
+            Name = "GameInProgressOverlay";
+
             XNAWindow window = new XNAWindow(WindowManager);
 
             window.Name = "GameInProgressWindow";
@@ -60,18 +63,24 @@ namespace DTAClient.DXGUI
             window.ClientRectangle = new Rectangle(0, 0, 200, 100);
 
             XNALabel explanation = new XNALabel(WindowManager);
+            explanation.Name = "lblGameInProgress";
             explanation.Text = "A game is in progress.".L10N("Client:Main:GameInProgress");
 
             AddChild(window);
 
             window.AddChild(explanation);
+            explanation.CenterOnParent();
 
             base.Initialize();
 
+            // The window is centered before the overlay reads its INI file, so that expressions there see
+            // the window where it is shown, and again below, in case the file has resized the overlay.
+            window.CenterOnParent();
+
+            INILayout.Apply(this);
+
             GameSessionManager.GameStarted += SharedUILogic_GameProcessStarted;
             GameSessionManager.GameExited += SharedUILogic_GameProcessExited;
-
-            explanation.CenterOnParent();
 
             window.CenterOnParent();
 

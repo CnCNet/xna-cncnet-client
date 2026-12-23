@@ -751,6 +751,33 @@ RandomBackgroundTextures=  ; comma-separated list of strings,
                            ; paths of files to use randomly as BackgroundTexture
 ```
 
+### Panels Outside Windows
+
+Since 3.0.1, these panels read an INI file of their own, from the theme folder or the `Resources` folder, with basic and dynamic control properties. The client ships none of these files. There is no `[ExtraControls]` section and no `GenericWindow.ini` fallback; use `$CC` keys to add controls.
+
+```ini
+; TopBar.ini
+[TopBar]                         ; controls: btnMainButton, btnCnCNetLobby, btnPrivateMessages, btnOptions,
+                                 ; btnLogout, lblTime, lblDate, lblConnectionStatus, and with
+                                 ; DisplayPlayerCountInTopBar=true also lblCnCNetStatus, lblCnCNetPlayerCount
+
+; ChoiceNotificationBox.ini
+[ChoiceNotificationBox]          ; the game invitation box, read when an invitation arrives
+                                 ; controls: lblHeader, gameIconPanel, lblSender, lblChoiceText,
+                                 ; affirmativeButton, negativeButton
+
+; PrivateMessageNotificationBox.ini
+[PrivateMessageNotificationBox]  ; controls: lblHeader, linePanel, lblHint, gameIconPanel, lblSender, lblMessage
+
+; GameInProgressOverlay.ini
+[GameInProgressOverlay]          ; contains the GameInProgressWindow window, which reads its own file
+```
+
+- These panels have no parent, so their own sections cannot use `$ParentControl`. Use `RESOLUTION_WIDTH` and `RESOLUTION_HEIGHT` instead.
+- The top bar and both boxes slide in from above the screen, so `Y` and `$Y` in their own sections have no effect.
+- The top bar centers `lblConnectionStatus` each time the status changes, unless the label has a `TextAnchor`. Such a label needs an `AnchorPoint` too.
+- The code sets the texts of the time, date, status, sender and message labels, and the background of `gameIconPanel`, at run time.
+
 ## [CampaignSelector](https://github.com/CnCNet/xna-cncnet-client/blob/develop/DXMainClient/DXGUI/Campaign/CampaignSelector.cs)
 
 ### Mission Properties

@@ -27,8 +27,9 @@ namespace ClientGUI;
 /// creates a new child, even if one with the same name exists already.
 /// </para>
 /// <para>
-/// Classic windows (<see cref="XNAWindow"/>) and options panels have already read the plain keys of their
-/// controls when they use the reader, so they use <see cref="ReadDynamicAttributes"/> in adopt-existing mode.
+/// Classic windows (<see cref="XNAWindow"/>), options panels and panels that read their own INI file through
+/// <see cref="INILayout"/> have already read the plain keys of their controls when they use the reader, so they
+/// use <see cref="ReadDynamicAttributes"/> in adopt-existing mode.
 /// There a <c>$CC</c> key adopts a direct child of that name that the code has built, instead of creating
 /// a second control.
 /// </para>
@@ -82,8 +83,8 @@ internal sealed class INIAttributeReader
     }
 
     /// <summary>
-    /// Creates a reader that can adopt the controls that the code has built, as classic windows
-    /// and options panels need.
+    /// Creates a reader that can adopt the controls that the code has built, as classic windows,
+    /// options panels and <see cref="INILayout"/> need.
     /// </summary>
     /// <param name="root">
     /// The window or panel whose layout is read. It is the parser's primary control, unless it is an options
@@ -201,7 +202,10 @@ internal sealed class INIAttributeReader
     /// </summary>
     public void ReadExtraControls() => KeepPrimaryControl(CreateExtraControls);
 
-    private static bool IsWindow(XNAControl control) => control is XNAWindowBase || control is INItializableWindow;
+    /// <summary>
+    /// Checks whether the control reads its own INI file, so that the reading of another control's tree stops at it.
+    /// </summary>
+    internal static bool IsWindow(XNAControl control) => control is XNAWindowBase || control is INItializableWindow;
 
     /// <summary>
     /// Runs a read and then gives the parser back the primary control that it had before.

@@ -103,6 +103,12 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             AddChild(negativeButton);
 
             base.Initialize();
+
+            INILayout.Apply(this);
+
+            // The box slides down from above the screen, so it starts hidden whatever its height is.
+            locationY = -Height;
+            Y = -Height;
         }
 
         // a timeout of zero means the notification will never be automatically dismissed

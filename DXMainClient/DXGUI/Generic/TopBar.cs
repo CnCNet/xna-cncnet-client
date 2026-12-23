@@ -216,6 +216,12 @@ namespace DTAClient.DXGUI.Generic
 
             base.Initialize();
 
+            INILayout.Apply(this);
+
+            // The top bar slides down from above the screen, so it starts hidden whatever its height is.
+            locationY = -Height - 1;
+            Y = -Height;
+
             Keyboard.OnKeyPressed += Keyboard_OnKeyPressed;
             connectionManager.Connected += ConnectionManager_Connected;
             connectionManager.Disconnected += ConnectionManager_Disconnected;
@@ -232,7 +238,6 @@ namespace DTAClient.DXGUI.Generic
 
         private void UpdatePrivateMessagesBtnLabel(int unreadMessageCount)
         {
-            btnPrivateMessages.Text = DEFAULT_PM_BTN_LABEL;
             if (unreadMessageCount > 0)
             {
                 // TODO need to make a wider button to accommodate count
@@ -282,7 +287,11 @@ namespace DTAClient.DXGUI.Generic
         private void ConnectionEvent(string text)
         {
             lblConnectionStatus.Text = text;
-            lblConnectionStatus.CenterOnParent();
+
+            // A label that TopBar.ini anchors with TextAnchor and AnchorPoint keeps its anchor.
+            if (lblConnectionStatus.TextAnchor == LabelTextAnchorInfo.NONE)
+                lblConnectionStatus.CenterOnParent();
+
             isDown = true;
             downTime = TimeSpan.FromSeconds(DOWN_TIME_WAIT_SECONDS - EVENT_DOWN_TIME_WAIT_SECONDS);
         }

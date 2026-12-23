@@ -51,17 +51,12 @@ namespace ClientGUI
 
         protected virtual void SetAttributesFromIni()
         {
-            string ownIniFileName = FormattableString.Invariant($"{Name}.ini");
+            string ownIniFilePath = INILayout.FindOwnIniFile(Name);
 
-            if (SafePath.GetFile(ProgramConstants.GetResourcePath(), ownIniFileName).Exists)
+            if (ownIniFilePath != null)
             {
                 HasOwnIniFile = true;
-                GetINIAttributes(new CCIniFile(SafePath.CombineFilePath(ProgramConstants.GetResourcePath(), ownIniFileName)));
-            }
-            else if (SafePath.GetFile(ProgramConstants.GetBaseResourcePath(), ownIniFileName).Exists)
-            {
-                HasOwnIniFile = true;
-                GetINIAttributes(new CCIniFile(SafePath.CombineFilePath(ProgramConstants.GetBaseResourcePath(), ownIniFileName)));
+                GetINIAttributes(new CCIniFile(ownIniFilePath));
             }
             else if (SafePath.GetFile(ProgramConstants.GetResourcePath(), GENERIC_WINDOW_INI).Exists)
             {

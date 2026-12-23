@@ -24,6 +24,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - For example, the `GenericWindow.ini` of some clients gives `[CnCNetLobby]` and `[LANLobby]` a `$Width` and `$Height`. `CnCNetLobby.ini` and `LANLobby.ini` are based on it, so these lobbies now take that size. Remove these keys to keep the old size.
   - The `$` keys of the stock `GenericWindow.ini` sections `[Background]`, `[winbar_*]`, `[glow_top*]`, `[glow_bottom*]`, `[glow_left]`, `[glow_right]` and `[SkirmishLobby]` now also apply to controls with these names in windows whose own INI file is based on `GenericWindow.ini`. Rename such controls.
   - An expression that cannot be evaluated now stops the client. The error message names the INI file, the section and the key.
+- The top bar, the game invitation box, the private message box and the game in progress overlay now read `TopBar.ini`, `ChoiceNotificationBox.ini`, `PrivateMessageNotificationBox.ini` and `GameInProgressOverlay.ini`, if these files exist. If your client has files with these names for another purpose, rename them.
 
 ## 3.0.0
 

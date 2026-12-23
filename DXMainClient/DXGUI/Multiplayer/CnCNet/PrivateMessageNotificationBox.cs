@@ -1,14 +1,22 @@
-﻿using ClientCore;
-using ClientCore.Extensions;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
-using Rampastring.XNAUI;
-using Rampastring.XNAUI.XNAControls;
-using System;
+﻿using System;
 using System.IO;
 using System.Reflection;
+
+using ClientCore;
+using ClientCore.Extensions;
+
+using ClientGUI;
+
 using DTAClient.Domain.Multiplayer.CnCNet;
+
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+using Rampastring.XNAUI;
+using Rampastring.XNAUI.XNAControls;
+
 using SixLabors.ImageSharp;
+
 using Color = Microsoft.Xna.Framework.Color;
 using Rectangle = Microsoft.Xna.Framework.Rectangle;
 
@@ -102,6 +110,12 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             AddChild(lblMessage);
 
             base.Initialize();
+
+            INILayout.Apply(this);
+
+            // The box slides down from above the screen, so it starts hidden whatever its height is.
+            locationY = -Height;
+            Y = -Height;
         }
 
         public void Show(Texture2D gameIcon, string sender, string message)
