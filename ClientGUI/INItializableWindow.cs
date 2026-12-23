@@ -23,6 +23,7 @@ namespace ClientGUI
 
         private bool hasCloseButton = false;
         private bool _initialized = false;
+        private bool _updatingLayout = false;
 
         /// <summary>
         /// If not null, the client will read an INI file with this name
@@ -94,6 +95,31 @@ namespace ClientGUI
                 return;
             }
 
+            ReadINI(configIniPath);
+
+            base.Initialize();
+
+            _initialized = true;
+        }
+
+        /// <summary>
+        /// Reads the INI file for the current name of the window again. Allows a window to change its name
+        /// to switch to another layout. Controls that already exist are updated instead of being created again.
+        /// </summary>
+        protected void ReadINIForCurrentName()
+        {
+            string configIniPath = GetConfigPath();
+
+            if (string.IsNullOrEmpty(configIniPath))
+                return;
+
+            _updatingLayout = true;
+            ReadINI(configIniPath);
+            _updatingLayout = false;
+        }
+
+        private void ReadINI(string configIniPath)
+        {
             ConfigIni = new CCIniFile(configIniPath);
 
             if (Parser.Instance == null)
@@ -104,10 +130,16 @@ namespace ClientGUI
             ReadLateAttributesForControl(this);
 
             ParseExtraControls();
+        }
 
-            base.Initialize();
-
-            _initialized = true;
+        /// <summary>
+        /// Called for every child control that is defined in the INI file, before its attributes are read.
+        /// Allows a window to set up what the INI file can't define but its attributes can change or depend on,
+        /// like tabs, columns, or a text that is only known at runtime.
+        /// </summary>
+        /// <param name="child">The new child control.</param>
+        protected virtual void SetUpChildControl(XNAControl child)
+        {
         }
 
         private void ParseExtraControls()
@@ -160,7 +192,14 @@ namespace ClientGUI
             {
                 if (kvp.Key.StartsWith("$CC"))
                 {
-                    InitializeChildControl(CreateChildControl(control, kvp.Value));
+                    XNAControl existingChild = _updatingLayout
+                        ? control.Children.FirstOrDefault(child => child.Name == kvp.Value.Split(':')[0])
+                        : null;
+
+                    if (existingChild != null)
+                        ReadINIForControl(existingChild);
+                    else
+                        InitializeChildControl(CreateChildControl(control, kvp.Value));
                 }
                 else if (kvp.Key == "$X")
                 {
@@ -274,6 +313,7 @@ namespace ClientGUI
         /// </summary>
         private void InitializeChildControl(XNAControl child)
         {
+            SetUpChildControl(child);
             ReadINIForControl(child);
             child.Initialize();
 
