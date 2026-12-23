@@ -403,6 +403,7 @@ internal sealed class WindowLayoutMigration
         {
             Logger.Log($"Update {windowIni.FilePath}: The controls are defined in the file that it is based on");
             WriteIniFile(windowIni);
+
             return;
         }
 

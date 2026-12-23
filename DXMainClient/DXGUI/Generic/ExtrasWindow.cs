@@ -1,12 +1,15 @@
-﻿using ClientCore;
+﻿using System;
+using System.Diagnostics;
+
+using ClientCore;
+
 using ClientGUI;
-using DTAClient.Domain;
+
 using Microsoft.Xna.Framework;
+
+using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
-using Rampastring.Tools;
-using System;
-using System.Diagnostics;
 
 namespace DTAClient.DXGUI.Generic
 {
