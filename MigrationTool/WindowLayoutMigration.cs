@@ -309,13 +309,13 @@ internal sealed class WindowLayoutMigration
         if (!oldIni.SectionExists(windowName) && oldIni.SectionExists(GenericWindow))
             updatedIni.SetStringValue(windowName, BaseSection, GenericWindow);
 
-        List<KeyValuePair<string, string>> inheritedKeys = GetWindowKeys(oldIni);
+        // The client used to ignore expression keys
+        List<KeyValuePair<string, string>> inheritedKeys = GetWindowKeys(oldIni).Where(kvp => !expressionKeys.ContainsKey(kvp.Key)).ToList();
         List<KeyValuePair<string, string>> ownKeys = GetKeys(windowIni, windowName).Where(kvp => !expressionKeys.ContainsKey(kvp.Key)).ToList();
         AddKeys(updatedIni, windowName, MergeKeys(windowName, ownKeys, inheritedKeys, oldIni));
 
         foreach (string controlName in layout.GetSections().Where(name => name != windowName))
         {
-            // The client used to ignore these
             List<KeyValuePair<string, string>> oldKeys = GetKeys(oldIni, controlName)
                 .Where(kvp => kvp.Key != BaseSection && !expressionKeys.ContainsKey(kvp.Key))
                 .ToList();
@@ -439,13 +439,23 @@ internal sealed class WindowLayoutMigration
             {
                 "Right" => ReplaceSum("X", "Width"),
                 "Bottom" => ReplaceSum("Y", "Height"),
-                string property => GetDefaultValue(controlName, property, oldIni) ?? match.Value
+                string property => GetDefault(property) ?? match.Value
             };
+
+            string? GetDefault(string property)
+            {
+                string? value = GetDefaultValue(controlName, property, oldIni)?.Replace("$Self", controlName);
+
+                // The parent of the other control isn't always the parent of this one
+                return controlName == windowName || GetParentName(controlName) == GetParentName(section)
+                    ? value
+                    : value?.Replace("$ParentControl", GetParentName(controlName));
+            }
 
             string ReplaceSum(string location, string size)
             {
-                string? defaultLocation = GetDefaultValue(controlName, location, oldIni);
-                string? defaultSize = GetDefaultValue(controlName, size, oldIni);
+                string? defaultLocation = GetDefault(location);
+                string? defaultSize = GetDefault(size);
 
                 if (defaultLocation == null && defaultSize == null)
                     return match.Value;
