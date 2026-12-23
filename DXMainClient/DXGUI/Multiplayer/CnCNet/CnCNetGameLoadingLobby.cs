@@ -124,8 +124,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             connectionManager.ConnectionLost += ConnectionManager_ConnectionLost;
             connectionManager.Disconnected += ConnectionManager_Disconnected;
 
-            tunnelSelectionWindow = new TunnelSelectionWindow(WindowManager, tunnelHandler);
-            tunnelSelectionWindow.Initialize();
+            tunnelSelectionWindow = new TunnelSelectionWindow(WindowManager);
             tunnelSelectionWindow.DrawOrder = 1;
             tunnelSelectionWindow.UpdateOrder = 1;
             DarkeningPanel.AddAndInitializeWithControl(WindowManager, tunnelSelectionWindow);

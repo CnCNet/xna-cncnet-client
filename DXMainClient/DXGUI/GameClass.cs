@@ -475,6 +475,7 @@ namespace DTAClient.DXGUI
                             .AddTransientXnaControl<XNAChatTextBox>()
                             .AddTransientXnaControl<ChatListBox>()
                             .AddTransientXnaControl<RecentPlayerTable>()
+                            .AddTransientXnaControl<TunnelListBox>()
                             .AddTransientXnaControl<GameLobbyCheckBox>()
                             .AddTransientXnaControl<GameLobbyDropDown>()
                             .AddTransientXnaControl<CampaignCheckBox>()
