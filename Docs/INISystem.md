@@ -715,7 +715,7 @@ $BaseSection=btnBase                  ; string, a section to take all keys from 
 
 ## Window Properties
 
-Children of [XNAWindow](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientGUI/XNAWindow.cs) that define their own properties.
+Children of [INItializableWindow](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientGUI/INItializableWindow.cs) that define their own properties.
 
 ### [LoadingScreen](https://github.com/CnCNet/xna-cncnet-client/blob/develop/DXMainClient/DXGUI/Generic/LoadingScreen.cs)
 
