@@ -1134,17 +1134,26 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 return;
             }
 
+            if (ValidateGameLaunch())
+                HostLaunchGame();
+        }
+
+        /// <summary>
+        /// Checks if the game can be launched and notifies about the first problem that prevents it.
+        /// </summary>
+        protected virtual bool ValidateGameLaunch()
+        {
             if (!Locked)
             {
                 LockGameNotification();
-                return;
+                return false;
             }
 
             var teamMappingsError = GetTeamMappingsError();
             if (!string.IsNullOrEmpty(teamMappingsError))
             {
                 AddNotice(teamMappingsError);
-                return;
+                return false;
             }
 
             List<int> occupiedColorIds = new List<int>();
@@ -1153,7 +1162,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 if (occupiedColorIds.Contains(player.ColorId) && player.ColorId > 0)
                 {
                     SharedColorsNotification();
-                    return;
+                    return false;
                 }
 
                 occupiedColorIds.Add(player.ColorId);
@@ -1162,7 +1171,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (AIPlayers.Count(pInfo => pInfo.SideId == ddPlayerSides[0].Items.Count - 1) > 0)
             {
                 AISpectatorsNotification();
-                return;
+                return false;
             }
 
             if (GameModeMap.EnforceMaxPlayers)
@@ -1177,7 +1186,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                         p.Name != pInfo.Name) != null)
                     {
                         SharedStartingLocationNotification();
-                        return;
+                        return false;
                     }
                 }
 
@@ -1193,7 +1202,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     if (index > -1 && index != aiId)
                     {
                         SharedStartingLocationNotification();
-                        return;
+                        return false;
                     }
                 }
             }
@@ -1207,14 +1216,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 if (totalPlayerCount < minPlayers)
                 {
                     InsufficientPlayersNotification();
-                    return;
+                    return false;
                 }
             }
 
             if (GameModeMap.EnforceMaxPlayers && totalPlayerCount > GameModeMap.MaxPlayers)
             {
                 TooManyPlayersNotification();
-                return;
+                return false;
             }
 
             int iId = 0;
@@ -1228,25 +1237,25 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 if (!player.HashReceived)
                 {
                     NotVerifiedNotification(iId - 1);
-                    return;
+                    return false;
                 }
 
 
                 if (player.IsInGame)
                 {
                     StillInGameNotification(iId - 1);
-                    return;
+                    return false;
                 }
 
                 if (!IsPlayerReady(player))
                 {
                     GetReadyNotification();
-                    return;
+                    return false;
                 }
 
             }
 
-            HostLaunchGame();
+            return true;
         }
 
         protected virtual void LockGameNotification() =>

@@ -1239,15 +1239,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
         }
 
-        /// <summary>
-        /// Starts the game for the game host.
-        /// </summary>
-        protected override void HostLaunchGame()
+        protected override bool ValidateGameLaunch()
         {
+            if (!base.ValidateGameLaunch())
+                return false;
+
             if (_negotiator.LaunchConnectivityCheckInProgress)
             {
                 AddNotice("Still verifying player connections...".L10N("Client:Main:VerifyingConnectionsWait"), Color.Yellow);
-                return;
+                return false;
             }
 
             if (_tunnelMode == TunnelMode.V3Dynamic && !_negotiator.AreAllNegotiationsSuccessful())
@@ -1267,7 +1267,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                         UpdateNegotiationUI();
                     }
 
-                    return;
+                    return false;
                 }
 
                 if (incomplete > 0)
@@ -1276,10 +1276,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     AddNotice("Waiting for negotiations between:".L10N("Client:Main:WaitingForNegotiations"), Color.Yellow);
                     foreach (var (p1, p2, status) in incompleteNegotiations)
                         AddNotice($"  {p1} <-> {p2} ({status.GetDescription()})", Color.Yellow);
-                    return;
+                    return false;
                 }
             }
 
+            return true;
+        }
+
+        /// <summary>
+        /// Starts the game for the game host.
+        /// </summary>
+        protected override void HostLaunchGame()
+        {
             if (Players.Count > 1)
             {
                 // with V2 tunnels we get our ids from the tunnel server
