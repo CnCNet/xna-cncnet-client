@@ -34,6 +34,7 @@ This document lists all the breaking changes and how to address them. Each secti
   This affects the following windows:
   - `CampaignSelector`
   - `CheaterScreen`
+  - `ChoiceNotificationBox`, which hasn't been reading any INI file, so its new file needs no `BasedOn`
   - `ExtrasWindow`
   - `GameInProgressWindow`
   - `GameLoadingWindow`
