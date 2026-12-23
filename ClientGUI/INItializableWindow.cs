@@ -1,8 +1,8 @@
 ﻿using ClientCore;
-using ClientCore.I18N;
 using ClientCore.Extensions;
+using ClientCore.I18N;
+using ClientGUI.Settings;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
@@ -176,7 +176,11 @@ namespace ClientGUI
             base.ParseControlINIAttribute(iniFile, key, value);
         }
 
-        protected void ReadINIForControl(XNAControl control)
+        /// <summary>
+        /// Reads the attributes of a control from the INI file.
+        /// </summary>
+        /// <param name="control">The control.</param>
+        protected internal void ReadINIForControl(XNAControl control)
         {
             var section = ConfigIni.GetSection(control.Name);
             if (section == null)
@@ -200,6 +204,9 @@ namespace ClientGUI
                         ReadINIForControl(existingChild);
                     else
                         InitializeChildControl(CreateChildControl(control, kvp.Value));
+
+                    // The child control might have created another window
+                    Parser.Instance.SetPrimaryControl(this);
                 }
                 else if (kvp.Key == "$X")
                 {
@@ -265,6 +272,9 @@ namespace ClientGUI
                     control.ParseINIAttribute(ConfigIni, kvp.Key, kvp.Value);
                 }
             }
+
+            if (control is IFileSetting fileSetting)
+                fileSetting.ParseFiles(section);
         }
 
         /// <summary>

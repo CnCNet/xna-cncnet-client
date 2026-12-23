@@ -41,9 +41,12 @@ namespace ClientGUI.Settings
 
             var section = iniFile.GetSection(Name);
 
-            if (section == null)
-                return;
+            if (section != null)
+                ParseFiles(section);
+        }
 
+        public void ParseFiles(IniSection section)
+        {
             var files = FileSourceDestinationInfo.ParseFSDInfoList(section, "File");
 
             if (files.Count > 0)

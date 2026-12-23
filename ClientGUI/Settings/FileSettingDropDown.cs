@@ -31,8 +31,13 @@ namespace ClientGUI.Settings
             base.GetAttributes(iniFile);
 
             var section = iniFile.GetSection(Name);
-            if (section == null)
-                return;
+            if (section != null)
+                ParseFiles(section);
+        }
+
+        public void ParseFiles(IniSection section)
+        {
+            itemFilesList.Clear();
 
             for (int i = 0; i < Items.Count; i++)
                 itemFilesList.Add(FileSourceDestinationInfo.ParseFSDInfoList(section, $"Item{i}File"));
