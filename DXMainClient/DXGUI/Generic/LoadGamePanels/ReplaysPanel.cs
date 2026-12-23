@@ -457,6 +457,7 @@ public class ReplaysPanel : XNAPanel
         }
 
         lblReleases.Text = Renderer.GetSafeString(linkText, lblReleases.FontIndex);
+        lblReleases.X = Width - lblReleases.Width;
         lblReleases.Enable();
     }
 
