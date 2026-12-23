@@ -695,6 +695,19 @@ $CC01=pnlFrame:XNAExtraPanel     ; same, but these controls are drawn behind the
                                  ; in `GenericWindow.ini` for all windows that are based on it.
 ```
 
+### INI Inheritance
+
+```ini
+[INISystem]
+BasedOn=GenericWindow.ini             ; comma-separated strings, INI files to read before this one. Paths are
+                                      ; relative to the folder of this file. Keys of this file take priority.
+BasedOn=$THEME_DIR$\GenericWindow.ini ; `$THEME_DIR$` is the folder of the current theme, or the `Resources`
+                                      ; folder if the theme doesn't have the file.
+
+[btnExample]
+$BaseSection=btnBase                  ; string, a section to take all keys from that are missing in this one.
+```
+
 ## Window Properties
 
 Children of [XNAWindow](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientGUI/XNAWindow.cs) that define their own properties.

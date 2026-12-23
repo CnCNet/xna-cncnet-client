@@ -52,9 +52,17 @@ namespace ClientCore
 
             FileInfo baseIniFile;
             if (basedOn.Contains("$THEME_DIR$"))
+            {
                 baseIniFile = SafePath.GetFile(basedOn.Replace("$THEME_DIR$", ProgramConstants.GetResourcePath()));
+
+                // Not every theme has its own copy of the file
+                if (!baseIniFile.Exists)
+                    baseIniFile = SafePath.GetFile(basedOn.Replace("$THEME_DIR$", ProgramConstants.GetBaseResourcePath()));
+            }
             else
+            {
                 baseIniFile = SafePath.GetFile(SafePath.GetFileDirectoryName(FilePath), basedOn);
+            }
 
             // Consolidate with the INI file that this INI file is based on
             if (!baseIniFile.Exists)
