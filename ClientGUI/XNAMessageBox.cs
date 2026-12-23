@@ -247,7 +247,6 @@ namespace ClientGUI
 
             panel.AddChild(msgBox);
             msgBox.OKClickedAction = MsgBox_OKClicked;
-            windowManager.AddAndInitializeControl(msgBox);
             windowManager.SelectedControl = null;
         }
 

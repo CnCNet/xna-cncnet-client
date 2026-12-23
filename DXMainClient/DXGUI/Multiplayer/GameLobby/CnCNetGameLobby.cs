@@ -279,7 +279,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             gameBroadcastTimer.TimeElapsed += GameBroadcastTimer_TimeElapsed;
 
             tunnelSelectionWindow = new TunnelSelectionWindow(WindowManager, tunnelHandler);
-            tunnelSelectionWindow.Initialize();
             tunnelSelectionWindow.DrawOrder = 1;
             tunnelSelectionWindow.UpdateOrder = 1;
             DarkeningPanel.AddAndInitializeWithControl(WindowManager, tunnelSelectionWindow);
@@ -288,7 +287,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             tunnelSelectionWindow.TunnelSelected += TunnelSelectionWindow_TunnelSelected;
 
             gameLobbySettingsWindow = new GameLobbySettingsWindow(WindowManager);
-            gameLobbySettingsWindow.Initialize();
             gameLobbySettingsWindow.DrawOrder = 1;
             gameLobbySettingsWindow.UpdateOrder = 1;
             DarkeningPanel.AddAndInitializeWithControl(WindowManager, gameLobbySettingsWindow);
