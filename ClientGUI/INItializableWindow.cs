@@ -120,7 +120,7 @@ namespace ClientGUI
                     var control = CreateChildControl(this, kvp.Value);
                     control.Name = parts[0];
                     control.DrawOrder = -Children.Count;
-                    ReadINIForControl(control);
+                    InitializeChildControl(control);
                 }
             }
         }
@@ -149,18 +149,7 @@ namespace ClientGUI
             {
                 if (kvp.Key.StartsWith("$CC"))
                 {
-                    var child = CreateChildControl(control, kvp.Value);
-                    ReadINIForControl(child);
-                    child.Initialize();
-
-                    if (child is ICompositeControl composite)
-                    {
-                        foreach (var sc in composite.SubControls)
-                        {
-                            ReadINIForControl(sc);
-                            sc.Initialize();
-                        }
-                    }
+                    InitializeChildControl(CreateChildControl(control, kvp.Value));
                 }
                 else if (kvp.Key == "$X")
                 {
@@ -264,6 +253,25 @@ namespace ClientGUI
                     var otherChild = children.Find(c => c.Name == previousControl);
                     if (otherChild != null)
                         ((XNATextBox)child).PreviousControl = otherChild;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reads the attributes of a newly created child control and initializes it,
+        /// along with its sub-controls if it is a composite control.
+        /// </summary>
+        private void InitializeChildControl(XNAControl child)
+        {
+            ReadINIForControl(child);
+            child.Initialize();
+
+            if (child is ICompositeControl composite)
+            {
+                foreach (var sc in composite.SubControls)
+                {
+                    ReadINIForControl(sc);
+                    sc.Initialize();
                 }
             }
         }

@@ -677,6 +677,24 @@ $Height=100
 $Height=MY_HEIGHT_CONSTANT
 ```
 
+## Window INI Files
+
+A window that inherits the `INItializableWindow` class creates its controls from its INI file, `<window name>.ini`. The client looks for the file in the theme folder first, then in the `Resources` folder.
+
+```ini
+; ExampleWindow.ini
+[ExampleWindow]
+$CC01=lblExample:XNALabel        ; name and type of a control to create. The key can be anything that
+$CC02=btnExample:XNAClientButton ; starts with `$CC`, but each key in the section must be different.
+
+[lblExample]
+Text=Example
+
+[$ExtraControls]
+$CC01=pnlFrame:XNAExtraPanel     ; same, but these controls are drawn behind the others. Usually defined
+                                 ; in `GenericWindow.ini` for all windows that are based on it.
+```
+
 ## Window Properties
 
 Children of [XNAWindow](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientGUI/XNAWindow.cs) that define their own properties.
