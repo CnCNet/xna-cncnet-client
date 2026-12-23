@@ -40,6 +40,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - `GameInProgressWindow`
   - `GameLoadingLobby`
   - `GameLoadingWindow`
+  - `GameLobbySettingsWindow`
   - `HotkeyConfigurationWindow`
   - `LANGameCreationWindow`
   - `MainMenu`
