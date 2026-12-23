@@ -109,6 +109,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             );
 
             var btnCancel = new XNAClientButton(WindowManager);
+            btnCancel.Name = "btnCancelPreset";
             btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
             btnCancel.ClientRectangle = new Rectangle(
                 btnDelete.Right + margin,

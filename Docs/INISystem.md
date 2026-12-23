@@ -743,7 +743,7 @@ $Y=getY(btnOptions)
 Some controls are built after their window has read its INI file. Since 3.0.1, they read their sections from that file when they are built. In an `INItializableWindow` a control reads its own section; in other windows it reads its section and those of its descendants.
 
 - `btnChangeTunnel` in `GameLoadingLobby.ini`, or `GenericWindow.ini`.
-- `icon<name>Filter`, `lbl<name>Filter` and `dd<name>Filter` in `CnCNetLobby.ini`, when the game filters are first opened. `<name>` is the name of the game lobby check box or drop-down, for example `ddchkShortGameFilter`.
+- `icon<name>Filter`, `lbl<name>Filter`, `dd<name>Filter`, `dividerGameOptionFiltersTop` and `dividerGameOptionFiltersBottom` in `CnCNetLobby.ini`, when the game filters are first opened. `<name>` is the name of the game lobby check box or drop-down, for example `ddchkShortGameFilter`.
 - `mapContextMenu`, `searchContextMenu` and `loadSaveGameOptionsMenu` in the INI files of the game lobbies.
 - `playerStatusIndicator0` to `playerStatusIndicator7` in `CnCNetGameLobby.ini` and `LANGameLobby.ini`.
 - `MapSharingConfirmationPanel` and `GlobalContextMenu` in `CnCNetGameLobby.ini`.
@@ -790,6 +790,19 @@ Since 3.0.1, these panels read an INI file of their own, from the theme folder o
 - The top bar and both boxes slide in from above the screen, so `Y` and `$Y` in their own sections have no effect.
 - The top bar centers `lblConnectionStatus` each time the status changes, unless the label has a `TextAnchor`. Such a label needs an `AnchorPoint` too.
 - The code sets the texts of the time, date, status, sender and message labels, and the background of `gameIconPanel`, at run time.
+
+### Controls Named in 3.0.1
+
+These controls had no name before 3.0.1, so no INI section could reach them.
+
+- `lblMessageBoxCaption`, `pnlMessageBoxLine`, `lblMessageBoxDescription` in message boxes.
+- `btnCancelUpdate` in the update window.
+- `btnCancelPreset` in the game option preset window.
+- `panelPlayers` in the game loading lobbies.
+- `mclbRecentPlayerList` in the private messaging window. Its lists are now `mclbRecentPlayerList_lb0` to `mclbRecentPlayerList_lb2` instead of `_lb0` to `_lb2`.
+- `lblGameInfoTitle`, `lblGameInfoGameMode`, `lblGameInfoMap`, `lblGameInfoHost`, `lblGameInfoPing`, `lblGameInfoVersion`, `lblGameInfoSkillLevel`, `lblGameInfoPlayers`, `lblGameInfoPlayerName0` to `lblGameInfoPlayerName7`, `pnlGameInfoIconLegend` and `pnlGameInfoGameOptions` in the game information panel of the LAN and CnCNet lobbies. The code sets their texts, their visibility and the position of the panel when a game is selected.
+- `dividerGameOptionFiltersTop`, `dividerGameOptionFiltersBottom` in the game filters of the CnCNet lobby.
+- `GameInProgressOverlay` and `lblGameInProgress`.
 
 ## [CampaignSelector](https://github.com/CnCNet/xna-cncnet-client/blob/develop/DXMainClient/DXGUI/Campaign/CampaignSelector.cs)
 

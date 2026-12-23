@@ -186,6 +186,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             tbMessageInput.Enabled = false;
 
             mclbRecentPlayerList = new RecentPlayerTable(WindowManager, connectionManager);
+            mclbRecentPlayerList.Name = nameof(mclbRecentPlayerList);
             mclbRecentPlayerList.ClientRectangle = new Rectangle(lbUserList.X, lbUserList.Y, lbMessages.Right - lbUserList.X, lbUserList.Height);
             mclbRecentPlayerList.PlayerRightClick += RecentPlayersList_RightClick;
             mclbRecentPlayerList.Disable();

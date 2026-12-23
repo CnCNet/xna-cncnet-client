@@ -153,6 +153,7 @@ namespace DTAClient.DXGUI.Generic
             lblDownloadSpeed.ClientRectangle = new Rectangle(12, 222, 0, 0);
 
             var btnCancel = new XNAClientButton(WindowManager);
+            btnCancel.Name = "btnCancelUpdate";
             btnCancel.ClientRectangle = new Rectangle(301, 240, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
             btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
             btnCancel.LeftClick += BtnCancel_LeftClick;

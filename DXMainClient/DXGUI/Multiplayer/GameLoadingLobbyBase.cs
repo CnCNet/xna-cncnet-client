@@ -96,6 +96,7 @@ namespace DTAClient.DXGUI.Multiplayer
             lblDescription.Text = "Wait for all players to join and get ready, then click Load Game to load the saved multiplayer game.".L10N("Client:Main:LobbyInitialTip");
 
             panelPlayers = new XNAPanel(WindowManager);
+            panelPlayers.Name = nameof(panelPlayers);
             panelPlayers.ClientRectangle = new Rectangle(12, 32, 373, 125);
             panelPlayers.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
             panelPlayers.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;

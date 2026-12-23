@@ -20,6 +20,8 @@ Breaking changes are not covered here; see [Migration.md](Migration.md) instead.
 
 - Controls that the client builds after their window has read its INI file, such as the game filters of the CnCNet lobby and the context menus of the game lobbies, now read their sections from that file. See [Controls That the Code Builds Later section of INISystem.md](INISystem.md#controls-that-the-code-builds-later).
 
+- Several controls that had no name got one, so INI files can configure them. See [Controls Named in 3.0.1 section of INISystem.md](INISystem.md#controls-named-in-301).
+
 ## 3.0.0
 
 - The client now supports V3 dynamic tunnels. The default host tunnel mode is Dynamic (V3), and the new "Tunnel mode" selector in both the game creation window and the Options window offers 3 options: Dynamic (V3), Static (V3), and Legacy (V2). See [Tunnel Settings section of INISystem.md](INISystem.md#tunnel-settings) for setup details.

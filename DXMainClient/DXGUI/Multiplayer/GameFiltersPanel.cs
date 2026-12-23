@@ -215,6 +215,7 @@ namespace DTAClient.DXGUI.Multiplayer
             int existingControlCount = scrollPanel.GetContentPanel().Children.Count;
 
             var divider = CreateDivider(currentY, contentWidth);
+            divider.Name = "dividerGameOptionFiltersTop";
             scrollPanel.GetContentPanel().AddChild(divider);
             currentY += divider.Height + GAP;
 
@@ -387,6 +388,7 @@ namespace DTAClient.DXGUI.Multiplayer
                 currentY += numRows * maxItemHeight;
 
                 var secondDivider = CreateDivider(currentY, contentWidth);
+                secondDivider.Name = "dividerGameOptionFiltersBottom";
                 scrollPanel.GetContentPanel().AddChild(secondDivider);
 
                 // The filters are built when the panel is first shown, long after the lobby has read its INI file, so

@@ -58,17 +58,21 @@ namespace ClientGUI
             Name = "MessageBox";
             BackgroundTexture = AssetLoader.LoadTexture("msgboxform.png");
 
+            // A label takes the size of its text when the text is set, so the text comes after the font and the position.
             XNALabel lblCaption = new XNALabel(WindowManager);
-            lblCaption.Text = caption;
-            lblCaption.ClientRectangle = new Rectangle(12, 9, 0, 0);
+            lblCaption.Name = "lblMessageBoxCaption";
             lblCaption.FontIndex = 1;
+            lblCaption.ClientRectangle = new Rectangle(12, 9, 0, 0);
+            lblCaption.Text = caption;
 
             XNAPanel line = new XNAPanel(WindowManager);
+            line.Name = "pnlMessageBoxLine";
             line.ClientRectangle = new Rectangle(6, 29, 0, 1);
 
             XNALabel lblDescription = new XNALabel(WindowManager);
-            lblDescription.Text = description;
+            lblDescription.Name = "lblMessageBoxDescription";
             lblDescription.ClientRectangle = new Rectangle(12, 39, 0, 0);
+            lblDescription.Text = description;
 
             AddChild(lblCaption);
             AddChild(line);

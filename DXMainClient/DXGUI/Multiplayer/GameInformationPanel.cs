@@ -97,6 +97,7 @@ namespace DTAClient.DXGUI.Multiplayer
             PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
 
             lblGameInformation = new XNALabel(WindowManager);
+            lblGameInformation.Name = "lblGameInfoTitle";
             lblGameInformation.FontIndex = 1;
             lblGameInformation.Text = "GAME INFORMATION".L10N("Client:Main:GameInfo");
 
@@ -113,37 +114,46 @@ namespace DTAClient.DXGUI.Multiplayer
             // Right Column
             // Includes Game mode, Map name, and the Map preview (See RenderMapPreview for that)
             lblGameMode = new XNALabel(WindowManager);
+            lblGameMode.Name = "lblGameInfoGameMode";
             lblGameMode.ClientRectangle = new Rectangle(rightColumnPositionX, topStartingPositionY, 0, 0);
 
             lblMap = new XNALabel(WindowManager);
+            lblMap.Name = "lblGameInfoMap";
             lblMap.ClientRectangle = new Rectangle(rightColumnPositionX, topStartingPositionY + rowHeight, 0, 0);
 
 
             // Left Column
             // Includes Host, Ping, Version, and Players
             lblHost = new XNALabel(WindowManager);
+            lblHost.Name = "lblGameInfoHost";
             lblHost.ClientRectangle = new Rectangle(leftColumnPositionX, topStartingPositionY, 0, 0);
 
             lblPing = new XNALabel(WindowManager);
+            lblPing.Name = "lblGameInfoPing";
             lblPing.ClientRectangle = new Rectangle(leftColumnPositionX, topStartingPositionY + rowHeight, 0, 0);
 
             lblGameVersion = new XNALabel(WindowManager);
+            lblGameVersion.Name = "lblGameInfoVersion";
             lblGameVersion.ClientRectangle = new Rectangle(leftColumnPositionX, topStartingPositionY + (rowHeight * 2), 0, 0);
 
             lblSkillLevel = new XNALabel(WindowManager);
+            lblSkillLevel.Name = "lblGameInfoSkillLevel";
             lblSkillLevel.ClientRectangle = new Rectangle(leftColumnPositionX, topStartingPositionY + (rowHeight * 3), 0, 0);
 
             lblPlayers = new XNALabel(WindowManager);
+            lblPlayers.Name = "lblGameInfoPlayers";
             lblPlayers.ClientRectangle = new Rectangle(leftColumnPositionX, topStartingPositionY + (rowHeight * 4), 0, 0);
 
             lblPlayerNames = new XNALabel[MAX_PLAYERS];
             for (int i = 0; i < lblPlayerNames.Length / 2; i++)
             {
                 XNALabel lblPlayerName1 = new XNALabel(WindowManager);
+                lblPlayerName1.Name = "lblGameInfoPlayerName" + i;
                 lblPlayerName1.ClientRectangle = new Rectangle(lblPlayers.X, lblPlayers.Y + rowHeight + i * playerNameRowHeight, 0, 0);
                 lblPlayerName1.RemapColor = UISettings.ActiveSettings.AltColor;
 
                 XNALabel lblPlayerName2 = new XNALabel(WindowManager);
+                lblPlayerName2.Name = "lblGameInfoPlayerName" + ((lblPlayerNames.Length / 2) + i);
                 lblPlayerName2.ClientRectangle = new Rectangle(lblPlayers.X + playerColumn2OffsetX, lblPlayerName1.Y, 0, 0);
                 lblPlayerName2.RemapColor = UISettings.ActiveSettings.AltColor;
 
@@ -155,11 +165,13 @@ namespace DTAClient.DXGUI.Multiplayer
             }
 
             pnlIconLegend = new XNAPanel(WindowManager);
+            pnlIconLegend.Name = "pnlGameInfoIconLegend";
             int legendY = lblPlayers.Y + rowHeight + (MAX_PLAYERS / 2 * playerNameRowHeight) + legendTopSpacing;
             pnlIconLegend.ClientRectangle = new Rectangle(0, legendY, columnWidth, 0);
             pnlIconLegend.DrawBorders = false;
 
             pnlGameOptions = new XNAPanel(WindowManager);
+            pnlGameOptions.Name = "pnlGameInfoGameOptions";
             pnlGameOptions.ClientRectangle = new Rectangle(0, legendY, columnWidth * 2, 0);
             pnlGameOptions.DrawBorders = false;
 
