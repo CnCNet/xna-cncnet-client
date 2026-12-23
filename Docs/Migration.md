@@ -43,6 +43,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - `GameLobbySettingsWindow`
   - `HotkeyConfigurationWindow`
   - `LANGameCreationWindow`
+  - `LoadOrSaveGameOptionPresetWindow`
   - `MainMenu`
   - `ManualUpdateQueryWindow`
   - `MessageBox`

@@ -10,25 +10,25 @@ using Rampastring.XNAUI.XNAControls;
 
 namespace DTAClient.DXGUI.Multiplayer.CnCNet
 {
-    public class LoadOrSaveGameOptionPresetWindow : XNAWindow
+    public class LoadOrSaveGameOptionPresetWindow : INItializableWindow
     {
         private bool _isLoad;
 
-        private readonly XNALabel lblHeader;
+        private XNALabel lblHeader;
 
-        private readonly XNADropDownItem ddiCreatePresetItem;
+        private XNADropDownItem ddiCreatePresetItem;
 
-        private readonly XNADropDownItem ddiSelectPresetItem;
+        private XNADropDownItem ddiSelectPresetItem;
 
-        private readonly XNAClientButton btnLoadSave;
+        private XNAClientButton btnLoadSave;
 
-        private readonly XNAClientButton btnDelete;
+        private XNAClientButton btnDelete;
 
-        private readonly XNAClientDropDown ddPresetSelect;
+        private XNAClientDropDown ddPresetSelect;
 
-        private readonly XNALabel lblNewPresetName;
+        private XNALabel lblNewPresetName;
 
-        private readonly XNATextBox tbNewPresetName;
+        private XNATextBox tbNewPresetName;
 
         public EventHandler<GameOptionPresetEventArgs> PresetLoaded;
 
@@ -36,25 +36,18 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         public LoadOrSaveGameOptionPresetWindow(WindowManager windowManager) : base(windowManager)
         {
+        }
+
+        public override void Initialize()
+        {
+            Name = "LoadOrSaveGameOptionPresetWindow";
             ClientRectangle = new Rectangle(0, 0, 325, 185);
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
+            BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 255), 1, 1);
 
-            var margin = 10;
+            base.Initialize();
 
-            lblHeader = new XNALabel(WindowManager);
-            lblHeader.Name = nameof(lblHeader);
-            lblHeader.FontIndex = 1;
-            lblHeader.ClientRectangle = new Rectangle(
-                margin, margin,
-                150, 22
-            );
-
-            var lblPresetName = new XNALabel(WindowManager);
-            lblPresetName.Name = nameof(lblPresetName);
-            lblPresetName.Text = "Preset Name".L10N("Client:Main:PresetName");
-            lblPresetName.ClientRectangle = new Rectangle(
-                margin, lblHeader.Bottom + margin,
-                150, 18
-            );
+            lblHeader = FindChild<XNALabel>(nameof(lblHeader));
 
             ddiCreatePresetItem = new XNADropDownItem();
             ddiCreatePresetItem.Text = "[Create New]".L10N("Client:Main:CreateNewPreset");
@@ -63,80 +56,21 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             ddiSelectPresetItem.Text = "[Select Preset]".L10N("Client:Main:SelectPreset");
             ddiSelectPresetItem.Selectable = false;
 
-            ddPresetSelect = new XNAClientDropDown(WindowManager);
-            ddPresetSelect.Name = nameof(ddPresetSelect);
-            ddPresetSelect.ClientRectangle = new Rectangle(
-                10, lblPresetName.Bottom + 2,
-                150, 22
-            );
+            ddPresetSelect = FindChild<XNAClientDropDown>(nameof(ddPresetSelect));
             ddPresetSelect.SelectedIndexChanged += DropDownPresetSelect_SelectedIndexChanged;
 
-            lblNewPresetName = new XNALabel(WindowManager);
-            lblNewPresetName.Name = nameof(lblNewPresetName);
-            lblNewPresetName.Text = "New Preset Name".L10N("Client:Main:NewPresetName");
-            lblNewPresetName.ClientRectangle = new Rectangle(
-                margin, ddPresetSelect.Bottom + margin,
-                150, 18
-            );
+            lblNewPresetName = FindChild<XNALabel>(nameof(lblNewPresetName));
 
-            tbNewPresetName = new XNATextBox(WindowManager);
-            tbNewPresetName.Name = nameof(tbNewPresetName);
-            tbNewPresetName.ClientRectangle = new Rectangle(
-                10, lblNewPresetName.Bottom + 2,
-                150, 22
-            );
+            tbNewPresetName = FindChild<XNATextBox>(nameof(tbNewPresetName));
             tbNewPresetName.TextChanged += (sender, args) => RefreshButtons();
 
-            btnLoadSave = new XNAClientButton(WindowManager);
-            btnLoadSave.Name = nameof(btnLoadSave);
+            btnLoadSave = FindChild<XNAClientButton>(nameof(btnLoadSave));
             btnLoadSave.LeftClick += BtnLoadSave_LeftClick;
-            btnLoadSave.ClientRectangle = new Rectangle(
-                margin,
-                Height - UIDesignConstants.BUTTON_HEIGHT - margin,
-                UIDesignConstants.BUTTON_WIDTH_92,
-                UIDesignConstants.BUTTON_HEIGHT
-            );
 
-            btnDelete = new XNAClientButton(WindowManager);
-            btnDelete.Name = nameof(btnDelete);
-            btnDelete.Text = "Delete".L10N("Client:Main:ButtonDelete");
+            btnDelete = FindChild<XNAClientButton>(nameof(btnDelete));
             btnDelete.LeftClick += BtnDelete_LeftClick;
-            btnDelete.ClientRectangle = new Rectangle(
-                btnLoadSave.Right + margin,
-                btnLoadSave.Y,
-                UIDesignConstants.BUTTON_WIDTH_92,
-                UIDesignConstants.BUTTON_HEIGHT
-            );
 
-            var btnCancel = new XNAClientButton(WindowManager);
-            btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
-            btnCancel.ClientRectangle = new Rectangle(
-                btnDelete.Right + margin,
-                btnLoadSave.Y,
-                UIDesignConstants.BUTTON_WIDTH_92,
-                UIDesignConstants.BUTTON_HEIGHT
-            );
-            btnCancel.LeftClick += (sender, args) => Disable();
-
-            AddChild(lblHeader);
-            AddChild(lblPresetName);
-            AddChild(ddPresetSelect);
-            AddChild(lblNewPresetName);
-            AddChild(tbNewPresetName);
-            AddChild(btnLoadSave);
-            AddChild(btnDelete);
-            AddChild(btnCancel);
-
-            Disable();
-        }
-
-        public override void Initialize()
-        {
-            Name = "LoadOrSaveGameOptionPresetWindow";
-            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 255), 1, 1);
-
-            base.Initialize();
+            FindChild<XNAClientButton>("btnCancel").LeftClick += (sender, args) => Disable();
         }
 
         /// <summary>
