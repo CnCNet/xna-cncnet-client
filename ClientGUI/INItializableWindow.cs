@@ -115,6 +115,17 @@ namespace ClientGUI
 
             _updatingLayout = true;
             ReadINI(configIniPath);
+
+            // The new INI file can also have sections for controls that only the previous one has created
+            List<string> readControls = new[] { Name, "$ExtraControls" }
+                .SelectMany(sectionName => ConfigIni.GetSection(sectionName)?.Keys ?? [])
+                .Where(kvp => kvp.Key.StartsWith("$CC"))
+                .Select(kvp => kvp.Value.Split(':')[0])
+                .ToList();
+
+            foreach (XNAControl child in Children.Where(child => !readControls.Contains(child.Name)).ToList())
+                ReadINIForControl(child);
+
             _updatingLayout = false;
         }
 
@@ -154,12 +165,18 @@ namespace ClientGUI
                 if (parts.Length != 2)
                     throw new ClientConfigurationException("Invalid $ExtraControl specified in " + Name + ": " + kvp.Value);
 
-                if (!Children.Any(child => child.Name == parts[0]))
+                XNAControl existingChild = Children.FirstOrDefault(child => child.Name == parts[0]);
+
+                if (existingChild == null)
                 {
                     var control = CreateChildControl(this, kvp.Value);
                     control.Name = parts[0];
                     control.DrawOrder = -Children.Count;
                     InitializeChildControl(control);
+                }
+                else if (_updatingLayout)
+                {
+                    ReadINIForControl(existingChild);
                 }
             }
         }
