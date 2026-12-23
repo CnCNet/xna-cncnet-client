@@ -21,16 +21,13 @@ using Rectangle = Microsoft.Xna.Framework.Rectangle;
 
 namespace DTAClient.DXGUI.Multiplayer.CnCNet
 {
-    public class PrivateMessagingWindow : XNAWindow, ISwitchable
+    public class PrivateMessagingWindow : INItializableWindow, ISwitchable
     {
         private const int MESSAGES_INDEX = 0;
         private const int FRIEND_LIST_VIEW_INDEX = 1;
         private const int ALL_PLAYERS_VIEW_INDEX = 2;
         private const int RECENT_PLAYERS_VIEW_INDEX = 3;
 
-        private const int LB_USERS_WIDTH = 150;
-
-        private readonly string DEFAULT_PLAYERS_TEXT = "PLAYERS:".L10N("Client:Main:Players");
         private readonly string RECENT_PLAYERS_TEXT = "RECENT PLAYERS:".L10N("Client:Main:RecentPlayers");
 
         private CnCNetUserData cncnetUserData;
@@ -49,8 +46,6 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             this.cncnetUserData = cncnetUserData;
             this.privateMessageHandler = privateMessageHandler;
         }
-
-        private XNALabel lblPrivateMessaging;
 
         private XNAClientTabControl tabControl;
 
@@ -74,6 +69,8 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private Color personalMessageColor;
         private Color otherUserMessageColor;
+
+        private string defaultPlayersText;
 
         private string lastReceivedPMSender;
         private string lastConversationPartner;
@@ -109,6 +106,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             Name = nameof(PrivateMessagingWindow);
             ClientRectangle = new Rectangle(0, 0, 600, 600);
             BackgroundTexture = AssetLoader.LoadTextureUncached("privatemessagebg.png");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
 
             var assembly = Assembly.GetAssembly(typeof(GameCollection));
             using Stream unknownIconStream = assembly.GetManifestResourceStream("DTAClient.Icons.unknownicon.png");
@@ -120,95 +118,41 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             personalMessageColor = AssetLoader.GetColorFromString(ClientConfiguration.Instance.SentPMColor);
             otherUserMessageColor = AssetLoader.GetColorFromString(ClientConfiguration.Instance.ReceivedPMColor);
 
-            lblPrivateMessaging = new XNALabel(WindowManager);
-            lblPrivateMessaging.Name = nameof(lblPrivateMessaging);
-            lblPrivateMessaging.FontIndex = 1;
-            lblPrivateMessaging.Text = "PRIVATE MESSAGING".L10N("Client:Main:PMLabel");
+            base.Initialize();
 
-            AddChild(lblPrivateMessaging);
-            lblPrivateMessaging.CenterOnParent();
-            lblPrivateMessaging.ClientRectangle = new Rectangle(
-                lblPrivateMessaging.X, 12,
-                lblPrivateMessaging.Width,
-                lblPrivateMessaging.Height);
-
-            tabControl = new XNAClientTabControl(WindowManager);
-            tabControl.Name = nameof(tabControl);
-            tabControl.ClientRectangle = new Rectangle(34, 50, 0, 0);
-            tabControl.ClickSound = new EnhancedSoundEffect("button.wav");
-            tabControl.FontIndex = 1;
-            tabControl.AddTab("Messages".L10N("Client:Main:MessagesTab"), UIDesignConstants.BUTTON_WIDTH_133);
-            tabControl.AddTab("Friend List".L10N("Client:Main:FriendListTab"), UIDesignConstants.BUTTON_WIDTH_133);
-            tabControl.AddTab("All Players".L10N("Client:Main:AllPlayersTab"), UIDesignConstants.BUTTON_WIDTH_133);
-            tabControl.AddTab("Recent Players".L10N("Client:Main:RecentPlayersTab"), UIDesignConstants.BUTTON_WIDTH_133);
+            tabControl = FindChild<XNAClientTabControl>(nameof(tabControl));
             tabControl.SelectedIndexChanged += TabControl_SelectedIndexChanged;
 
-            lblPlayers = new XNALabel(WindowManager);
-            lblPlayers.Name = nameof(lblPlayers);
-            lblPlayers.ClientRectangle = new Rectangle(12, tabControl.Bottom + 24, 0, 0);
-            lblPlayers.FontIndex = 1;
-            lblPlayers.Text = DEFAULT_PLAYERS_TEXT;
+            lblPlayers = FindChild<XNALabel>(nameof(lblPlayers));
+            defaultPlayersText = lblPlayers.Text;
 
-            lbUserList = new XNAListBox(WindowManager);
-            lbUserList.Name = nameof(lbUserList);
-            lbUserList.ClientRectangle = new Rectangle(lblPlayers.X,
-                lblPlayers.Bottom + 6,
-                LB_USERS_WIDTH, Height - lblPlayers.Bottom - 18);
+            lbUserList = FindChild<XNAListBox>(nameof(lbUserList));
             lbUserList.RightClick += LbUserList_RightClick;
             lbUserList.SelectedIndexChanged += LbUserList_SelectedIndexChanged;
-            lbUserList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbUserList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
             lbUserList.DoubleLeftClick += UserList_LeftDoubleClick;
 
-            lblMessages = new XNALabel(WindowManager);
-            lblMessages.Name = nameof(lblMessages);
-            lblMessages.ClientRectangle = new Rectangle(lbUserList.Right + 12,
-                lblPlayers.Y, 0, 0);
-            lblMessages.FontIndex = 1;
-            lblMessages.Text = "MESSAGES:".L10N("Client:Main:Messages");
+            lblMessages = FindChild<XNALabel>(nameof(lblMessages));
 
-            lbMessages = new ChatListBox(WindowManager);
-            lbMessages.Name = nameof(lbMessages);
-            lbMessages.ClientRectangle = new Rectangle(lblMessages.X,
-                lbUserList.Y,
-                Width - lblMessages.X - 12,
-                lbUserList.Height - 25);
-            lbMessages.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbMessages.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
+            lbMessages = FindChild<ChatListBox>(nameof(lbMessages));
             lbMessages.RightClick += ChatListBox_RightClick;
 
-            tbMessageInput = new XNATextBox(WindowManager);
-            tbMessageInput.Name = nameof(tbMessageInput);
-            tbMessageInput.ClientRectangle = new Rectangle(lbMessages.X,
-                lbMessages.Bottom + 6, lbMessages.Width, 19);
+            tbMessageInput = FindChild<XNATextBox>(nameof(tbMessageInput));
             tbMessageInput.EnterPressed += TbMessageInput_EnterPressed;
-            tbMessageInput.MaximumTextLength = 200;
-            tbMessageInput.Enabled = false;
 
-            mclbRecentPlayerList = new RecentPlayerTable(WindowManager, connectionManager);
-            mclbRecentPlayerList.ClientRectangle = new Rectangle(lbUserList.X, lbUserList.Y, lbMessages.Right - lbUserList.X, lbUserList.Height);
+            mclbRecentPlayerList = FindChild<RecentPlayerTable>(nameof(mclbRecentPlayerList));
             mclbRecentPlayerList.PlayerRightClick += RecentPlayersList_RightClick;
-            mclbRecentPlayerList.Disable();
 
             globalContextMenu = new GlobalContextMenu(WindowManager, connectionManager, cncnetUserData, this);
             globalContextMenu.JoinEvent += PlayerContextMenu_JoinUser;
+            AddChild(globalContextMenu);
+            ReadINIForControl(globalContextMenu);
 
             notificationBox = new PrivateMessageNotificationBox(WindowManager);
             notificationBox.Enabled = false;
             notificationBox.Visible = false;
             notificationBox.LeftClick += NotificationBox_LeftClick;
 
-            AddChild(tabControl);
-            AddChild(lblPlayers);
-            AddChild(lbUserList);
-            AddChild(lblMessages);
-            AddChild(lbMessages);
-            AddChild(tbMessageInput);
-            AddChild(mclbRecentPlayerList);
-            AddChild(globalContextMenu);
             WindowManager.AddAndInitializeControl(notificationBox);
-
-            base.Initialize();
 
             CenterOnParent();
 
@@ -226,6 +170,19 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             sndMessageSound.Enabled = UserINISettings.Instance.MessageSound;
 
             GameSessionManager.GameExited += SharedUILogic_GameProcessExited;
+        }
+
+        protected override void SetUpChildControl(XNAControl child)
+        {
+            if (child.Name == nameof(tabControl))
+            {
+                var tabs = (XNAClientTabControl)child;
+                tabs.FontIndex = 1;
+                tabs.AddTab("Messages".L10N("Client:Main:MessagesTab"), UIDesignConstants.BUTTON_WIDTH_133);
+                tabs.AddTab("Friend List".L10N("Client:Main:FriendListTab"), UIDesignConstants.BUTTON_WIDTH_133);
+                tabs.AddTab("All Players".L10N("Client:Main:AllPlayersTab"), UIDesignConstants.BUTTON_WIDTH_133);
+                tabs.AddTab("Recent Players".L10N("Client:Main:RecentPlayersTab"), UIDesignConstants.BUTTON_WIDTH_133);
+            }
         }
 
         private void ChatListBox_RightClick(object sender, EventArgs e)
@@ -680,7 +637,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 tbMessageInput.Enable();
                 lblMessages.Enable();
                 lbUserList.Enable();
-                lblPlayers.Text = DEFAULT_PLAYERS_TEXT;
+                lblPlayers.Text = defaultPlayersText;
                 mclbRecentPlayerList.Disable();
             }
         }
