@@ -73,7 +73,8 @@ INI:HotkeyCategories:Interface=Интерфейс  ; Interface
 INI:Hotkeys:AllToCheer:Description=Приказать вашей пехоте ликовать.  ; Make all of your infantry units cheer.
 INI:Hotkeys:AllToCheer:UIName=Ликовать  ; Cheer
 INI:Controls:CheaterScreen:lblCheater:Text=Обнаружены изменения!  ; Modifications Detected!
-Client:DTAConfig:ForceUpdate=Принудительное обновление  ; Force Update
+Client:Main:ChatHere=Чат...  ; Type here to chat...
+INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Text=Принудительное обновление  ; Force Update
 INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Location=320,213
 INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Size=220,23
 ```
