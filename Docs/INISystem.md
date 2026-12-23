@@ -791,6 +791,15 @@ Since 3.0.1, these panels read an INI file of their own, from the theme folder o
 - The top bar centers `lblConnectionStatus` each time the status changes, unless the label has a `TextAnchor`. Such a label needs an `AnchorPoint` too.
 - The code sets the texts of the time, date, status, sender and message labels, and the background of `gameIconPanel`, at run time.
 
+### Which INI File Configures Which Window
+
+Windows without a file of their own read `GenericWindow.ini`. The stock client has no file for the windows marked with `*`.
+
+- Built from their INI file (`INItializableWindow`): `SkirmishLobby.ini`, `CnCNetGameLobby.ini` and `LANGameLobby.ini` (`[MultiplayerGameLobby]`), `CampaignTagSelector.ini`.
+- Built in code, then read their own INI file: `LoadingScreen.ini`, `PrivacyNotification.ini`*, `MainMenu.ini`, `OptionsWindow.ini` (with the options panels), `HotkeyConfigurationWindow.ini`*, `StatisticsWindow.ini`, `ExtrasWindow.ini`, `GameLoadingWindow.ini`* (with `[ReplaysPanel]`), `CampaignSelector.ini`, `CheaterScreen.ini`, `UpdateQueryWindow.ini`*, `ManualUpdateQueryWindow.ini`*, `UpdateWindow.ini`*, `MessageBox.ini`*, `GameInProgressWindow.ini`*, `LANLobby.ini` and `CnCNetLobby.ini` (with `[panelGameInformation]`, and the game filters in the CnCNet lobby), `LANGameCreationWindow.ini`*, `CnCNetLoginWindow.ini`*, `GameCreationWindow.ini`* and `GameCreationWindow_Advanced.ini`*, `PasswordRequestWindow.ini`*, `PrivateMessagingWindow.ini`*, `GameLobbySettingsWindow.ini`*, `TunnelSelectionWindow.ini`*, `LoadOrSaveGameOptionPresetWindow.ini`*, `GameLoadingLobby.ini`* (CnCNet and LAN).
+- Panels with their own INI file: see [Panels Outside Windows](#panels-outside-windows).
+- Not configurable: the tunnel negotiation status panel, the darkening panels behind windows, the rows of the team start mapping panel, the start location indicators of the map preview, column headers and tooltips.
+
 ### Controls Named in 3.0.1
 
 These controls had no name before 3.0.1, so no INI section could reach them.
