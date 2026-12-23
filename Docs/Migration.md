@@ -38,6 +38,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - `GameLoadingWindow`
   - `ManualUpdateQueryWindow`
   - `PrivacyNotification`
+  - `StatisticsWindow`
   - `UpdateQueryWindow`
   - `UpdateWindow`
 

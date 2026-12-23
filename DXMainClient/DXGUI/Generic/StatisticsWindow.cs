@@ -14,7 +14,7 @@ using System.Linq;
 
 namespace DTAClient.DXGUI.Generic
 {
-    public class StatisticsWindow : XNAWindow
+    public class StatisticsWindow : INItializableWindow
     {
         public StatisticsWindow(WindowManager windowManager, MapLoader mapLoader)
             : base(windowManager)
@@ -40,13 +40,6 @@ namespace DTAClient.DXGUI.Generic
         private Texture2D[] sideTextures;
 
         // *****************************
-
-        private const int TOTAL_STATS_LOCATION_X1 = 40;
-        private const int TOTAL_STATS_VALUE_LOCATION_X1 = 240;
-        private const int TOTAL_STATS_LOCATION_X2 = 380;
-        private const int TOTAL_STATS_VALUE_LOCATION_X2 = 580;
-        private const int TOTAL_STATS_Y_INCREASE = 45;
-        private const int TOTAL_STATS_FIRST_ITEM_Y = 20;
 
         // Controls for total statistics
 
@@ -85,38 +78,20 @@ namespace DTAClient.DXGUI.Generic
         {
             sm = StatisticsManager.Instance;
 
-            string strLblEconomy = "ECONOMY".L10N("Client:Main:StatisticEconomy");
-            string strLblAvgEconomy = "Average economy:".L10N("Client:Main:StatisticEconomyAvg");
-            if (ClientConfiguration.Instance.UseBuiltStatistic)
-            {
-                strLblEconomy = "BUILT".L10N("Client:Main:StatisticBuildCount");
-                strLblAvgEconomy = "Avg. number of objects built:".L10N("Client:Main:StatisticBuildCountAvg");
-            }
-
             Name = "StatisticsWindow";
             BackgroundTexture = AssetLoader.LoadTexture("scoreviewerbg.png");
-            ClientRectangle = new Rectangle(0, 0, 700, 521);
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
             VisibleChanged += StatisticsWindow_VisibleChanged;
 
-            tabControl = new XNAClientTabControl(WindowManager);
-            tabControl.Name = nameof(tabControl);
-            tabControl.ClientRectangle = new Rectangle(12, 10, 0, 0);
-            tabControl.ClickSound = new EnhancedSoundEffect("button.wav");
-            tabControl.FontIndex = 1;
-            tabControl.AddTab("Game Statistics".L10N("Client:Main:GameStatistic"), UIDesignConstants.BUTTON_WIDTH_133);
-            tabControl.AddTab("Total Statistics".L10N("Client:Main:TotalStatistic"), UIDesignConstants.BUTTON_WIDTH_133);
+            base.Initialize();
+
+            CenterOnParent();
+
+            tabControl = FindChild<XNAClientTabControl>(nameof(tabControl));
             tabControl.SelectedTabIndex = 0;
             tabControl.SelectedIndexChanged += TabControl_SelectedIndexChanged;
 
-            XNALabel lblFilter = new XNALabel(WindowManager);
-            lblFilter.Name = nameof(lblFilter);
-            lblFilter.FontIndex = 1;
-            lblFilter.Text = "FILTER:".L10N("Client:Main:Filter");
-            lblFilter.ClientRectangle = new Rectangle(527, 12, 0, 0);
-
-            cmbGameClassFilter = new XNAClientDropDown(WindowManager);
-            cmbGameClassFilter.ClientRectangle = new Rectangle(585, 11, 105, 21);
-            cmbGameClassFilter.Name = nameof(cmbGameClassFilter);
+            cmbGameClassFilter = FindChild<XNAClientDropDown>(nameof(cmbGameClassFilter));
             cmbGameClassFilter.AddItem("All games".L10N("Client:Main:FilterAll"));
             cmbGameClassFilter.AddItem("Online games".L10N("Client:Main:FilterOnline"));
             cmbGameClassFilter.AddItem("Online PvP".L10N("Client:Main:FilterPvP"));
@@ -125,286 +100,52 @@ namespace DTAClient.DXGUI.Generic
             cmbGameClassFilter.SelectedIndex = 0;
             cmbGameClassFilter.SelectedIndexChanged += CmbGameClassFilter_SelectedIndexChanged;
 
-            XNALabel lblGameMode = new XNALabel(WindowManager);
-            lblGameMode.Name = nameof(lblGameMode);
-            lblGameMode.FontIndex = 1;
-            lblGameMode.Text = "GAME MODE:".L10N("Client:Main:GameMode");
-            lblGameMode.ClientRectangle = new Rectangle(294, 12, 0, 0);
-
-            cmbGameModeFilter = new XNAClientDropDown(WindowManager);
-            cmbGameModeFilter.Name = nameof(cmbGameModeFilter);
-            cmbGameModeFilter.ClientRectangle = new Rectangle(381, 11, 114, 21);
+            cmbGameModeFilter = FindChild<XNAClientDropDown>(nameof(cmbGameModeFilter));
             cmbGameModeFilter.SelectedIndexChanged += CmbGameModeFilter_SelectedIndexChanged;
 
-            var btnReturnToMenu = new XNAClientButton(WindowManager);
-            btnReturnToMenu.Name = nameof(btnReturnToMenu);
-            btnReturnToMenu.ClientRectangle = new Rectangle(270, 486, UIDesignConstants.BUTTON_WIDTH_160, UIDesignConstants.BUTTON_HEIGHT);
-            btnReturnToMenu.Text = "Return to Main Menu".L10N("Client:Main:ReturnToMainMenu");
-            btnReturnToMenu.LeftClick += BtnReturnToMenu_LeftClick;
-
-            var btnClearStatistics = new XNAClientButton(WindowManager);
-            btnClearStatistics.Name = nameof(btnClearStatistics);
-            btnClearStatistics.ClientRectangle = new Rectangle(12, 486, UIDesignConstants.BUTTON_WIDTH_160, UIDesignConstants.BUTTON_HEIGHT);
-            btnClearStatistics.Text = "Clear Statistics".L10N("Client:Main:ClearStatistics");
-            btnClearStatistics.LeftClick += BtnClearStatistics_LeftClick;
-            btnClearStatistics.Visible = false;
-
-            chkIncludeSpectatedGames = new XNAClientCheckBox(WindowManager);
-
-            AddChild(chkIncludeSpectatedGames);
-            chkIncludeSpectatedGames.Name = nameof(chkIncludeSpectatedGames);
-            chkIncludeSpectatedGames.Text = "Include spectated games".L10N("Client:Main:IncludeSpectated");
-            chkIncludeSpectatedGames.Checked = true;
-            chkIncludeSpectatedGames.ClientRectangle = new Rectangle(
-                Width - chkIncludeSpectatedGames.Width - 12,
-                cmbGameModeFilter.Bottom + 3,
-                chkIncludeSpectatedGames.Width, 
-                chkIncludeSpectatedGames.Height);
+            chkIncludeSpectatedGames = FindChild<XNAClientCheckBox>(nameof(chkIncludeSpectatedGames));
             chkIncludeSpectatedGames.CheckedChanged += ChkIncludeSpectatedGames_CheckedChanged;
+
+            FindChild<XNAClientButton>("btnReturnToMenu").LeftClick += BtnReturnToMenu_LeftClick;
+            FindChild<XNAClientButton>("btnClearStatistics").LeftClick += BtnClearStatistics_LeftClick;
 
             #region Match statistics
 
-            panelGameStatistics = new XNAPanel(WindowManager);
-            panelGameStatistics.Name = "panelGameStatistics";
-            panelGameStatistics.BackgroundTexture = AssetLoader.LoadTexture("scoreviewerpanelbg.png");
-            panelGameStatistics.ClientRectangle = new Rectangle(10, 55, 680, 425);
+            panelGameStatistics = FindChild<XNAPanel>(nameof(panelGameStatistics));
 
-            AddChild(panelGameStatistics);
-
-            XNALabel lblGames = new XNALabel(WindowManager);
-            lblGames.Name = nameof(lblGames);
-            lblGames.Text = "GAMES:".L10N("Client:Main:GameMatches");
-            lblGames.FontIndex = 1;
-            lblGames.ClientRectangle = new Rectangle(4, 2, 0, 0);
-
-            lbGameList = new XNAMultiColumnListBox(WindowManager);
-            lbGameList.Name = nameof(lbGameList);
-            lbGameList.ClientRectangle = new Rectangle(2, 25, 676, 250);
-            lbGameList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbGameList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbGameList.AddColumn("DATE / TIME".L10N("Client:Main:GameMatchDateTimeColumnHeader"), 130);
-            lbGameList.AddColumn("MAP".L10N("Client:Main:GameMatchMapColumnHeader"), 200);
-            lbGameList.AddColumn("GAME MODE".L10N("Client:Main:GameMatchGameModeColumnHeader"), 130);
-            lbGameList.AddColumn("FPS".L10N("Client:Main:GameMatchFPSColumnHeader"), 50);
-            lbGameList.AddColumn("DURATION".L10N("Client:Main:GameMatchDurationColumnHeader"), 76);
-            lbGameList.AddColumn("COMPLETED".L10N("Client:Main:GameMatchCompletedColumnHeader"), 90);
+            lbGameList = FindChild<XNAMultiColumnListBox>(nameof(lbGameList));
             lbGameList.SelectedIndexChanged += LbGameList_SelectedIndexChanged;
             lbGameList.AllowKeyboardInput = true;
 
-            lbGameStatistics = new XNAMultiColumnListBox(WindowManager);
-            lbGameStatistics.Name = nameof(lbGameStatistics);
-            lbGameStatistics.ClientRectangle = new Rectangle(2, 280, 676, 143);
-            lbGameStatistics.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbGameStatistics.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbGameStatistics.AddColumn("NAME".L10N("Client:Main:StatisticsName"), 130);
-            lbGameStatistics.AddColumn("KILLS".L10N("Client:Main:StatisticsKills"), 78);
-            lbGameStatistics.AddColumn("LOSSES".L10N("Client:Main:StatisticsLosses"), 78);
-            lbGameStatistics.AddColumn(strLblEconomy, 80);
-            lbGameStatistics.AddColumn("SCORE".L10N("Client:Main:StatisticsScore"), 100);
-            lbGameStatistics.AddColumn("WON".L10N("Client:Main:StatisticsWon"), 50);
-            lbGameStatistics.AddColumn("SIDE".L10N("Client:Main:StatisticsSide"), 100);
-            lbGameStatistics.AddColumn("TEAM".L10N("Client:Main:StatisticsTeam"), 60);
+            lbGameStatistics = FindChild<XNAMultiColumnListBox>(nameof(lbGameStatistics));
 
-            panelGameStatistics.AddChild(lblGames);
-            panelGameStatistics.AddChild(lbGameList);
-            panelGameStatistics.AddChild(lbGameStatistics);
+            #endregion
 
-#endregion
+            #region Total statistics
 
-#region Total statistics
+            panelTotalStatistics = FindChild<XNAPanel>(nameof(panelTotalStatistics));
+            panelTotalStatistics.Disable();
 
-            panelTotalStatistics = new XNAPanel(WindowManager);
-            panelTotalStatistics.Name = "panelTotalStatistics";
-            panelTotalStatistics.BackgroundTexture = AssetLoader.LoadTexture("scoreviewerpanelbg.png");
-            panelTotalStatistics.ClientRectangle = new Rectangle(10, 55, 680, 425);
+            lblGamesStartedValue = FindChild<XNALabel>(nameof(lblGamesStartedValue));
+            lblGamesFinishedValue = FindChild<XNALabel>(nameof(lblGamesFinishedValue));
+            lblWinsValue = FindChild<XNALabel>(nameof(lblWinsValue));
+            lblLossesValue = FindChild<XNALabel>(nameof(lblLossesValue));
+            lblWinLossRatioValue = FindChild<XNALabel>(nameof(lblWinLossRatioValue));
+            lblAverageGameLengthValue = FindChild<XNALabel>(nameof(lblAverageGameLengthValue));
+            lblTotalTimePlayedValue = FindChild<XNALabel>(nameof(lblTotalTimePlayedValue));
+            lblAverageEnemyCountValue = FindChild<XNALabel>(nameof(lblAverageEnemyCountValue));
+            lblAverageAllyCountValue = FindChild<XNALabel>(nameof(lblAverageAllyCountValue));
+            lblTotalKillsValue = FindChild<XNALabel>(nameof(lblTotalKillsValue));
+            lblKillsPerGameValue = FindChild<XNALabel>(nameof(lblKillsPerGameValue));
+            lblTotalLossesValue = FindChild<XNALabel>(nameof(lblTotalLossesValue));
+            lblLossesPerGameValue = FindChild<XNALabel>(nameof(lblLossesPerGameValue));
+            lblKillLossRatioValue = FindChild<XNALabel>(nameof(lblKillLossRatioValue));
+            lblTotalScoreValue = FindChild<XNALabel>(nameof(lblTotalScoreValue));
+            lblAverageEconomyValue = FindChild<XNALabel>(nameof(lblAverageEconomyValue));
+            lblFavouriteSideValue = FindChild<XNALabel>(nameof(lblFavouriteSideValue));
+            lblAverageAILevelValue = FindChild<XNALabel>(nameof(lblAverageAILevelValue));
 
-            AddChild(panelTotalStatistics);
-            panelTotalStatistics.Visible = false;
-            panelTotalStatistics.Enabled = false;
-
-            int locationY = TOTAL_STATS_FIRST_ITEM_Y;
-
-            AddTotalStatisticsLabel("lblGamesStarted", "Games started:".L10N("Client:Main:StatisticsGamesStarted"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblGamesStartedValue = new XNALabel(WindowManager);
-            lblGamesStartedValue.Name = "lblGamesStartedValue";
-            lblGamesStartedValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblGamesStartedValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblGamesFinished", "Games finished:".L10N("Client:Main:StatisticsGamesFinished"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblGamesFinishedValue = new XNALabel(WindowManager);
-            lblGamesFinishedValue.Name = "lblGamesFinishedValue";
-            lblGamesFinishedValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblGamesFinishedValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblWins", "Wins:".L10N("Client:Main:StatisticsGamesWins"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblWinsValue = new XNALabel(WindowManager);
-            lblWinsValue.Name = "lblWinsValue";
-            lblWinsValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblWinsValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblLosses", "Losses:".L10N("Client:Main:StatisticsGamesLosses"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblLossesValue = new XNALabel(WindowManager);
-            lblLossesValue.Name = "lblLossesValue";
-            lblLossesValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblLossesValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblWinLossRatio", "Win / Loss ratio:".L10N("Client:Main:StatisticsGamesWinLossRatio"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblWinLossRatioValue = new XNALabel(WindowManager);
-            lblWinLossRatioValue.Name = "lblWinLossRatioValue";
-            lblWinLossRatioValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblWinLossRatioValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblAverageGameLength", "Average game length:".L10N("Client:Main:StatisticsGamesLengthAvg"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblAverageGameLengthValue = new XNALabel(WindowManager);
-            lblAverageGameLengthValue.Name = "lblAverageGameLengthValue";
-            lblAverageGameLengthValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblAverageGameLengthValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblTotalTimePlayed", "Total time played:".L10N("Client:Main:StatisticsTotalTimePlayed"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblTotalTimePlayedValue = new XNALabel(WindowManager);
-            lblTotalTimePlayedValue.Name = "lblTotalTimePlayedValue";
-            lblTotalTimePlayedValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblTotalTimePlayedValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblAverageEnemyCount", "Average number of enemies:".L10N("Client:Main:StatisticsEnemiesAvg"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblAverageEnemyCountValue = new XNALabel(WindowManager);
-            lblAverageEnemyCountValue.Name = "lblAverageEnemyCountValue";
-            lblAverageEnemyCountValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblAverageEnemyCountValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblAverageAllyCount", "Average number of allies:".L10N("Client:Main:StatisticsAlliesAvg"), new Point(TOTAL_STATS_LOCATION_X1, locationY));
-
-            lblAverageAllyCountValue = new XNALabel(WindowManager);
-            lblAverageAllyCountValue.Name = "lblAverageAllyCountValue";
-            lblAverageAllyCountValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X1, locationY, 0, 0);
-            lblAverageAllyCountValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            // SECOND COLUMN
-
-            locationY = TOTAL_STATS_FIRST_ITEM_Y;
-
-            AddTotalStatisticsLabel("lblTotalKills", "Total kills:".L10N("Client:Main:StatisticsTotalKills"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblTotalKillsValue = new XNALabel(WindowManager);
-            lblTotalKillsValue.Name = "lblTotalKillsValue";
-            lblTotalKillsValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblTotalKillsValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblKillsPerGame", "Kills / game:".L10N("Client:Main:StatisticsKillsPerGame"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblKillsPerGameValue = new XNALabel(WindowManager);
-            lblKillsPerGameValue.Name = "lblKillsPerGameValue";
-            lblKillsPerGameValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblKillsPerGameValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblTotalLosses", "Total losses:".L10N("Client:Main:StatisticsTotalLosses"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblTotalLossesValue = new XNALabel(WindowManager);
-            lblTotalLossesValue.Name = "lblTotalLossesValue";
-            lblTotalLossesValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblTotalLossesValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblLossesPerGame", "Losses / game:".L10N("Client:Main:StatisticsLossesPerGame"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblLossesPerGameValue = new XNALabel(WindowManager);
-            lblLossesPerGameValue.Name = "lblLossesPerGameValue";
-            lblLossesPerGameValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblLossesPerGameValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblKillLossRatio", "Kill / loss ratio:".L10N("Client:Main:StatisticsKillLossRatio"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblKillLossRatioValue = new XNALabel(WindowManager);
-            lblKillLossRatioValue.Name = "lblKillLossRatioValue";
-            lblKillLossRatioValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblKillLossRatioValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblTotalScore", "Total score:".L10N("Client:Main:TotalScore"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblTotalScoreValue = new XNALabel(WindowManager);
-            lblTotalScoreValue.Name = "lblTotalScoreValue";
-            lblTotalScoreValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblTotalScoreValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblAverageEconomy", strLblAvgEconomy, new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblAverageEconomyValue = new XNALabel(WindowManager);
-            lblAverageEconomyValue.Name = "lblAverageEconomyValue";
-            lblAverageEconomyValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblAverageEconomyValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblFavouriteSide", "Favourite side:".L10N("Client:Main:FavouriteSide"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblFavouriteSideValue = new XNALabel(WindowManager);
-            lblFavouriteSideValue.Name = "lblFavouriteSideValue";
-            lblFavouriteSideValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblFavouriteSideValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            AddTotalStatisticsLabel("lblAverageAILevel", "Average AI level:".L10N("Client:Main:AvgAILevel"), new Point(TOTAL_STATS_LOCATION_X2, locationY));
-
-            lblAverageAILevelValue = new XNALabel(WindowManager);
-            lblAverageAILevelValue.Name = "lblAverageAILevelValue";
-            lblAverageAILevelValue.ClientRectangle = new Rectangle(TOTAL_STATS_VALUE_LOCATION_X2, locationY, 0, 0);
-            lblAverageAILevelValue.RemapColor = UISettings.ActiveSettings.AltColor;
-            locationY += TOTAL_STATS_Y_INCREASE;
-
-            panelTotalStatistics.AddChild(lblGamesStartedValue);
-            panelTotalStatistics.AddChild(lblGamesFinishedValue);
-            panelTotalStatistics.AddChild(lblWinsValue);
-            panelTotalStatistics.AddChild(lblLossesValue);
-            panelTotalStatistics.AddChild(lblWinLossRatioValue);
-            panelTotalStatistics.AddChild(lblAverageGameLengthValue);
-            panelTotalStatistics.AddChild(lblTotalTimePlayedValue);
-            panelTotalStatistics.AddChild(lblAverageEnemyCountValue);
-            panelTotalStatistics.AddChild(lblAverageAllyCountValue);
-
-            panelTotalStatistics.AddChild(lblTotalKillsValue);
-            panelTotalStatistics.AddChild(lblKillsPerGameValue);
-            panelTotalStatistics.AddChild(lblTotalLossesValue);
-            panelTotalStatistics.AddChild(lblLossesPerGameValue);
-            panelTotalStatistics.AddChild(lblKillLossRatioValue);
-            panelTotalStatistics.AddChild(lblTotalScoreValue);
-            panelTotalStatistics.AddChild(lblAverageEconomyValue);
-            panelTotalStatistics.AddChild(lblFavouriteSideValue);
-            panelTotalStatistics.AddChild(lblAverageAILevelValue);
-
-#endregion
-
-            AddChild(tabControl);
-            AddChild(lblFilter);
-            AddChild(cmbGameClassFilter);
-            AddChild(lblGameMode);
-            AddChild(cmbGameModeFilter);
-            AddChild(btnReturnToMenu);
-            AddChild(btnClearStatistics);
-
-            base.Initialize();
-
-            CenterOnParent();
+            #endregion
 
             sides = ClientConfiguration.Instance.Sides.Split(',')
                 .Select(s => (Name: s, UIName: s.L10N($"INI:Sides:{s}"))).ToArray();
@@ -425,6 +166,46 @@ namespace DTAClient.DXGUI.Generic
             initialized = true;
         }
 
+        protected override void SetUpChildControl(XNAControl child)
+        {
+            switch (child.Name)
+            {
+                case nameof(tabControl):
+                    var tabs = (XNAClientTabControl)child;
+                    tabs.FontIndex = 1;
+                    tabs.AddTab("Game Statistics".L10N("Client:Main:GameStatistic"), UIDesignConstants.BUTTON_WIDTH_133);
+                    tabs.AddTab("Total Statistics".L10N("Client:Main:TotalStatistic"), UIDesignConstants.BUTTON_WIDTH_133);
+                    break;
+                case nameof(lbGameList):
+                    var gameList = (XNAMultiColumnListBox)child;
+                    gameList.AddColumn("DATE / TIME".L10N("Client:Main:GameMatchDateTimeColumnHeader"), 130);
+                    gameList.AddColumn("MAP".L10N("Client:Main:GameMatchMapColumnHeader"), 200);
+                    gameList.AddColumn("GAME MODE".L10N("Client:Main:GameMatchGameModeColumnHeader"), 130);
+                    gameList.AddColumn("FPS".L10N("Client:Main:GameMatchFPSColumnHeader"), 50);
+                    gameList.AddColumn("DURATION".L10N("Client:Main:GameMatchDurationColumnHeader"), 76);
+                    gameList.AddColumn("COMPLETED".L10N("Client:Main:GameMatchCompletedColumnHeader"), 90);
+                    break;
+                case nameof(lbGameStatistics):
+                    var gameStatistics = (XNAMultiColumnListBox)child;
+                    gameStatistics.AddColumn("NAME".L10N("Client:Main:StatisticsName"), 130);
+                    gameStatistics.AddColumn("KILLS".L10N("Client:Main:StatisticsKills"), 78);
+                    gameStatistics.AddColumn("LOSSES".L10N("Client:Main:StatisticsLosses"), 78);
+                    gameStatistics.AddColumn(ClientConfiguration.Instance.UseBuiltStatistic
+                        ? "BUILT".L10N("Client:Main:StatisticBuildCount")
+                        : "ECONOMY".L10N("Client:Main:StatisticEconomy"), 80);
+                    gameStatistics.AddColumn("SCORE".L10N("Client:Main:StatisticsScore"), 100);
+                    gameStatistics.AddColumn("WON".L10N("Client:Main:StatisticsWon"), 50);
+                    gameStatistics.AddColumn("SIDE".L10N("Client:Main:StatisticsSide"), 100);
+                    gameStatistics.AddColumn("TEAM".L10N("Client:Main:StatisticsTeam"), 60);
+                    break;
+                case "lblAverageEconomy":
+                    child.Text = ClientConfiguration.Instance.UseBuiltStatistic
+                        ? "Avg. number of objects built:".L10N("Client:Main:StatisticBuildCountAvg")
+                        : "Average economy:".L10N("Client:Main:StatisticEconomyAvg");
+                    break;
+            }
+        }
+
         private void StatisticsWindow_VisibleChanged(object sender, EventArgs e)
         {
             ListGames();
@@ -438,15 +219,6 @@ namespace DTAClient.DXGUI.Generic
         private void ChkIncludeSpectatedGames_CheckedChanged(object sender, EventArgs e)
         {
             ListGames();
-        }
-
-        private void AddTotalStatisticsLabel(string name, string text, Point location)
-        {
-            XNALabel label = new XNALabel(WindowManager);
-            label.Name = name;
-            label.Text = text;
-            label.ClientRectangle = new Rectangle(location.X, location.Y, 0, 0);
-            panelTotalStatistics.AddChild(label);
         }
 
         private void TabControl_SelectedIndexChanged(object sender, EventArgs e)
