@@ -21,8 +21,10 @@ namespace MigrationTool;
 /// <list type="bullet">
 /// <item><c>$OldTranslationKey</c> names the translation key that the code used for the text of a control,
 /// <c>$OldToolTipTranslationKey</c> the one for its tool tip.</item>
-/// <item><c>$DefaultHeight</c> is the height of a label with the text that the code used, for clients that have
-/// changed the text but not the locations of the controls below it.</item>
+/// <item><c>$DefaultWidth</c> and <c>$DefaultHeight</c> are the size that the text or the code gave to a control, for
+/// clients that have changed the control but not the locations of the ones next to it.</item>
+/// <item><c>$KeepReferences=yes</c> marks a control that the code created after it had read the INI file, so it follows
+/// other controls that a client has moved, and keys of its own had no effect.</item>
 /// <item><c>$NewIniFile=yes</c> marks a window that has not been reading any INI file.</item>
 /// <item>A section named <c>[section?setting=value]</c> only applies to clients with this value in
 /// ClientDefinitions.ini, and <c>[section?setting!=value]</c> to all others. Its keys replace the ones
@@ -38,7 +40,10 @@ internal sealed class WindowLayoutMigration
     private const string NewExtraControls = $"${OldExtraControls}";
     private const string ControlKeyPrefix = "$CC";
     private const string BaseSection = "$BaseSection";
+    private const string DefaultWidth = "$DefaultWidth";
     private const string DefaultHeight = "$DefaultHeight";
+    private const string CenterOnParent = "horizontalCenterOnParent()";
+    private const string KeepReferences = "$KeepReferences";
     private const string NewIniFile = "$NewIniFile";
     private const string FileExists = nameof(FileExists);
     private const string IniSystem = "INISystem";
@@ -69,6 +74,22 @@ internal sealed class WindowLayoutMigration
         ["$Width"] = ["Size", "Width", "FillWidth"],
         ["$Height"] = ["Size", "Height", "FillHeight"],
     };
+
+    /// <summary>
+    /// Keys that set a property by the current value of another property.
+    /// </summary>
+    private static readonly (string Key, string Property, string Dependency)[] relativeKeys =
+    [
+        ("DistanceFromRightBorder", "X", "Width"),
+        ("DistanceFromBottomBorder", "Y", "Height"),
+        ("FillWidth", "Width", "X"),
+        ("FillHeight", "Height", "Y"),
+    ];
+
+    /// <summary>
+    /// The types of buttons that get the size of their texture if they have no size.
+    /// </summary>
+    private static readonly string[] buttonTypes = ["XNAButton", "XNAClientButton", "XNAClientToggleButton", "SortDirectionButton"];
 
     private static readonly StringComparer pathComparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -394,27 +415,39 @@ internal sealed class WindowLayoutMigration
         if (!oldIni.SectionExists(windowName) && (oldIni.SectionExists(GenericWindow) || windowIni.GetStringValue(IniSystem, BasedOn, string.Empty).Contains(ThemeDir)))
             updatedIni.SetStringValue(windowName, BaseSection, GenericWindow);
 
-        // The client used to ignore expression keys
-        List<KeyValuePair<string, string>> inheritedKeys = GetWindowKeys(oldIni).Where(kvp => !expressionKeys.ContainsKey(kvp.Key)).ToList();
-        List<KeyValuePair<string, string>> ownKeys = GetKeys(windowIni, windowName).Where(kvp => !expressionKeys.ContainsKey(kvp.Key)).ToList();
+        List<IniFile> baseInis = FindBaseFiles(windowIni, resourcesDir).Select(ReadWithBaseInis).ToList();
+
+        List<KeyValuePair<string, string>> inheritedKeys = GetWindowKeys(oldIni);
+        List<KeyValuePair<string, string>> ownKeys = GetOldKeys(windowIni, windowName);
+
+        ownKeys.AddRange(ConvertInheritedKeys(inheritedKeys, inheritedKeys.Select(kvp => kvp.Key).Where(key => !windowIni.KeyExists(windowName, key)).ToList())
+            .Where(kvp => expressionKeys.ContainsKey(kvp.Key) && layout.KeyExists(windowName, kvp.Key is "$X" or "$Y" ? "Location" : "Size")));
+
         AddKeys(updatedIni, windowName, MergeKeys(windowName, ownKeys, inheritedKeys, oldIni));
 
         HashSet<(string ControlName, string Attribute)> fileChanges = [];
 
         foreach (string controlName in layout.GetSections().Where(name => name != windowName))
         {
-            List<KeyValuePair<string, string>> oldKeys = GetKeys(oldIni, controlName)
-                .Where(kvp => kvp.Key != BaseSection && !expressionKeys.ContainsKey(kvp.Key))
+            List<KeyValuePair<string, string>> oldKeys = GetOldKeys(oldIni, controlName)
+                .Where(kvp => kvp.Key != BaseSection && !layout.GetBooleanValue(controlName, KeepReferences, false))
                 .ToList();
 
             foreach (KeyValuePair<string, string> oldKey in oldKeys)
                 fileChanges.Add((controlName, oldKey.Key));
 
-            AddKeys(updatedIni, controlName, MergeKeys(controlName, AddDefaultTextures(controlName, oldKeys), oldKeys, oldIni)
-                .Select(kvp => oldKeys.Contains(kvp) && !windowIni.KeyExists(controlName, kvp.Key) ? ConvertInheritedKey(kvp) : kvp));
+            List<string> baseKeys = baseInis.SelectMany(baseIni => GetKeys(baseIni, controlName)).Select(kvp => kvp.Key).ToList();
+            List<KeyValuePair<string, string>> keys = MergeKeys(controlName, ConvertRelativeKeys(controlName, oldKeys, baseKeys, oldIni), oldKeys, oldIni);
+            keys.InsertRange(0, GetDefaultTextures(controlName, oldKeys));
+
+            // The client reads an inherited texture before the default size, which would replace the size of the texture
+            if (baseKeys.Contains("IdleTexture") && oldKeys.Any(kvp => kvp.Key == "IdleTexture"))
+                keys.RemoveAll(kvp => kvp.Key == "Size" && !oldKeys.Contains(kvp));
+
+            AddKeys(updatedIni, controlName, ConvertInheritedKeys(keys, baseKeys));
 
             // The client now gives a button without a size the size of its texture, so this doesn't hide it anymore
-            if (GetControlType(controlName) == "XNAClientButton" && HasNoSize(oldKeys) && updatedIni.GetBooleanValue(controlName, "Visible", true))
+            if (HasNoSize(controlName, oldKeys) && updatedIni.GetBooleanValue(controlName, "Visible", true))
                 updatedIni.SetStringValue(controlName, "Visible", "false");
         }
 
@@ -463,7 +496,7 @@ internal sealed class WindowLayoutMigration
         IEnumerable<KeyValuePair<string, string>> GetInheritedKeys(IniFile iniFile, string section)
             => section == windowName
                 ? GetWindowKeys(iniFile).Where(IsGeometryKey)
-                : GetKeys(iniFile, section).Where(kvp => !windowIni.KeyExists(section, kvp.Key));
+                : GetOldKeys(iniFile, section).Where(kvp => !windowIni.KeyExists(section, kvp.Key));
     }
 
     /// <summary>
@@ -513,6 +546,7 @@ internal sealed class WindowLayoutMigration
     /// Applies the old keys of a control on top of its default layout. The client used to read the old keys after
     /// the control had been set up, so keys that change the location or the size have to stay in order at the end.
     /// In a control that contains other controls, they come before these, so that the other controls can use them.
+    /// Only the padding of a panel comes after its controls, because it moves them.
     /// </summary>
     /// <param name="section">The section of the control.</param>
     /// <param name="oldKeys">The old keys to add.</param>
@@ -522,15 +556,18 @@ internal sealed class WindowLayoutMigration
         List<KeyValuePair<string, string>> replacingKeys, IniFile oldIni)
     {
         bool hasAnchorPoint = HasAnchorPoint(replacingKeys);
-        bool hasTextureSize = HasTextureSize(replacingKeys);
+        bool hasTextureSize = replacingKeys.Any(kvp => kvp.Key == "IdleTexture");
+        bool keepReferences = layout.GetBooleanValue(section, KeepReferences, false);
+        bool fillsParent = section == windowName && replacingKeys.Any(kvp => kvp.Key is "FillWidth" or "FillHeight");
 
         List<KeyValuePair<string, string>> keys = GetKeys(layout, section)
-            .Where(kvp => kvp.Key is not (DefaultHeight or NewIniFile) && !oldTranslationKeys.Any(key => key.LayoutKey == kvp.Key))
+            .SelectMany(kvp => fillsParent && kvp.Key == "Size" ? SplitPair(kvp) : [kvp])
+            .Where(kvp => kvp.Key is not (DefaultWidth or DefaultHeight or KeepReferences or NewIniFile) && !oldTranslationKeys.Any(key => key.LayoutKey == kvp.Key))
             .Where(kvp => !hasAnchorPoint || kvp.Key is not ("Location" or "$X" or "$Y"))
             .Where(kvp => !hasTextureSize || kvp.Key is not ("$Width" or "$Height"))
             .Where(kvp => !replacingKeys.Any(oldKey => IsReplacedBy(kvp.Key, oldKey.Key)
                 || (oldKey.Key == kvp.Key && (IsGeometryKey(oldKey) || !oldKeys.Contains(oldKey)))))
-            .Select(kvp => new KeyValuePair<string, string>(kvp.Key, ReplaceReferences(section, kvp.Value, oldIni)))
+            .Select(kvp => keepReferences ? kvp : new KeyValuePair<string, string>(kvp.Key, ReplaceReferences(section, kvp.Value, oldIni)))
             .ToList();
 
         foreach (KeyValuePair<string, string> oldKey in oldKeys)
@@ -540,7 +577,7 @@ internal sealed class WindowLayoutMigration
 
             if (index > -1)
                 keys[index] = oldKey;
-            else if (firstControlIndex > -1 && !IsControlKey(oldKey.Key))
+            else if (firstControlIndex > -1 && !IsControlKey(oldKey.Key) && (oldKey.Key != "Padding" || section == windowName))
                 keys.Insert(firstControlIndex, oldKey);
             else
                 keys.Add(oldKey);
@@ -550,47 +587,124 @@ internal sealed class WindowLayoutMigration
     }
 
     /// <summary>
-    /// Converts keys that depend on other keys of the control to expressions. The client reads keys that a section
-    /// inherits before the default values that the section adds, so the expressions have to replace their results.
+    /// Converts keys like DistanceFromRightBorder to expressions if the client would now calculate them with another size
+    /// or location of the control: before a later key changes it, or before the default values of the section are added.
     /// </summary>
-    private static KeyValuePair<string, string> ConvertInheritedKey(KeyValuePair<string, string> kvp)
+    private List<KeyValuePair<string, string>> ConvertRelativeKeys(string controlName, List<KeyValuePair<string, string>> oldKeys,
+        List<string> baseKeys, IniFile oldIni)
     {
-        string distance = kvp.Value.StartsWith("-", StringComparison.Ordinal) ? $"+ {kvp.Value.Substring(1)}" : $"- {kvp.Value}";
+        List<KeyValuePair<string, string>> keys = [.. oldKeys];
 
-        return kvp.Key switch
+        // The client used to read the keys of a panel after the ones of its controls. It read the INI file of the options
+        // window twice for these controls, so the keys have been using the final values there.
+        bool isInPanel = GetParentName(controlName) != windowName;
+        bool isReadTwice = isInPanel && windowName == "OptionsWindow";
+
+        foreach ((string key, string property, string dependency) in relativeKeys)
         {
-            "DistanceFromRightBorder" => new("$X", $"getWidth($ParentControl) - getWidth($Self) {distance}"),
-            "DistanceFromBottomBorder" => new("$Y", $"getHeight($ParentControl) - getHeight($Self) {distance}"),
-            "FillWidth" => new("$Width", $"getWidth($ParentControl) - getX($Self) {distance}"),
-            "FillHeight" => new("$Height", $"getHeight($ParentControl) - getY($Self) {distance}"),
-            _ => kvp
-        };
+            int index = keys.FindIndex(kvp => kvp.Key == key);
+
+            // A later key for the same property replaces the result in any case
+            if (index == -1 || keys.Skip(index + 1).Any(kvp => ChangesProperty(kvp.Key, property)))
+                continue;
+
+            bool isChangedLater = !keys.Take(index).Any(kvp => ChangesProperty(kvp.Key, dependency))
+                && keys.Skip(index + 1).Any(kvp => ChangesProperty(kvp.Key, dependency));
+
+            string parentSize = $"get{(property is "X" or "Width" ? "Width" : "Height")}($ParentControl)";
+            string oldParentSize = isInPanel && !isReadTwice ? ReplaceReferences(controlName, parentSize, oldIni) : parentSize;
+
+            if (!isChangedLater && oldParentSize == parentSize && !baseKeys.Contains(key))
+                continue;
+
+            string value = keys[index].Value;
+            string distance = value.StartsWith("-", StringComparison.Ordinal) ? $"+ {value.Substring(1)}" : $"- {value}";
+            string? defaultValue = isChangedLater && !isReadTwice ? GetLayoutExpression(controlName, dependency, oldIni) : null;
+            string current = defaultValue ?? $"get{dependency}($Self)";
+
+            // The client counts everything after a product as a part of it, so a calculated default value comes last
+            var expression = new KeyValuePair<string, string>($"${property}", current.StartsWith("(", StringComparison.Ordinal)
+                ? $"{oldParentSize} {distance} - {current}"
+                : $"{oldParentSize} - {current} {distance}");
+
+            // A button without a default size had the one of its default texture. If another texture replaces it, the button
+            // has no size before this texture, so its size is the closest value.
+            if (isChangedLater && (isReadTwice || (defaultValue == null && keys.Skip(index).Any(kvp => kvp.Key == "IdleTexture"))))
+                keys.Insert(keys.FindLastIndex(kvp => ChangesProperty(kvp.Key, dependency)) + 1, expression);
+            else
+                keys.Insert(index + 1, expression);
+
+            keys.RemoveAt(index);
+        }
+
+        return keys;
     }
 
     /// <summary>
-    /// Adds the default textures of a button if its size has been changed without changing the textures.
+    /// Converts keys that set the location or the size to expressions if a base file has the same key. The client reads
+    /// inherited keys before the default values that the section adds, so these would replace them.
+    /// </summary>
+    private static IEnumerable<KeyValuePair<string, string>> ConvertInheritedKeys(List<KeyValuePair<string, string>> keys, List<string> baseKeys)
+    {
+        for (int i = 0; i < keys.Count; i++)
+        {
+            KeyValuePair<string, string> kvp = keys[i];
+
+            if (!baseKeys.Contains(kvp.Key))
+            {
+                yield return kvp;
+            }
+            else if (kvp.Key is "X" or "Y" or "Width" or "Height" && !keys.Skip(i + 1).Any(key => ChangesProperty(key.Key, kvp.Key)))
+            {
+                yield return new KeyValuePair<string, string>($"${kvp.Key}", kvp.Value);
+            }
+            else if (kvp.Value.Contains(",") && ((kvp.Key == "Location" && baseKeys.Any(key => key is "X" or "Y"))
+                || (kvp.Key == "Size" && (baseKeys.Any(key => key is "Width" or "Height") || keys.Take(i).Any(key => key.Key == "IdleTexture" && !baseKeys.Contains(key.Key))))))
+            {
+                // A section can only have one expression for a property, and the place of the last one counts
+                foreach (KeyValuePair<string, string> pairKey in SplitPair(kvp).Where(pairKey => !keys.Skip(i + 1).Any(key => ChangesProperty(key.Key, pairKey.Key.Substring(1)))))
+                    yield return pairKey;
+            }
+            else
+            {
+                yield return kvp;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Converts a location or a size to one expression for each of its values.
+    /// </summary>
+    private static KeyValuePair<string, string>[] SplitPair(KeyValuePair<string, string> pair)
+    {
+        string[] values = pair.Value.Split(',');
+        (string firstKey, string secondKey) = pair.Key == "Location" ? ("$X", "$Y") : ("$Width", "$Height");
+
+        return [new KeyValuePair<string, string>(firstKey, values[0].Trim()), new KeyValuePair<string, string>(secondKey, values[1].Trim())];
+    }
+
+    /// <summary>
+    /// Gets the default textures of a button if its width or one of the textures has been changed.
     /// The client now picks them by the width of the button in the INI file.
     /// </summary>
-    private List<KeyValuePair<string, string>> AddDefaultTextures(string controlName, List<KeyValuePair<string, string>> oldKeys)
+    private List<KeyValuePair<string, string>> GetDefaultTextures(string controlName, List<KeyValuePair<string, string>> oldKeys)
     {
         if (GetControlType(controlName) != "XNAClientButton" || layout.KeyExists(controlName, "IdleTexture")
-            || !oldKeys.Any(kvp => kvp.Key is "Size" or "Width") || oldKeys.Any(kvp => kvp.Key == "IdleTexture"))
+            || !oldKeys.Any(kvp => ChangesProperty(kvp.Key, "Width") || kvp.Key == "MatchTextureSize"))
         {
-            return oldKeys;
+            return [];
         }
 
-        string defaultWidth = layout.GetStringValue(controlName, "$Width", layout.GetStringValue(controlName, "Size", string.Empty)).Split(',')[0];
+        string defaultWidth = GetLayoutValue(controlName, "Width");
 
         // A layout that a window switches to only changes buttons that already have their textures
         if (defaultWidth == string.Empty)
-            return oldKeys;
+            return [];
 
-        List<KeyValuePair<string, string>> keys = [new("IdleTexture", $"{defaultWidth}pxbtn.png")];
-
-        if (!oldKeys.Any(kvp => kvp.Key == "HoverTexture"))
-            keys.Add(new KeyValuePair<string, string>("HoverTexture", $"{defaultWidth}pxbtn_c.png"));
-
-        return [.. keys, .. oldKeys];
+        return new[] { ("IdleTexture", $"{defaultWidth}pxbtn.png"), ("HoverTexture", $"{defaultWidth}pxbtn_c.png") }
+            .Where(texture => !oldKeys.Any(kvp => kvp.Key == texture.Item1))
+            .Select(texture => new KeyValuePair<string, string>(texture.Item1, texture.Item2))
+            .ToList();
     }
 
     /// <summary>
@@ -598,7 +712,11 @@ internal sealed class WindowLayoutMigration
     /// The client used to calculate the default layout before it read the INI file.
     /// </summary>
     private string ReplaceReferences(string section, string value, IniFile oldIni)
-        => referenceRegex.Replace(value, match =>
+    {
+        if (value == CenterOnParent)
+            return GetDefaultValue(GetParentName(section), "Width", oldIni) is string width ? $"({width} - getWidth($Self)) / 2" : value;
+
+        return referenceRegex.Replace(value, match =>
         {
             string controlName = match.Groups["control"].Value;
 
@@ -633,6 +751,7 @@ internal sealed class WindowLayoutMigration
                 return $"({defaultLocation ?? $"get{location}({controlName})"} + {defaultSize ?? $"get{size}({controlName})"})";
             }
         });
+    }
 
     /// <summary>
     /// Gets the default value of a property that has been changed in an INI file.
@@ -640,28 +759,40 @@ internal sealed class WindowLayoutMigration
     /// <returns>The default value, or <see langword="null"/> if the property wasn't changed or has no default value.</returns>
     private string? GetDefaultValue(string controlName, string property, IniFile oldIni)
     {
-        List<KeyValuePair<string, string>> oldKeys = controlName == windowName ? GetWindowKeys(oldIni) : GetKeys(oldIni, controlName);
+        List<KeyValuePair<string, string>> oldKeys = controlName == windowName ? GetWindowKeys(oldIni) : GetOldKeys(oldIni, controlName);
 
-        if (property == "Height" && layout.KeyExists(controlName, DefaultHeight) && oldKeys.Any(kvp => kvp.Key == "Text"))
-            return layout.GetStringValue(controlName, DefaultHeight, string.Empty);
+        bool isChanged = oldKeys.Any(kvp => ChangesProperty(kvp.Key, property))
+            || (property is "X" or "Y" ? HasAnchorPoint(oldKeys) : layout.KeyExists(controlName, $"$Default{property}") && oldKeys.Any(ChangesTextSize));
 
-        bool isChanged = property is "X" or "Y" ? HasAnchorPoint(oldKeys) : oldKeys.Any(kvp => kvp.Key == "IdleTexture");
+        return isChanged ? GetLayoutExpression(controlName, property, oldIni) : null;
 
-        if (!isChanged && !oldKeys.Any(kvp => IsReplacedBy($"${property}", kvp.Key)))
-            return null;
+        bool ChangesTextSize(KeyValuePair<string, string> kvp)
+            => kvp.Key == "FontIndex" || (kvp.Key == "Text" && (property == "Width" || CountLines(kvp.Value) != CountLines(layout.GetStringValue(controlName, "Text", string.Empty))));
 
-        string expression = layout.GetStringValue(controlName, $"${property}", string.Empty);
+        static int CountLines(string text) => text == string.Empty ? 0 : text.Split('@', '\n').Length;
+    }
 
-        if (int.TryParse(expression, out _))
-            return expression;
+    /// <summary>
+    /// Gets the default value of a property for the use in an expression, or <see langword="null"/> if it has none.
+    /// </summary>
+    private string? GetLayoutExpression(string controlName, string property, IniFile oldIni)
+    {
+        string value = layout.GetStringValue(controlName, $"$Default{property}", GetLayoutValue(controlName, property));
 
-        if (expression != string.Empty)
-            return expression.Contains("OnParent") ? null : $"({ReplaceReferences(controlName, expression, oldIni)})";
+        if (int.TryParse(value, out _))
+            return value;
 
-        string pairKey = property is "X" or "Y" ? "Location" : "Size";
-        string[] pair = layout.GetStringValue(controlName, pairKey, string.Empty).Split(',');
+        return value == string.Empty || value == CenterOnParent ? null : $"({ReplaceReferences(controlName, value, oldIni)})";
+    }
 
-        return pair.Length == 2 ? pair[property is "X" or "Width" ? 0 : 1].Trim() : null;
+    /// <summary>
+    /// Gets the value of a property in the default layout, or an empty string if it isn't set.
+    /// </summary>
+    private string GetLayoutValue(string controlName, string property)
+    {
+        string[] pair = layout.GetStringValue(controlName, property is "X" or "Y" ? "Location" : "Size", ",").Split(',');
+
+        return layout.GetStringValue(controlName, $"${property}", pair[property is "X" or "Width" ? 0 : 1].Trim());
     }
 
     /// <summary>
@@ -766,6 +897,12 @@ internal sealed class WindowLayoutMigration
         return text.Insert(line.Index, ";");
     }
 
+    /// <summary>
+    /// Checks whether a key changes a property of a control. The size of a button follows its texture.
+    /// </summary>
+    private static bool ChangesProperty(string key, string property)
+        => IsReplacedBy($"${property}", key) || key == $"${property}" || (key == "IdleTexture" && property is "Width" or "Height");
+
     private bool DefinesControls(IniFile iniFile) => GetKeys(iniFile, windowName).Any(kvp => IsControlKey(kvp.Key));
 
     /// <summary>
@@ -796,30 +933,35 @@ internal sealed class WindowLayoutMigration
     }
 
     /// <summary>
-    /// Checks whether the keys give a button the size of its texture before any of them uses the size.
+    /// Checks whether the keys hide a button by a size of zero. A button of the client only needs a width of zero to get
+    /// the size of its texture, the one of the UI framework also needs a height of zero.
     /// </summary>
-    private static bool HasTextureSize(List<KeyValuePair<string, string>> keys)
+    private bool HasNoSize(string controlName, List<KeyValuePair<string, string>> keys)
     {
-        int textureIndex = keys.FindIndex(kvp => kvp.Key == "IdleTexture");
+        string controlType = GetControlType(controlName);
 
-        return textureIndex > -1 && !keys.Take(textureIndex).Any(kvp => kvp.Key is "DistanceFromRightBorder" or "DistanceFromBottomBorder");
-    }
+        return buttonTypes.Contains(controlType) && IsZero("Width", 0) && (controlType != "XNAButton" || IsZero("Height", 1));
 
-    /// <summary>
-    /// Checks whether the keys reduce the size of a control to zero.
-    /// </summary>
-    private static bool HasNoSize(List<KeyValuePair<string, string>> keys)
-    {
-        KeyValuePair<string, string> lastSizeKey = keys.LastOrDefault(kvp => kvp.Key is "Size" or "Width" or "Height" or "FillWidth" or "FillHeight" or "IdleTexture");
+        bool IsZero(string property, int index)
+        {
+            KeyValuePair<string, string> lastKey = keys.LastOrDefault(kvp => ChangesProperty(kvp.Key, property));
 
-        return lastSizeKey.Key == "Size" && lastSizeKey.Value.Split(',').All(value => value.Trim() == "0");
+            return (lastKey.Key == property && lastKey.Value.Trim() == "0")
+                || (lastKey.Key == "Size" && lastKey.Value.Split(',').ElementAtOrDefault(index)?.Trim() == "0");
+        }
     }
 
     /// <summary>
     /// Gets the keys that the client has been reading for the window itself.
     /// </summary>
     private List<KeyValuePair<string, string>> GetWindowKeys(IniFile oldIni)
-        => GetKeys(oldIni, oldIni.SectionExists(windowName) ? windowName : GenericWindow);
+        => GetOldKeys(oldIni, oldIni.SectionExists(windowName) ? windowName : GenericWindow);
+
+    /// <summary>
+    /// Gets the keys that the client has been reading for a control. It used to ignore expression keys.
+    /// </summary>
+    private static List<KeyValuePair<string, string>> GetOldKeys(IniFile oldIni, string section)
+        => GetKeys(oldIni, section).Where(kvp => !expressionKeys.ContainsKey(kvp.Key)).ToList();
 
     private string GetControlType(string controlName) => GetControlDefinition(controlName).Type;
 
