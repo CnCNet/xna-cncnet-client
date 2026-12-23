@@ -674,8 +674,21 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             SendMessageToHost(sb.ToString());
         }
 
-        protected override void RequestReadyStatus() =>
-            SendMessageToHost(PLAYER_READY_REQUEST + " " + Convert.ToInt32(chkAutoReady.Checked));
+        protected override void RequestReadyStatus()
+        {
+            bool isReady = chkAutoReady.Checked || FindLocalPlayer()?.Ready != true;
+
+            if (Map == null || GameMode == null)
+            {
+                AddNotice(("The game host needs to select a different map or " +
+                    "you will be unable to participate in the match.").L10N("Client:Main:HostMustReplaceMap"));
+
+                isReady = false;
+            }
+
+            // -1 = not ready, 0 = ready, 1 = ready with Auto Accept
+            SendMessageToHost(PLAYER_READY_REQUEST + " " + (isReady ? Convert.ToInt32(chkAutoReady.Checked) : -1));
+        }
 
         protected override void SendChatMessage(string message)
         {
@@ -713,6 +726,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             sb.Append(ddDifficulty?.SelectedIndex ?? -1);
 
             BroadcastMessage(sb.ToString());
+
+            // The change cleared the ready statuses, which players have to know to become ready again.
+            BroadcastPlayerOptions();
         }
 
         protected override void GetReadyNotification()
@@ -1110,6 +1126,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             CopyPlayerDataToUI();
 
             localPlayer = FindLocalPlayer();
+            btnLaunchGame.Text = localPlayer?.Ready == true ? BTN_LAUNCH_NOT_READY : BTN_LAUNCH_READY;
+
             if (localPlayer != null && oldSideId != localPlayer.SideId)
                 UpdateDiscordPresence();
         }
@@ -1223,15 +1241,17 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
         }
 
-        private void GameHost_HandleReadyRequest(string sender, string autoReady)
+        private void GameHost_HandleReadyRequest(string sender, string data)
         {
             PlayerInfo pInfo = Players.Find(p => p.Name == sender);
 
             if (pInfo == null)
                 return;
 
-            pInfo.Ready = true;
-            pInfo.AutoReady = Convert.ToBoolean(Conversions.IntFromString(autoReady, 0));
+            int readyStatus = Conversions.IntFromString(data, 0);
+            pInfo.Ready = readyStatus >= 0;
+            pInfo.AutoReady = readyStatus > 0;
+
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
         }
