@@ -793,7 +793,7 @@ Since 3.0.1, these panels read an INI file of their own, from the theme folder o
 
 ### Which INI File Configures Which Window
 
-Windows without a file of their own read `GenericWindow.ini`. The stock client has no file for the windows marked with `*`.
+Windows without a file of their own read `GenericWindow.ini`. The stock client has no file for the windows marked with `*`. [INITemplates](INITemplates/README.md) has templates for the windows and panels that are built in code, with their controls and the stock layout.
 
 - Built from their INI file (`INItializableWindow`): `SkirmishLobby.ini`, `CnCNetGameLobby.ini` and `LANGameLobby.ini` (`[MultiplayerGameLobby]`), `CampaignTagSelector.ini`.
 - Built in code, then read their own INI file: `LoadingScreen.ini`, `PrivacyNotification.ini`*, `MainMenu.ini`, `OptionsWindow.ini` (with the options panels), `HotkeyConfigurationWindow.ini`*, `StatisticsWindow.ini`, `ExtrasWindow.ini`, `GameLoadingWindow.ini`* (with `[ReplaysPanel]`), `CampaignSelector.ini`, `CheaterScreen.ini`, `UpdateQueryWindow.ini`*, `ManualUpdateQueryWindow.ini`*, `UpdateWindow.ini`*, `MessageBox.ini`*, `GameInProgressWindow.ini`*, `LANLobby.ini` and `CnCNetLobby.ini` (with `[panelGameInformation]`, and the game filters in the CnCNet lobby), `LANGameCreationWindow.ini`*, `CnCNetLoginWindow.ini`*, `GameCreationWindow.ini`* and `GameCreationWindow_Advanced.ini`*, `PasswordRequestWindow.ini`*, `PrivateMessagingWindow.ini`*, `GameLobbySettingsWindow.ini`*, `TunnelSelectionWindow.ini`*, `LoadOrSaveGameOptionPresetWindow.ini`*, `GameLoadingLobby.ini`* (CnCNet and LAN).
