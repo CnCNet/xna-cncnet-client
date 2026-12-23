@@ -603,6 +603,7 @@ internal sealed class WindowLayoutMigration
 
     /// <summary>
     /// Moves the controls of sections like [GameOptionsPanelExtraControls] to the section of the panel.
+    /// The client used to draw them behind the other controls and to ignore them if their name was already in use.
     /// </summary>
     private void MoveExtraControlsOfPanels(IniFile iniFile)
     {
@@ -613,8 +614,22 @@ internal sealed class WindowLayoutMigration
             if (!iniFile.SectionExists(extraControls))
                 continue;
 
+            int drawOrder = -GetKeys(layout, panelName).Count(kvp => IsControlKey(kvp.Key));
+
             foreach (KeyValuePair<string, string> kvp in GetKeys(iniFile, extraControls))
+            {
+                string controlName = kvp.Value.Split(':')[0];
+
+                if (GetParentName(controlName) == panelName)
+                    continue;
+
                 iniFile.SetStringValue(panelName, $"{ControlKeyPrefix}Extra{kvp.Key}", kvp.Value);
+
+                if (!iniFile.KeyExists(controlName, "DrawOrder"))
+                    iniFile.SetIntValue(controlName, "DrawOrder", drawOrder);
+
+                drawOrder--;
+            }
 
             iniFile.RemoveSection(extraControls);
         }
