@@ -549,7 +549,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (autoLaunchMapChangePending)
                 return;
 
-            if (ProgramConstants.IsInGame || !btnLaunchGame.Enabled)
+            if (ProgramConstants.IsInGame || IsLaunchCountdownActive || !btnLaunchGame.Enabled)
                 return;
 
             // Do not spend the launch attempt on a state that resolves on its own.
@@ -1121,14 +1121,25 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         /// <summary>
         /// Handles the user's click on the "Launch Game" / "I'm Ready" button.
         /// If the local player is the game host, checks if the game can be launched and then
-        /// starts the launch countdown if it's allowed. If the local player isn't the game host,
-        /// sends a ready request.
+        /// starts the launch countdown if it's allowed, or cancels the countdown if there is one.
+        /// If the local player isn't the game host, sends a ready request.
         /// </summary>
         protected override void BtnLaunchGame_LeftClick(object sender, EventArgs e)
         {
             if (!IsHost)
             {
                 RequestReadyStatus();
+                return;
+            }
+
+            if (IsLaunchCountdownActive)
+            {
+                // Auto-launch would start the countdown again.
+                if (chkAutoLaunch != null)
+                    chkAutoLaunch.Checked = false;
+
+                CancelPendingLaunch(LaunchCancelReason.HostStopped);
+
                 return;
             }
 
@@ -1275,7 +1286,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             AddLaunchCountdownNotice();
 
             if (IsHost)
+            {
+                btnLaunchGame.Text = BTN_LAUNCH_CANCEL;
                 return;
+            }
 
             // The player options that show the player as ready can arrive after the countdown has started.
             btnLaunchGame.Text = BTN_LAUNCH_NOT_READY;
@@ -1290,6 +1304,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             launchCountdownSecondsLeft = 0;
             launchCountdownTimer.Pause();
             UpdateLaunchGameButtonStatus();
+
+            if (IsHost)
+                btnLaunchGame.Text = BTN_LAUNCH_GAME;
         }
 
         private void AddLaunchCountdownNotice() =>
@@ -1300,6 +1317,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (launchCountdownSecondsLeft > 1)
             {
                 launchCountdownSecondsLeft--;
+                UpdateLaunchGameButtonStatus();
                 AddLaunchCountdownNotice();
 
                 return;
@@ -1723,8 +1741,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected override bool UpdateLaunchGameButtonStatus()
         {
+            // The button is disabled in the first second of the countdown,
+            // so that a double click on it doesn't cancel the launch right away.
             if (IsHost)
-                btnLaunchGame.Enabled = base.UpdateLaunchGameButtonStatus() && GameMode != null && Map != null && !IsLaunchCountdownActive;
+                btnLaunchGame.Enabled = base.UpdateLaunchGameButtonStatus() && GameMode != null && Map != null && launchCountdownSecondsLeft != LAUNCH_COUNTDOWN_SECONDS;
             else
                 btnLaunchGame.Enabled = base.UpdateLaunchGameButtonStatus() && !chkAutoReady.Checked;
 
