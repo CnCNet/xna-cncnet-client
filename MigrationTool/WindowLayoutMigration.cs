@@ -21,6 +21,8 @@ namespace MigrationTool;
 /// <list type="bullet">
 /// <item><c>$OldTranslationKey</c> names the translation key that the code used for the text of a control,
 /// <c>$OldToolTipTranslationKey</c> the one for its tool tip.</item>
+/// <item><c>$DefaultHeight</c> is the height of a label with the text that the code used, for clients that have
+/// changed the text but not the locations of the controls below it.</item>
 /// <item><c>$NewIniFile=yes</c> marks a window that has not been reading any INI file.</item>
 /// <item>A section named <c>[section?setting=value]</c> only applies to clients with this value in
 /// ClientDefinitions.ini. Its keys replace the ones of <c>[section]</c>.</item>
@@ -34,6 +36,7 @@ internal sealed class WindowLayoutMigration
     private const string NewExtraControls = $"${OldExtraControls}";
     private const string ControlKeyPrefix = "$CC";
     private const string BaseSection = "$BaseSection";
+    private const string DefaultHeight = "$DefaultHeight";
     private const string NewIniFile = "$NewIniFile";
 
     /// <summary>
@@ -298,7 +301,7 @@ internal sealed class WindowLayoutMigration
         List<KeyValuePair<string, string>> replacingKeys, IniFile oldIni)
     {
         List<KeyValuePair<string, string>> keys = GetKeys(layout, section)
-            .Where(kvp => kvp.Key != NewIniFile && !oldTranslationKeys.Any(key => key.LayoutKey == kvp.Key))
+            .Where(kvp => kvp.Key is not (DefaultHeight or NewIniFile) && !oldTranslationKeys.Any(key => key.LayoutKey == kvp.Key))
             .Where(kvp => !replacingKeys.Any(oldKey => IsReplacedBy(kvp.Key, oldKey.Key)
                 || (oldKey.Key == kvp.Key && (IsGeometryKey(oldKey) || !oldKeys.Contains(oldKey)))))
             .Select(kvp => new KeyValuePair<string, string>(kvp.Key, ReplaceReferences(section, kvp.Value, oldIni)))
@@ -397,6 +400,9 @@ internal sealed class WindowLayoutMigration
     private string? GetDefaultValue(string controlName, string property, IniFile oldIni)
     {
         List<KeyValuePair<string, string>> oldKeys = controlName == windowName ? GetWindowKeys(oldIni) : GetKeys(oldIni, controlName);
+
+        if (property == "Height" && layout.KeyExists(controlName, DefaultHeight) && oldKeys.Any(kvp => kvp.Key == "Text"))
+            return layout.GetStringValue(controlName, DefaultHeight, string.Empty);
 
         if (!oldKeys.Any(kvp => IsReplacedBy($"${property}", kvp.Key)))
             return null;
