@@ -68,7 +68,6 @@ namespace DTAClient.DXGUI.Generic
 
             foreach (var panel in optionsPanels)
             {
-                panel.ReadINIForControlsAddedByCode();
                 panel.Load();
                 panel.Disable();
             }

@@ -25,7 +25,6 @@ namespace ClientGUI
         }
 
         private readonly List<IUserSetting> userSettings = new List<IUserSetting>();
-        private readonly List<XNAControl> controlsAddedByCode = new List<XNAControl>();
 
         private INItializableWindow ParentWindow => (INItializableWindow)Parent;
 
@@ -73,30 +72,6 @@ namespace ClientGUI
                     dd.SelectedIndex = dd.DefaultValue;
 
                 setting.Save();
-            }
-        }
-
-        public override void AddChild(XNAControl child)
-        {
-            base.AddChild(child);
-
-            controlsAddedByCode.Add(child);
-
-            if (child is IUserSetting setting)
-                userSettings.Add(setting);
-        }
-
-        /// <summary>
-        /// Reads the attributes of the controls that the panel creates in its code from the INI file.
-        /// </summary>
-        public void ReadINIForControlsAddedByCode() => ReadINIForControls(controlsAddedByCode);
-
-        private void ReadINIForControls(IEnumerable<XNAControl> controls)
-        {
-            foreach (XNAControl control in controls)
-            {
-                ReadINIForControls(control.Children);
-                ReadINIForControl(control);
             }
         }
 
