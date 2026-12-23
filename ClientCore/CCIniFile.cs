@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -70,9 +71,17 @@ namespace ClientCore
             FileInfo baseIniFile;
             if (basedOn.Contains("$THEME_DIR$"))
             {
-                // Not every theme has its own copy of the file
-                IEnumerable<FileInfo> files = themePaths.Select(themePath => SafePath.GetFile(basedOn.Replace("$THEME_DIR$", themePath)));
-                baseIniFile = files.FirstOrDefault(file => file.Exists) ?? files.Last();
+                // Not every theme has its own copy of the file, and the file itself can't be the base
+                string fullPath = SafePath.GetFile(FilePath).FullName;
+                List<FileInfo> files = themePaths
+                    .Select(themePath => SafePath.GetFile(basedOn.Replace("$THEME_DIR$", themePath)))
+                    .Where(file => !file.FullName.Equals(fullPath, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (files.Count == 0)
+                    return;
+
+                baseIniFile = files.Find(file => file.Exists) ?? files.Last();
             }
             else
             {
