@@ -294,38 +294,46 @@ namespace ClientGUI
             SkipWhitespace();
             ConsumeChar(')');
 
-            if (paramName == "$ParentControl")
-            {
-                if (parsingControl.Parent == null)
-                    throw new INIConfigException("$ParentControl used for control that has no parent: " + parsingControl.Name);
-
-                paramName = parsingControl.Parent.Name;
-            }
-            else if (paramName == "$Self")
-            {
-                paramName = parsingControl.Name;
-            }
+            if (paramName == "$ParentControl" && parsingControl.Parent == null)
+                throw new INIConfigException("$ParentControl used for control that has no parent: " + parsingControl.Name);
 
             switch (functionName)
             {
                 case "getX":
-                    return GetControl(paramName).X;
+                    return GetArgumentControl(paramName).X;
                 case "getY":
-                    return GetControl(paramName).Y;
+                    return GetArgumentControl(paramName).Y;
                 case "getWidth":
-                    return GetControl(paramName).Width;
+                    return GetArgumentControl(paramName).Width;
                 case "getHeight":
-                    return GetControl(paramName).Height;
+                    return GetArgumentControl(paramName).Height;
                 case "getBottom":
-                    return GetControl(paramName).Bottom;
+                    return GetArgumentControl(paramName).Bottom;
                 case "getRight":
-                    return GetControl(paramName).Right;
+                    return GetArgumentControl(paramName).Right;
                 case "horizontalCenterOnParent":
                     parsingControl.CenterOnParentHorizontally();
                     return parsingControl.X;
                 default:
                     throw new INIConfigException("Unknown function " + functionName + " in expression " + Input);
             }
+        }
+
+        /// <summary>
+        /// Finds the control that a function argument stands for. <c>$Self</c> is the control whose expression
+        /// is parsed and <c>$ParentControl</c> is its parent, even if the parent is outside the tree of the
+        /// primary control or another control in that tree has the same name. Any other argument is a name,
+        /// looked up in the tree of the primary control.
+        /// </summary>
+        private XNAControl GetArgumentControl(string paramName)
+        {
+            if (paramName == "$Self")
+                return parsingControl;
+
+            if (paramName == "$ParentControl")
+                return parsingControl.Parent;
+
+            return GetControl(paramName);
         }
 
         private void ConsumeChar(char token)
