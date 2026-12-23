@@ -137,7 +137,7 @@ namespace DTAClient.DXGUI.Generic
             base.GetINIAttributes(iniFile);
 
             foreach (var panel in optionsPanels)
-                panel.ParseUserOptions(iniFile);
+                panel.ParseUserOptions(iniFile, HasOwnIniFile);
         }
 
         private void TabControl_SelectedIndexChanged(object sender, EventArgs e)

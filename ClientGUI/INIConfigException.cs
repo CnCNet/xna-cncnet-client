@@ -10,5 +10,9 @@ namespace ClientGUI
         public INIConfigException(string message) : base(message)
         {
         }
+
+        public INIConfigException(string message, Exception innerException) : base(message, innerException)
+        {
+        }
     }
 }

@@ -104,6 +104,11 @@ namespace ClientGUI
             return value;
         }
 
+        /// <summary>
+        /// The control in whose tree expressions look up controls by name.
+        /// </summary>
+        public XNAControl PrimaryControl => primaryControl;
+
         public void SetPrimaryControl(XNAControl primaryControl)
         {
             this.primaryControl = primaryControl;
