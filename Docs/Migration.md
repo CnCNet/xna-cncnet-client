@@ -36,6 +36,7 @@ This document lists all the breaking changes and how to address them. Each secti
 
   The `Migration Tool` can't keep the following keys working:
   - `Size`, `Width` and `Height` of check boxes. A check box always has the size of its text and texture now.
+  - `Height` of drop-downs. A drop-down always has the height of its `DropDownTexture` now, and controls whose location depends on the drop-down move with it.
   - `Padding` of a window. It only moves the controls whose `$CC` keys come before it, and the tool puts it before all of them.
   - Sections for the parts of a list, like `[lbGameList_lb0]` or `[btnScrollUp]`. Use keys like `ListBox0:AttributeDrawMode=Centered` in the section of the list, and replace the texture files of the scroll bar.
   - Sections for the controls of `LANGameCreationWindow` (`lblDescription`, `btnNewGame`, `btnLoadGame` and `btnCancel`) in `LANLobby.ini`. Copy the keys that you need to `LANGameCreationWindow.ini`, but keep `[btnNewGame]` in `LANLobby.ini`. The lobby has a button with the same name.

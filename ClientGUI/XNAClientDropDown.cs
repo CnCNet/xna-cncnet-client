@@ -1,5 +1,4 @@
-﻿using ClientCore;
-using ClientCore.Extensions;
+﻿using ClientCore.Extensions;
 
 using Microsoft.Xna.Framework.Graphics;
 
@@ -40,6 +39,7 @@ namespace ClientGUI
 
             DropDownTexture = dropDownTexture ?? DropDownTexture;
             DropDownOpenTexture = dropDownOpenTexture ?? DropDownOpenTexture;
+            Height = DropDownTexture.Height;
 
             ToolTip = new ToolTip(WindowManager, this) { Text = _initialToolTipText };
         }
@@ -53,6 +53,10 @@ namespace ClientGUI
             }
 
             base.ParseControlINIAttribute(iniFile, key, value);
+
+            // A window can read its INI file again
+            if (Initialized)
+                Height = DropDownTexture.Height;
         }
 
         public override void OnMouseLeftDown(InputEventArgs inputEventArgs)
