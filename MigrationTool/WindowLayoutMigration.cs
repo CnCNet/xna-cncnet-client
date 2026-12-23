@@ -25,8 +25,8 @@ namespace MigrationTool;
 /// changed the text but not the locations of the controls below it.</item>
 /// <item><c>$NewIniFile=yes</c> marks a window that has not been reading any INI file.</item>
 /// <item>A section named <c>[section?setting=value]</c> only applies to clients with this value in
-/// ClientDefinitions.ini. Its keys replace the ones of <c>[section]</c>. <c>[section?FileExists=path]</c> applies
-/// to clients with this file in the Resources folder.</item>
+/// ClientDefinitions.ini, and <c>[section?setting!=value]</c> to all others. Its keys replace the ones
+/// of <c>[section]</c>. <c>[section?FileExists=path]</c> applies to clients with this file in the Resources folder.</item>
 /// <item>A layout with an empty section belongs to a window that has no controls of its own, only extra controls.</item>
 /// </list>
 /// </remarks>
@@ -134,16 +134,25 @@ internal sealed class WindowLayoutMigration
         {
             string[] parts = conditionalSection.Split('?', '=');
             string section = parts[0];
-            string setting = parts[1];
+            string setting = parts[1].TrimEnd('!');
             string value = parts[2];
-            bool applies;
+            bool isNegated = conditionalSection.Contains("!=");
+            bool hasValue;
 
             if (setting == FileExists)
-                applies = GetFile(resourcesDir, value).Exists;
+                hasValue = GetFile(resourcesDir, value).Exists;
             else if (bool.TryParse(value, out bool booleanValue))
-                applies = clientDefinitionsIni.GetBooleanValue("Settings", setting, false) == booleanValue;
+                hasValue = clientDefinitionsIni.GetBooleanValue("Settings", setting, false) == booleanValue;
             else
-                applies = clientDefinitionsIni.GetStringValue("Settings", setting, string.Empty).Equals(value, StringComparison.OrdinalIgnoreCase);
+                hasValue = clientDefinitionsIni.GetStringValue("Settings", setting, string.Empty).Equals(value, StringComparison.OrdinalIgnoreCase);
+
+            bool applies = hasValue != isNegated;
+
+            if (applies && !layout.SectionExists(section))
+            {
+                layout.GetSection(conditionalSection).SectionName = section;
+                continue;
+            }
 
             if (applies)
             {
