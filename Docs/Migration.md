@@ -19,6 +19,13 @@ This document lists all the breaking changes and how to address them. Each secti
 
 - The controls of all windows have been moved from the client's code to INI files. The client doesn't start if the INI file of a window doesn't define them. The `Migration Tool` does all of the following steps. To do them by hand, start with the files in [MigrationTool/Layouts](/MigrationTool/Layouts), which contain the layouts that used to be in the code.
   - Add the `$CC` keys and the default values of the controls to the window's INI file, in the `Resources` folder and in every theme that has one. See [Window INI Files](INISystem.md#window-ini-files) for details.
+    - A file that is based on another one with these keys doesn't need them, for example a theme's `MainMenu.ini` with `BasedOn=..\MainMenu.ini`.
+    - The client reads the keys of a section in their order. Add the new keys of the window below the ones that its section already has, and the new keys of its controls above them.
+    - Leave out default values that the file already sets or inherits. `Location`, `X` and `DistanceFromRightBorder` replace `$X`. `Location`, `Y` and `DistanceFromBottomBorder` replace `$Y`. `Size`, `Width`, `FillWidth` and `IdleTexture` replace `$Width`. `Size`, `Height`, `FillHeight` and `IdleTexture` replace `$Height`.
+    - Use the default values instead of `$X`, `$Y`, `$Width` and `$Height` keys that the file already sets or inherits for the window and these controls. The client used to ignore them.
+    - If the file moves or resizes a control, use the default values of this control instead of functions like `getBottom(btnExample)` in the default values of other controls.
+    - If a control only inherits `DistanceFromRightBorder`, `DistanceFromBottomBorder`, `FillWidth` or `FillHeight`, add an expression at the end of its section, for example `$X=getWidth($ParentControl) - getWidth($Self) - 12` for `DistanceFromRightBorder=12`. The client reads the inherited key before the control has its size.
+    - Add the keys of sections like `[tabControl?ReplaySupport=true]` to `[tabControl]` if `ClientDefinitions.ini` has this value, or with `!=`, if it has another one. They replace the default values for the same property. Insert `$CC` keys in the order of their numbers, because a control can only refer to controls that come before it. `FileExists` names a file in the `Resources` folder.
   - A window without an INI file used to read `GenericWindow.ini`. It needs a file of its own now:
     ```ini
     [INISystem]
@@ -27,14 +34,17 @@ This document lists all the breaking changes and how to address them. Each secti
     [ExtrasWindow]
     $BaseSection=GenericWindow ; only if `GenericWindow.ini` has no section for this window
     ```
-  - Rename the `[ExtraControls]` section to `[$ExtraControls]` and add `$CC` to its keys, also in `GenericWindow.ini` and other files that windows are based on. If a file already has both sections, just remove `[ExtraControls]`. All windows then use the controls in `[$ExtraControls]`.
+  - A file that is already based on `GenericWindow.ini`, also through another file, needs the `$BaseSection` key as well if none of them has a section for the window. If only some of the `GenericWindow.ini` files in the `Resources` folder and the themes have this section, each theme that differs from the `Resources` folder needs its own file for the window.
+  - Rename the `[ExtraControls]` section to `[$ExtraControls]` and add `$CC` to its keys, also in `GenericWindow.ini` and other files that windows are based on. If a file already has both sections, just remove `[ExtraControls]`. All windows then use the controls in `[$ExtraControls]`. If a file that this one is based on already uses the same `$CC` key for another control, choose another key.
   - Use `XNAExtraPanel` instead of `XNAPanel` for the window frame in `[$ExtraControls]`. An `XNAPanel` takes the clicks on the buttons that it covers. An `XNAExtraPanel` has no borders unless you add `DrawBorders=true`.
   - In `OptionsWindow.ini`, move the keys of sections like `[GameOptionsPanelExtraControls]` to the section of the panel (`[GameOptionsPanel]`) and add `$CC` to them. The client used to draw these controls behind the others. If one overlaps with another control, give it a negative `DrawOrder`.
   - If you change the size of a button but not its textures, add `IdleTexture` and `HoverTexture`. The client now picks the default textures by the size in the INI file.
   - A button with `Size=0,0` gets the size of its texture now. Use `Visible=false` to hide it.
-  - In translation files, copy the texts of the controls to `INI:Controls:<parent control>:<control>:Text` and their tool tips to `INI:Controls:<parent control>:<control>:ToolTip`. The parent is the window or the panel whose section has the `$CC` key of the control. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`, and `Client:DTAConfig:ForceUpdate` becomes `INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Text`. The layouts name the old keys in `$OldTranslationKey` and `$OldToolTipTranslationKey`.
+  - In translation files, copy the texts of the controls to `INI:Controls:<parent control>:<control>:Text` and their tool tips to `INI:Controls:<parent control>:<control>:ToolTip`. The parent is the window or the panel whose section has the `$CC` key of the control. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`, and `Client:DTAConfig:ForceUpdate` becomes `INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Text`. The layouts name the old keys in `$OldTranslationKey` and `$OldToolTipTranslationKey`. Remove translations of `Location` and `Size` for controls whose INI file didn't set these keys. The client used to ignore them.
 
-  The `Migration Tool` can't keep the following keys working:
+  The `Migration Tool` removes the comments of the INI files that it changes. It creates a backup, unless you use `--no-backup`.
+
+  It can't keep the following keys working:
   - `Size`, `Width` and `Height` of check boxes. A check box always has the size of its text and texture now.
   - `Height` of drop-downs. A drop-down always has the height of its `DropDownTexture` now, and controls whose location depends on the drop-down move with it.
   - `Padding` of a window. It only moves the controls whose `$CC` keys come before it, and the tool puts it before all of them.
@@ -43,7 +53,7 @@ This document lists all the breaking changes and how to address them. Each secti
   - The place of a centered label whose text you have changed but not its location. It's centered with the new text now, not with the default one.
   - `DistanceFromBottomBorder` and `FillHeight` of the tunnel list and the controls above it in `GameCreationWindow` and `TunnelSelectionWindow`, and of the text in `PasswordRequestWindow`. The height of these windows depends on these controls. If you need the keys, set `Size` of the window.
 
-  If you change `ReplaySupport` or `ClientGameType` in `ClientDefinitions.ini` later, the windows can need other controls. Add the keys of the sections marked with this setting in the layouts, for example `[GameLoadingWindow?ReplaySupport=true]`, to the sections without the suffix. They replace existing keys for the same property. Insert `$CC` keys in the order of their numbers, because a control can only refer to controls that come before it.
+  If you change `ReplaySupport` or `ClientGameType` in `ClientDefinitions.ini` later, the windows can need other controls. Add the keys of the sections marked with this setting in the layouts, for example `[GameLoadingWindow?ReplaySupport=true]`, as described above. Do the same if you add `Mission Previews/Default.png` later.
 
   This affects the following windows:
   - `CampaignSelector`
