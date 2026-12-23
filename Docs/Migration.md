@@ -17,7 +17,7 @@ This document lists all the breaking changes and how to address them. Each secti
 
 ## Unreleased
 
-- The controls of some windows have been moved from the client's code to INI files. The client doesn't start if the INI file of such a window doesn't define them. The `Migration Tool` does all of the following steps. To do them by hand, start with the files in [MigrationTool/Layouts](/MigrationTool/Layouts), which contain the layouts that used to be in the code.
+- The controls of all windows have been moved from the client's code to INI files. The client doesn't start if the INI file of a window doesn't define them. The `Migration Tool` does all of the following steps. To do them by hand, start with the files in [MigrationTool/Layouts](/MigrationTool/Layouts), which contain the layouts that used to be in the code.
   - Add the `$CC` keys and the default values of the controls to the window's INI file, in the `Resources` folder and in every theme that has one. See [Window INI Files](INISystem.md#window-ini-files) for details.
   - A window without an INI file used to read `GenericWindow.ini`. It needs a file of its own now:
     ```ini
@@ -27,7 +27,7 @@ This document lists all the breaking changes and how to address them. Each secti
     [ExtrasWindow]
     $BaseSection=GenericWindow ; only if `GenericWindow.ini` has no section for this window
     ```
-  - Rename the `[ExtraControls]` section to `[$ExtraControls]` and add `$CC` to its keys. In `GenericWindow.ini` and in other files that several windows are based on, keep the old section as well, because the other windows still use it. If your `GenericWindow.ini` already has both, these windows switch to the controls in `[$ExtraControls]`.
+  - Rename the `[ExtraControls]` section to `[$ExtraControls]` and add `$CC` to its keys, also in `GenericWindow.ini` and other files that windows are based on. If a file already has both sections, just remove `[ExtraControls]`. All windows then use the controls in `[$ExtraControls]`.
   - In `OptionsWindow.ini`, move the keys of sections like `[GameOptionsPanelExtraControls]` to the section of the panel (`[GameOptionsPanel]`) and add `$CC` to them. The client used to draw these controls behind the others. If one overlaps with another control, give it a negative `DrawOrder`.
   - If you change the size of a button but not its textures, add `IdleTexture` and `HoverTexture`. The client now picks the default textures by the size in the INI file.
   - In translation files, copy the texts of the controls to `INI:Controls:<window>:<control>:Text`. For example, `Client:Main:Statistics` becomes `INI:Controls:ExtrasWindow:btnExStatistics:Text`.

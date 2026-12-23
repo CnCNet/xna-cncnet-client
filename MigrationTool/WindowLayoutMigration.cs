@@ -41,7 +41,6 @@ internal sealed class WindowLayoutMigration
     private const string DefaultHeight = "$DefaultHeight";
     private const string NewIniFile = "$NewIniFile";
     private const string FileExists = nameof(FileExists);
-    private const string ThemeDir = @"$THEME_DIR$\";
 
     /// <summary>
     /// Keys of the default layouts that name an old translation key, with the attributes that they belong to.
@@ -108,27 +107,23 @@ internal sealed class WindowLayoutMigration
         if (resourceNames.Count == 0)
             return;
 
-        foreach (FileInfo file in FindFiles(resourcesDir, GenericWindowIni))
-        {
-            var genericWindowIni = new IniFile(file.FullName, applyBaseIni: false);
+        List<string> windowNames = resourceNames
+            .Select(name => Path.GetFileNameWithoutExtension(name.Substring(resourcePrefix.Length)))
+            .ToList();
 
-            // The remaining windows with controls in the code still read the old section
-            if (AddNewExtraControls(genericWindowIni, resourcesDir))
-                genericWindowIni.WriteIniFile();
-        }
+        RenameExtraControls(windowNames.Append(GenericWindow).SelectMany(name => FindFiles(resourcesDir, $"{name}.ini")), resourcesDir);
 
         var clientDefinitionsIni = new IniFile(GetFile(resourcesDir, "ClientDefinitions.ini").FullName);
         List<WindowLayoutMigration> migrations = [];
 
-        foreach (string resourceName in resourceNames)
+        for (int i = 0; i < resourceNames.Count; i++)
         {
-            using Stream stream = assembly.GetManifestResourceStream(resourceName)!;
-            string windowName = Path.GetFileNameWithoutExtension(resourceName.Substring(resourcePrefix.Length));
+            using Stream stream = assembly.GetManifestResourceStream(resourceNames[i])!;
 
             var layout = new IniFile(stream);
             ApplyConditionalSections(layout, clientDefinitionsIni, resourcesDir);
 
-            migrations.Add(new WindowLayoutMigration(resourcesDir, windowName, layout));
+            migrations.Add(new WindowLayoutMigration(resourcesDir, windowNames[i], layout));
         }
 
         // The INI files of windows can be based on each other, so all of them have to be read before any is changed
@@ -197,12 +192,7 @@ internal sealed class WindowLayoutMigration
     private void Apply()
     {
         foreach (FileInfo file in FindFiles(resourcesDir, $"{windowName}.ini"))
-        {
-            var windowIni = new IniFile(file.FullName, applyBaseIni: false);
-
-            AddNewExtraControlsToBaseInis(windowIni);
-            UpdateWindowIni(windowIni, oldInis[file.FullName], ReadWithBaseInis(file));
-        }
+            UpdateWindowIni(new IniFile(file.FullName, applyBaseIni: false), oldInis[file.FullName], ReadWithBaseInis(file));
 
         if (!GetFile(resourcesDir, $"{windowName}.ini").Exists)
             CreateWindowInis();
@@ -225,7 +215,7 @@ internal sealed class WindowLayoutMigration
 
         var genericWindowIni = ReadWithBaseInis(GetFile(resourcesDir, GenericWindowIni));
 
-        CreateWindowIni(resourcesDir, $"{ThemeDir}{GenericWindowIni}", genericWindowIni);
+        CreateWindowIni(resourcesDir, $@"$THEME_DIR$\{GenericWindowIni}", genericWindowIni);
 
         foreach (DirectoryInfo themeDir in FindFiles(resourcesDir, GenericWindowIni).Select(file => file.Directory!))
         {
@@ -277,21 +267,9 @@ internal sealed class WindowLayoutMigration
             return;
         }
 
-        bool hasOldExtraControls = windowIni.SectionExists(OldExtraControls);
-
-        AddNewExtraControls(windowIni, resourcesDir);
-
-        if (hasOldExtraControls)
-            windowIni.RemoveSection(OldExtraControls);
-
         // Without controls in the layout, the file only has to name the section of the window
         if (!DefinesControls(layout) && (oldIni.SectionExists(windowName) || !oldIni.SectionExists(GenericWindow)))
-        {
-            if (hasOldExtraControls)
-                windowIni.WriteIniFile();
-
             return;
-        }
 
         MoveExtraControlsOfPanels(windowIni);
         MoveExtraControlsOfPanels(oldIni);
@@ -634,58 +612,59 @@ internal sealed class WindowLayoutMigration
     }
 
     /// <summary>
-    /// Copies [ExtraControls] to the section that is read by windows that define their controls in an INI file.
-    /// The keys only replace controls of a file that this one is based on if they have been doing so before.
+    /// Renames [ExtraControls] to [$ExtraControls] in the specified files and in the files that they are based on.
+    /// The section is only removed from files that already have the new one, because its controls are the ones that
+    /// other windows have been using.
     /// </summary>
-    /// <returns><see langword="true"/> if the file was changed.</returns>
-    private static bool AddNewExtraControls(IniFile iniFile, DirectoryInfo resourcesDir)
+    private static void RenameExtraControls(IEnumerable<FileInfo> files, DirectoryInfo resourcesDir)
     {
-        if (!iniFile.SectionExists(OldExtraControls) || iniFile.SectionExists(NewExtraControls))
-            return false;
+        // Every file comes after the ones that it is based on
+        List<IniFile> iniFiles = [];
 
-        Logger.Log($"Update {iniFile.FilePath}: Copy [{OldExtraControls}] to [{NewExtraControls}]");
+        foreach (FileInfo file in files)
+            AddWithBaseInis(file);
 
-        List<IniFile> baseInis = ReadBaseInis(iniFile, resourcesDir);
-
-        foreach (KeyValuePair<string, string> kvp in GetKeys(iniFile, OldExtraControls))
+        foreach (IniFile iniFile in iniFiles.Where(iniFile => !iniFile.SectionExists(NewExtraControls)))
         {
-            string name = IsControlKey(kvp.Key) ? kvp.Key.Substring(ControlKeyPrefix.Length) : kvp.Key;
-            string key = $"{ControlKeyPrefix}{name}";
+            List<IniFile> baseInis = GetBaseInis(iniFile).ToList();
 
-            if (baseInis.Any(baseIni => baseIni.KeyExists(NewExtraControls, key)) && !baseInis.Any(baseIni => baseIni.KeyExists(OldExtraControls, kvp.Key)))
-                key = $"{ControlKeyPrefix}Extra{name}";
-
-            iniFile.SetStringValue(NewExtraControls, key, kvp.Value);
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Copies the extra controls in files that an INI file of the window is based on. The old section stays there,
-    /// because other windows might still read it.
-    /// </summary>
-    private void AddNewExtraControlsToBaseInis(IniFile iniFile)
-    {
-        string[] basedOns = iniFile.GetStringValue("INISystem", "BasedOn", string.Empty).Split([','], StringSplitOptions.RemoveEmptyEntries);
-
-        foreach (string basedOn in basedOns)
-        {
-            // Every theme can have its own copy of a file in $THEME_DIR$
-            List<FileInfo> files = basedOn.Contains("$THEME_DIR$")
-                ? FindFiles(resourcesDir, basedOn.Split('\\', '/').Last())
-                : [GetFile(new FileInfo(iniFile.FilePath).Directory!, basedOn)];
-
-            foreach (FileInfo file in files.Where(file => file.Exists))
+            foreach (KeyValuePair<string, string> kvp in GetKeys(iniFile, OldExtraControls))
             {
-                var baseIni = new IniFile(file.FullName, applyBaseIni: false);
+                string name = IsControlKey(kvp.Key) ? kvp.Key.Substring(ControlKeyPrefix.Length) : kvp.Key;
+                string key = $"{ControlKeyPrefix}{name}";
 
-                if (AddNewExtraControls(baseIni, resourcesDir))
-                    baseIni.WriteIniFile();
+                // The key must not replace a control of a base file if it hasn't been doing so before
+                if (baseInis.Any(baseIni => baseIni.KeyExists(NewExtraControls, key)) && !baseInis.Any(baseIni => baseIni.KeyExists(OldExtraControls, kvp.Key)))
+                    key = $"{ControlKeyPrefix}Extra{name}";
 
-                AddNewExtraControlsToBaseInis(baseIni);
+                iniFile.SetStringValue(NewExtraControls, key, kvp.Value);
             }
         }
+
+        foreach (IniFile iniFile in iniFiles.Where(iniFile => iniFile.SectionExists(OldExtraControls)))
+        {
+            Logger.Log($"Update {iniFile.FilePath}: Replace [{OldExtraControls}] with [{NewExtraControls}]");
+            iniFile.RemoveSection(OldExtraControls);
+            iniFile.WriteIniFile();
+        }
+
+        void AddWithBaseInis(FileInfo file)
+        {
+            if (iniFiles.Any(iniFile => iniFile.FilePath == file.FullName))
+                return;
+
+            var newIniFile = new IniFile(file.FullName, applyBaseIni: false);
+
+            foreach (FileInfo baseFile in FindBaseFiles(newIniFile, resourcesDir))
+                AddWithBaseInis(baseFile);
+
+            iniFiles.Add(newIniFile);
+        }
+
+        IEnumerable<IniFile> GetBaseInis(IniFile iniFile)
+            => FindBaseFiles(iniFile, resourcesDir)
+                .Select(file => iniFiles.First(baseIni => baseIni.FilePath == file.FullName))
+                .SelectMany(baseIni => GetBaseInis(baseIni).Append(baseIni));
     }
 
     /// <summary>
@@ -733,26 +712,19 @@ internal sealed class WindowLayoutMigration
     /// <summary>
     /// Reads an INI file of the Resources folder or of a theme the way the client reads it.
     /// </summary>
-    private IniFile ReadWithBaseInis(FileInfo file) => ReadWithBaseInis(file, resourcesDir);
-
-    private static IniFile ReadWithBaseInis(FileInfo file, DirectoryInfo resourcesDir) => new CCIniFile(file.FullName, file.DirectoryName!, resourcesDir.FullName);
+    private IniFile ReadWithBaseInis(FileInfo file) => new CCIniFile(file.FullName, file.DirectoryName!, resourcesDir.FullName);
 
     /// <summary>
-    /// Reads the files that an INI file is based on.
+    /// Finds the files that an INI file is based on. Every theme can have its own copy of a file in $THEME_DIR$.
     /// </summary>
-    private static List<IniFile> ReadBaseInis(IniFile iniFile, DirectoryInfo resourcesDir)
-    {
-        DirectoryInfo directory = new FileInfo(iniFile.FilePath).Directory!;
-
-        return iniFile.GetStringValue("INISystem", "BasedOn", string.Empty)
+    private static List<FileInfo> FindBaseFiles(IniFile iniFile, DirectoryInfo resourcesDir)
+        => iniFile.GetStringValue("INISystem", "BasedOn", string.Empty)
             .Split([','], StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => path.StartsWith(ThemeDir, StringComparison.Ordinal)
-                ? GetFile(resourcesDir, path.Substring(ThemeDir.Length))
-                : GetFile(directory, path))
-            .Where(file => file.Exists)
-            .Select(file => ReadWithBaseInis(file, resourcesDir))
+            .SelectMany(basedOn => basedOn.Contains("$THEME_DIR$")
+                ? FindFiles(resourcesDir, Path.GetFileName(basedOn.Replace('\\', '/')))
+                : [GetFile(new FileInfo(iniFile.FilePath).Directory!, basedOn)])
+            .Where(file => file.Exists && file.FullName != iniFile.FilePath)
             .ToList();
-    }
 
     private static List<KeyValuePair<string, string>> GetKeys(IniFile iniFile, string section)
         => iniFile.GetSection(section)?.Keys ?? [];
