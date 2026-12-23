@@ -6,6 +6,8 @@ using ClientCore;
 using ClientCore.Extensions;
 using ClientCore.I18N;
 
+using ClientGUI.Settings;
+
 using Microsoft.Xna.Framework;
 
 using Rampastring.Tools;
@@ -138,7 +140,7 @@ internal sealed class INIAttributeReader
                 var control = CreateChildControl(root, kvp.Value);
                 control.Name = parts[0];
                 control.DrawOrder = -root.Children.Count;
-                ReadSection(control);
+                ReadSectionOfCreatedControl(control);
             }
         }
     }
@@ -151,17 +153,29 @@ internal sealed class INIAttributeReader
     {
         var child = CreateChildControl(parent, declaration);
 
-        ReadSection(child);
+        ReadSectionOfCreatedControl(child);
         child.Initialize();
 
         if (child is ICompositeControl composite)
         {
             foreach (var sc in composite.SubControls)
             {
-                ReadSection(sc);
+                ReadSectionOfCreatedControl(sc);
                 sc.Initialize();
             }
         }
+    }
+
+    /// <summary>
+    /// Reads the whole section of a control that this reader has created. A file setting then reads its
+    /// lists of files, which it otherwise reads in a GetAttributes override that the reader does not call.
+    /// </summary>
+    private void ReadSectionOfCreatedControl(XNAControl control)
+    {
+        ReadSection(control);
+
+        if (control is IFileSetting fileSetting)
+            fileSetting.ReadFileLists(iniFile);
     }
 
     /// <summary>

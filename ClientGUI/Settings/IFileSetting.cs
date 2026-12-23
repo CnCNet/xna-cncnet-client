@@ -1,4 +1,6 @@
-﻿namespace ClientGUI.Settings
+﻿using Rampastring.Tools;
+
+namespace ClientGUI.Settings
 {
     interface IFileSetting : IUserSetting
     {
@@ -20,5 +22,15 @@
         /// <returns>A bool that determines whether the 
         /// setting's value was changed.</returns>
         bool RefreshSetting();
+
+        /// <summary>
+        /// Reads the lists of files from the setting's section of an INI file.
+        /// </summary>
+        /// <remarks>
+        /// GetAttributes calls it after it has read the other keys of the section. The INI reader calls it
+        /// for a setting that a <c>$CC</c> key creates, because it reads the section without GetAttributes.
+        /// </remarks>
+        /// <param name="iniFile">The INI file.</param>
+        void ReadFileLists(IniFile iniFile);
     }
 }

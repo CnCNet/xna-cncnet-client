@@ -38,7 +38,11 @@ namespace ClientGUI.Settings
         public override void GetAttributes(IniFile iniFile)
         {
             base.GetAttributes(iniFile);
+            ReadFileLists(iniFile);
+        }
 
+        public void ReadFileLists(IniFile iniFile)
+        {
             var section = iniFile.GetSection(Name);
 
             if (section == null)
