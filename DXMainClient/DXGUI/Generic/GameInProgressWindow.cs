@@ -1,18 +1,22 @@
-﻿using Rampastring.XNAUI.XNAControls;
-using Rampastring.Tools;
-using System;
-using ClientCore;
-using Rampastring.XNAUI;
-using ClientGUI;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
-using ClientCore.Extensions;
+using System.Linq;
+using System.Threading.Tasks;
+
+using ClientCore;
 using ClientCore.Launch;
+
+using ClientGUI;
+
+using Rampastring.Tools;
+using Rampastring.XNAUI;
+using Rampastring.XNAUI.XNAControls;
+
+using SixLabors.ImageSharp;
+
 using Color = Microsoft.Xna.Framework.Color;
 using Rectangle = Microsoft.Xna.Framework.Rectangle;
-using System.Linq;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using SixLabors.ImageSharp;
 
 namespace DTAClient.DXGUI
 {
@@ -53,25 +57,21 @@ namespace DTAClient.DXGUI
             DrawBorders = false;
             ClientRectangle = new Rectangle(0, 0, WindowManager.RenderResolutionX, WindowManager.RenderResolutionY);
 
-            XNAWindow window = new XNAWindow(WindowManager);
+            var window = new INItializableWindow(WindowManager);
 
             window.Name = "GameInProgressWindow";
             window.BackgroundTexture = AssetLoader.LoadTexture("gameinprogresswindowbg.png");
+            window.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
             window.ClientRectangle = new Rectangle(0, 0, 200, 100);
-
-            XNALabel explanation = new XNALabel(WindowManager);
-            explanation.Text = "A game is in progress.".L10N("Client:Main:GameInProgress");
 
             AddChild(window);
 
-            window.AddChild(explanation);
-
             base.Initialize();
+
+            window.FindChild<XNALabel>("lblGameInProgress"); // Throws if the INI file is missing
 
             GameSessionManager.GameStarted += SharedUILogic_GameProcessStarted;
             GameSessionManager.GameExited += SharedUILogic_GameProcessExited;
-
-            explanation.CenterOnParent();
 
             window.CenterOnParent();
 

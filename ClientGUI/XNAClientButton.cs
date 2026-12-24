@@ -55,6 +55,13 @@ namespace ClientGUI
         {
             if (key == "MatchTextureSize" && Conversions.BooleanFromString(value, false))
             {
+                if (IdleTexture == null)
+                {
+                    // Initialize() would pick the default textures by the new width
+                    IdleTexture = AssetLoader.LoadTexture(Width + "pxbtn.png");
+                    HoverTexture ??= AssetLoader.LoadTexture(Width + "pxbtn_c.png");
+                }
+
                 Width = IdleTexture.Width;
                 Height = IdleTexture.Height;
                 return;

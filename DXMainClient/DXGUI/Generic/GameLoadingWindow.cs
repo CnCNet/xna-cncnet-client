@@ -6,15 +6,12 @@ using System.Linq;
 using ClientCore;
 using ClientCore.Extensions;
 using ClientCore.Launch;
-using ClientCore.Launch.Spawner;
 
 using ClientGUI;
 
 using DTAClient.Domain;
 using DTAClient.DXGUI.Campaign;
 using DTAClient.DXGUI.Generic.LoadGamePanels;
-
-using Microsoft.Xna.Framework;
 
 using Rampastring.Tools;
 using Rampastring.XNAUI;
@@ -25,19 +22,12 @@ namespace DTAClient.DXGUI.Generic
     /// <summary>
     /// A window for loading saved singleplayer games and replays.
     /// </summary>
-    public class GameLoadingWindow : XNAWindow
+    public class GameLoadingWindow : INItializableWindow
     {
         private const string SAVED_GAMES_DIRECTORY = "Saved Games";
 
-        private const int REPLAY_WINDOW_WIDTH = 700;
-        private const int REPLAY_WINDOW_HEIGHT = 575;
-        private const int BUTTON_WIDTH = 110;
-        private const int BUTTON_HEIGHT = 23;
-        private const int BUTTON_SPACING = 10;
-        private const int MARGIN = 12;
         private const int SAVED_GAMES_TAB_INDEX = 0;
         private const int REPLAYS_TAB_INDEX = 1;
-        private const int DATE_COLUMN_WIDTH = 214;
 
         public GameLoadingWindow(WindowManager windowManager, DiscordHandler discordHandler, CampaignTagSelector campaignTagSelector) : base(windowManager)
         {
@@ -67,31 +57,26 @@ namespace DTAClient.DXGUI.Generic
         {
             Name = "GameLoadingWindow";
             BackgroundTexture = AssetLoader.LoadTexture("loadmissionbg.png");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
 
-            bool replaySupport = ReplayManager.IsSupported;
+            base.Initialize();
 
-            ClientRectangle = replaySupport
-                ? new Rectangle(0, 0, REPLAY_WINDOW_WIDTH, REPLAY_WINDOW_HEIGHT)
-                : new Rectangle(0, 0, 600, 380);
-            CenterOnParent();
-
-            if (replaySupport)
-                CreateReplayControls();
-
-            Rectangle listRectangle = replaySupport
-                ? GetReplayContentRectangle()
-                : new Rectangle(13, 13, 574, 317);
-
-            lbSaveGameList = new XNAMultiColumnListBox(WindowManager);
-            lbSaveGameList.Name = nameof(lbSaveGameList);
-            lbSaveGameList.ClientRectangle = listRectangle;
-            lbSaveGameList.AddColumn("SAVED GAME NAME".L10N("Client:Main:SavedGameNameColumnHeader"), listRectangle.Width - DATE_COLUMN_WIDTH);
-            lbSaveGameList.AddColumn("DATE / TIME".L10N("Client:Main:SavedGameDateTimeColumnHeader"), DATE_COLUMN_WIDTH);
-            lbSaveGameList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbSaveGameList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
+            lbSaveGameList = FindChild<XNAMultiColumnListBox>(nameof(lbSaveGameList));
             lbSaveGameList.SelectedIndexChanged += ListBox_SelectedIndexChanged;
             lbSaveGameList.RightClick += LbSaveGameList_RightClick;
             lbSaveGameList.AllowKeyboardInput = true;
+
+            btnLaunch = FindChild<XNAClientButton>(nameof(btnLaunch));
+            btnLaunch.LeftClick += BtnLaunch_LeftClick;
+
+            btnDelete = FindChild<XNAClientButton>(nameof(btnDelete));
+            btnDelete.LeftClick += BtnDelete_LeftClick;
+
+            btnOpenFolder = FindChild<XNAClientButton>(nameof(btnOpenFolder));
+            btnOpenFolder.LeftClick += BtnOpenFolder_LeftClick;
+
+            btnCancel = FindChild<XNAClientButton>(nameof(btnCancel));
+            btnCancel.LeftClick += BtnCancel_LeftClick;
 
             saveGameContextMenu = new XNAContextMenu(WindowManager);
             saveGameContextMenu.Name = nameof(saveGameContextMenu);
@@ -99,53 +84,10 @@ namespace DTAClient.DXGUI.Generic
             saveGameContextMenu.AddItem("Show in folder".L10N("Client:Main:SavedGameShowInFolder"),
                 selectAction: OpenSavedGamesFolder);
 
-            int buttonY = replaySupport ? Height - BUTTON_HEIGHT - MARGIN : 345;
-            int launchX = (Width - ((BUTTON_WIDTH * 4) + (BUTTON_SPACING * 3))) / 2;
-
-            btnLaunch = new XNAClientButton(WindowManager);
-            btnLaunch.Name = nameof(btnLaunch);
-            btnLaunch.ClientRectangle = new Rectangle(launchX, buttonY, BUTTON_WIDTH, BUTTON_HEIGHT);
-            btnLaunch.Text = "Load".L10N("Client:Main:ButtonLoad");
-            btnLaunch.AllowClick = false;
-            btnLaunch.LeftClick += BtnLaunch_LeftClick;
-
-            btnDelete = new XNAClientButton(WindowManager);
-            btnDelete.Name = nameof(btnDelete);
-            btnDelete.ClientRectangle = new Rectangle(btnLaunch.Right + 10, btnLaunch.Y, 110, 23);
-            btnDelete.Text = "Delete".L10N("Client:Main:ButtonDelete");
-            btnDelete.AllowClick = false;
-            btnDelete.LeftClick += BtnDelete_LeftClick;
-
-            btnOpenFolder = new XNAClientButton(WindowManager);
-            btnOpenFolder.Name = nameof(btnOpenFolder);
-            btnOpenFolder.ClientRectangle = new Rectangle(btnDelete.Right + 10, btnLaunch.Y, 110, 23);
-            btnOpenFolder.Text = "Open Folder".L10N("Client:Main:ButtonOpenFolder");
-            btnOpenFolder.LeftClick += BtnOpenFolder_LeftClick;
-
-            btnCancel = new XNAClientButton(WindowManager);
-            btnCancel.Name = nameof(btnCancel);
-            btnCancel.ClientRectangle = new Rectangle(btnOpenFolder.Right + 10, btnLaunch.Y, 110, 23);
-            btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
-            btnCancel.LeftClick += BtnCancel_LeftClick;
-
-            if (tabControl != null)
-                AddChild(tabControl);
-
-            AddChild(lbSaveGameList);
-
-            if (replaysPanel != null)
-            {
-                AddChild(replaysPanel);
-                replaysPanel.Disable();
-            }
-
-            AddChild(btnLaunch);
-            AddChild(btnDelete);
-            AddChild(btnOpenFolder);
-            AddChild(btnCancel);
             AddChild(saveGameContextMenu);
+            ReadINIForControl(saveGameContextMenu);
 
-            base.Initialize();
+            InitializeReplayControls();
 
             initialized = true;
 
@@ -153,30 +95,47 @@ namespace DTAClient.DXGUI.Generic
             UpdateButtonStates();
         }
 
-        private void CreateReplayControls()
+        protected override void SetUpChildControl(XNAControl child)
         {
-            tabControl = new XNAClientTabControl(WindowManager);
-            tabControl.Name = nameof(tabControl);
-            tabControl.ClientRectangle = new Rectangle(MARGIN, MARGIN, 0, BUTTON_HEIGHT);
-            tabControl.FontIndex = 1;
-            tabControl.ClickSound = new EnhancedSoundEffect("button.wav");
-            tabControl.AddTab("Saved Games".L10N("Client:Main:TabSavedGames"), UIDesignConstants.BUTTON_WIDTH_133);
-            tabControl.AddTab("Replays".L10N("Client:Main:TabReplays"), UIDesignConstants.BUTTON_WIDTH_133);
+            switch (child.Name)
+            {
+                case nameof(tabControl):
+                    var tabs = (XNAClientTabControl)child;
+                    tabs.FontIndex = 1;
+                    tabs.AddTab("Saved Games".L10N("Client:Main:TabSavedGames"), UIDesignConstants.BUTTON_WIDTH_133);
+                    tabs.AddTab("Replays".L10N("Client:Main:TabReplays"), UIDesignConstants.BUTTON_WIDTH_133);
+                    break;
+                case nameof(lbSaveGameList):
+                    var saveGameList = (XNAMultiColumnListBox)child;
+                    saveGameList.AddColumn("SAVED GAME NAME".L10N("Client:Main:SavedGameNameColumnHeader"), ReplayManager.IsSupported ? 462 : 360);
+                    saveGameList.AddColumn("DATE / TIME".L10N("Client:Main:SavedGameDateTimeColumnHeader"), 214);
+                    break;
+                case ReplaysPanel.REPLAY_LIST_NAME:
+                    ReplaysPanel.AddReplayListColumns((XNAMultiColumnListBox)child);
+                    break;
+            }
+        }
+
+        private void InitializeReplayControls()
+        {
+            if (!ReplayManager.IsSupported)
+            {
+                FindChild<XNAClientTabControl>(nameof(tabControl), optional: true)?.Disable();
+                FindChild<ReplaysPanel>(nameof(ReplaysPanel), optional: true)?.Disable();
+
+                return;
+            }
+
+            tabControl = FindChild<XNAClientTabControl>(nameof(tabControl));
             tabControl.SelectedTabIndex = SAVED_GAMES_TAB_INDEX;
             tabControl.SelectedIndexChanged += TabControl_SelectedIndexChanged;
 
-            replaysPanel = new ReplaysPanel(WindowManager, discordHandler, campaignTagSelector);
-            replaysPanel.ClientRectangle = GetReplayContentRectangle();
+            replaysPanel = FindChild<ReplaysPanel>(nameof(ReplaysPanel));
+            replaysPanel.Disable();
             replaysPanel.SelectionChanged += (_, _) => UpdateButtonStates();
             replaysPanel.LaunchRequested += (_, _) => Disable();
-        }
 
-        private Rectangle GetReplayContentRectangle()
-        {
-            int contentTop = tabControl.Bottom + MARGIN;
-            int contentHeight = Height - BUTTON_HEIGHT - (MARGIN * 2) - contentTop;
-
-            return new Rectangle(MARGIN, contentTop, Width - (MARGIN * 2), contentHeight);
+            ReadINIForControl(FindChild<XNAContextMenu>("replayContextMenu"));
         }
 
         protected override void OnEnabledChanged(object sender, EventArgs args)

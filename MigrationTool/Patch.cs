@@ -47,6 +47,7 @@ internal abstract class Patch
     {
         Logger.Log($"Applying patch for client version {PatchVersion}...");
         CopyVersionPicturesWithLog();
+        WindowLayoutMigration.ApplyAll(PatchVersion, ResouresDir);
     }
 
     /// <summary>

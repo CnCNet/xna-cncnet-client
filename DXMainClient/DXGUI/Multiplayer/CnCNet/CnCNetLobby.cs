@@ -31,7 +31,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
     using UserChannelPair = Tuple<string, string>;
     using InvitationIndex = Dictionary<Tuple<string, string>, WeakReference>;
 
-    internal class CnCNetLobby : XNAWindow, ISwitchable
+    internal class CnCNetLobby : INItializableWindow, ISwitchable
     {
         public event EventHandler UpdateCheck;
 
@@ -80,9 +80,6 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private XNAChatTextBox tbChatInput;
 
-        private XNALabel lblColor;
-        private XNALabel lblCurrentChannel;
-        private XNALabel lblOnline;
         private XNALabel lblOnlineCount;
 
         private XNAClientDropDown ddColor;
@@ -90,7 +87,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private XNASuggestionTextBox tbGameSearch;
 
-        private XNAClientStateButton<SortDirection> btnGameSortAlpha;
+        private SortDirectionButton btnGameSortAlpha;
 
         private XNAClientToggleButton btnGameFilterOptions;
 
@@ -151,11 +148,6 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         private bool ctcpNoTunnelMessageShown = false;
         private bool ctcpNoTunnelForGamesMessageShown = false;
 
-        private void GameList_ClientRectangleUpdated(object sender, EventArgs e)
-        {
-            panelGameFilters.ClientRectangle = lbGameList.ClientRectangle;
-        }
-
         private void LogoutEvent(object sender, EventArgs e)
         {
             isJoiningGame = false;
@@ -170,95 +162,50 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
             Name = nameof(CnCNetLobby);
             BackgroundTexture = AssetLoader.LoadTexture("cncnetlobbybg.png");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
             localGameID = ClientConfiguration.Instance.LocalGame;
             localGame = gameCollection.GameList.Find(g => g.InternalName.ToUpper() == localGameID.ToUpper());
 
-            btnNewGame = new XNAClientButton(WindowManager);
-            btnNewGame.Name = nameof(btnNewGame);
-            btnNewGame.ClientRectangle = new Rectangle(12, Height - 29, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnNewGame.Text = "Create Game".L10N("Client:Main:CreateGame");
+            base.Initialize();
+
+            btnNewGame = FindChild<XNAClientButton>(nameof(btnNewGame));
             btnNewGame.AllowClick = false;
             btnNewGame.LeftClick += BtnNewGame_LeftClick;
 
-            btnJoinGame = new XNAClientButton(WindowManager);
-            btnJoinGame.Name = nameof(btnJoinGame);
-            btnJoinGame.ClientRectangle = new Rectangle(btnNewGame.Right + 12,
-                btnNewGame.Y, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnJoinGame.Text = "Join Game".L10N("Client:Main:JoinGame");
+            btnJoinGame = FindChild<XNAClientButton>(nameof(btnJoinGame));
             btnJoinGame.AllowClick = false;
             btnJoinGame.LeftClick += BtnJoinGame_LeftClick;
 
-            btnLogout = new XNAClientButton(WindowManager);
-            btnLogout.Name = nameof(btnLogout);
-            btnLogout.ClientRectangle = new Rectangle(Width - 145, btnNewGame.Y,
-                UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnLogout.Text = "Log Out".L10N("Client:Main:LogOut");
+            btnLogout = FindChild<XNAClientButton>(nameof(btnLogout));
             btnLogout.LeftClick += BtnLogout_LeftClick;
 
-            var gameListRectangle = new Rectangle(
-                btnNewGame.X, 41,
-                btnJoinGame.Right - btnNewGame.X, btnNewGame.Y - 47
-            );
-
-            panelGameFilters = new GameFiltersPanel(WindowManager, gameLobby);
-            panelGameFilters.Name = nameof(panelGameFilters);
-            panelGameFilters.ClientRectangle = gameListRectangle;
-            panelGameFilters.Disable();
-
-            lbGameList = new GameListBox(WindowManager, mapLoader, localGameID, gameLobby, HostedGameMatches);
-            lbGameList.Name = nameof(lbGameList);
-            lbGameList.ClientRectangle = gameListRectangle;
-            lbGameList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbGameList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
+            lbGameList = FindChild<GameListBox>(nameof(lbGameList));
             lbGameList.DoubleLeftClick += LbGameList_DoubleLeftClick;
             lbGameList.RightClick += LbGameList_RightClick;
-            lbGameList.AllowMultiLineItems = false;
-            lbGameList.ClientRectangleUpdated += GameList_ClientRectangleUpdated;
 
-            lbPlayerList = new PlayerListBox(WindowManager, gameCollection);
-            lbPlayerList.Name = nameof(lbPlayerList);
-            lbPlayerList.ClientRectangle = new Rectangle(Width - 202,
-                20, 190,
-                btnLogout.Y - 26);
-            lbPlayerList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbPlayerList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbPlayerList.LineHeight = 16;
+            ReadINIForControl(FindChild<GameInformationPanel>("panelGameInformation"));
+
+            panelGameFilters = FindChild<GameFiltersPanel>("GameFiltersWindow");
+            panelGameFilters.VisibleChanged += GameFiltersPanel_VisibleChanged;
+
+            lbPlayerList = FindChild<PlayerListBox>(nameof(lbPlayerList));
             lbPlayerList.DoubleLeftClick += LbPlayerList_DoubleLeftClick;
             lbPlayerList.RightClick += LbPlayerList_RightClick;
 
             globalContextMenu = new GlobalContextMenu(WindowManager, connectionManager, cncnetUserData, pmWindow);
             globalContextMenu.JoinEvent += (sender, args) => JoinUser(args.IrcUser, connectionManager.MainChannel);
+            AddChild(globalContextMenu);
+            ReadINIForControl(globalContextMenu);
 
-            lbChatMessages = new ChatListBox(WindowManager);
-            lbChatMessages.Name = nameof(lbChatMessages);
-            lbChatMessages.ClientRectangle = new Rectangle(lbGameList.Right + 12, lbGameList.Y,
-                lbPlayerList.X - lbGameList.Right - 24, lbPlayerList.Height);
-            lbChatMessages.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbChatMessages.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbChatMessages.LineHeight = 16;
+            lbChatMessages = FindChild<ChatListBox>(nameof(lbChatMessages));
             lbChatMessages.LeftClick += (sender, args) => lbGameList.SelectedIndex = -1;
             lbChatMessages.RightClick += LbChatMessages_RightClick;
 
-            tbChatInput = new XNAChatTextBox(WindowManager);
-            tbChatInput.Name = nameof(tbChatInput);
-            tbChatInput.ClientRectangle = new Rectangle(lbChatMessages.X,
-                btnNewGame.Y, lbChatMessages.Width,
-                btnNewGame.Height);
-            tbChatInput.Suggestion = "Type here to chat...".L10N("Client:Main:ChatHere");
+            tbChatInput = FindChild<XNAChatTextBox>(nameof(tbChatInput));
             tbChatInput.Enabled = false;
-            tbChatInput.MaximumTextLength = 200;
             tbChatInput.EnterPressed += TbChatInput_EnterPressed;
 
-            lblColor = new XNALabel(WindowManager);
-            lblColor.Name = nameof(lblColor);
-            lblColor.ClientRectangle = new Rectangle(lbChatMessages.X, 14, 0, 0);
-            lblColor.FontIndex = 1;
-            lblColor.Text = "YOUR COLOR:".L10N("Client:Main:YourColor");
-
-            ddColor = new XNAClientDropDown(WindowManager);
-            ddColor.Name = nameof(ddColor);
-            ddColor.ClientRectangle = new Rectangle(lblColor.X + 95, 12,
-                150, 21);
+            ddColor = FindChild<XNAClientDropDown>(nameof(ddColor));
 
             chatColors = connectionManager.GetIRCColors();
 
@@ -283,103 +230,64 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             SetChatColor();
             ddColor.SelectedIndexChanged += DdColor_SelectedIndexChanged;
 
-            ddCurrentChannel = new XNAClientDropDown(WindowManager);
-            ddCurrentChannel.Name = nameof(ddCurrentChannel);
-            ddCurrentChannel.ClientRectangle = new Rectangle(
-                lbChatMessages.Right - 200,
-                ddColor.Y, 200, 21);
+            ddCurrentChannel = FindChild<XNAClientDropDown>(nameof(ddCurrentChannel));
             ddCurrentChannel.SelectedIndexChanged += DdCurrentChannel_SelectedIndexChanged;
             ddCurrentChannel.AllowDropDown = false;
 
-            lblCurrentChannel = new XNALabel(WindowManager);
-            lblCurrentChannel.Name = nameof(lblCurrentChannel);
-            lblCurrentChannel.ClientRectangle = new Rectangle(
-                ddCurrentChannel.X - 150,
-                ddCurrentChannel.Y + 2, 0, 0);
-            lblCurrentChannel.FontIndex = 1;
-            lblCurrentChannel.Text = "CURRENT CHANNEL:".L10N("Client:Main:CurrentChannel");
+            lblOnlineCount = FindChild<XNALabel>(nameof(lblOnlineCount));
 
-            lblOnline = new XNALabel(WindowManager);
-            lblOnline.Name = nameof(lblOnline);
-            lblOnline.ClientRectangle = new Rectangle(310, 14, 0, 0);
-            lblOnline.Text = "Online:".L10N("Client:Main:OnlineLabel");
-            lblOnline.FontIndex = 1;
-            lblOnline.Disable();
-
-            lblOnlineCount = new XNALabel(WindowManager);
-            lblOnlineCount.Name = nameof(lblOnlineCount);
-            lblOnlineCount.ClientRectangle = new Rectangle(lblOnline.X + 50, 14, 0, 0);
-            lblOnlineCount.FontIndex = 1;
-            lblOnlineCount.Disable();
-
-            tbGameSearch = new XNASuggestionTextBox(WindowManager);
-            tbGameSearch.Name = nameof(tbGameSearch);
-            tbGameSearch.ClientRectangle = new Rectangle(lbGameList.X,
-                12, lbGameList.Width - 62, 21);
-            tbGameSearch.Suggestion = "Filter by name, map, game mode, player...".L10N("Client:Main:FilterByBlahBlah");
-            tbGameSearch.MaximumTextLength = 64;
+            tbGameSearch = FindChild<XNASuggestionTextBox>(nameof(tbGameSearch));
             tbGameSearch.InputReceived += TbGameSearch_InputReceived;
-            tbGameSearch.Disable();
 
-            btnGameSortAlpha = new XNAClientStateButton<SortDirection>(WindowManager, new Dictionary<SortDirection, Texture2D>()
-            {
-                { SortDirection.None, AssetLoader.LoadTexture("sortAlphaNone.png") },
-                { SortDirection.Asc, AssetLoader.LoadTexture("sortAlphaAsc.png") },
-                { SortDirection.Desc, AssetLoader.LoadTexture("sortAlphaDesc.png") },
-            });
-            btnGameSortAlpha.Name = nameof(btnGameSortAlpha);
-            btnGameSortAlpha.ClientRectangle = new Rectangle(
-                tbGameSearch.X + tbGameSearch.Width + 10, tbGameSearch.Y,
-                21, 21);
+            btnGameSortAlpha = FindChild<SortDirectionButton>(nameof(btnGameSortAlpha));
             btnGameSortAlpha.LeftClick += BtnGameSortAlpha_LeftClick;
-            btnGameSortAlpha.SetToolTipText("Sort Games Alphabetically".L10N("Client:Main:SortAlphabet"));
             RefreshGameSortAlphaBtn();
 
-            btnGameFilterOptions = new XNAClientToggleButton(WindowManager);
-            btnGameFilterOptions.Name = nameof(btnGameFilterOptions);
-            btnGameFilterOptions.ClientRectangle = new Rectangle(
-                btnGameSortAlpha.X + btnGameSortAlpha.Width + 10, tbGameSearch.Y,
-                21, 21);
-            btnGameFilterOptions.CheckedTexture = AssetLoader.LoadTexture("filterActive.png");
-            btnGameFilterOptions.UncheckedTexture = AssetLoader.LoadTexture("filterInactive.png");
+            btnGameFilterOptions = FindChild<XNAClientToggleButton>(nameof(btnGameFilterOptions));
             btnGameFilterOptions.LeftClick += BtnGameFilterOptions_LeftClick;
-            btnGameFilterOptions.SetToolTipText("Game Filters".L10N("Client:Main:GameFilters"));
             RefreshGameFiltersBtn();
 
             InitializeGameList();
-
-            AddChild(btnNewGame);
-            AddChild(btnJoinGame);
-            AddChild(btnLogout);
-            AddChild(lbPlayerList);
-            AddChild(lbChatMessages);
-            AddChild(lbGameList);
-            AddChild(panelGameFilters);
-            AddChild(tbChatInput);
-            AddChild(lblColor);
-            AddChild(ddColor);
-            AddChild(lblCurrentChannel);
-            AddChild(ddCurrentChannel);
-            AddChild(globalContextMenu);
-            AddChild(lblOnline);
-            AddChild(lblOnlineCount);
-            AddChild(tbGameSearch);
-            AddChild(btnGameSortAlpha);
-            AddChild(btnGameFilterOptions);
-
-
-            panelGameFilters.VisibleChanged += GameFiltersPanel_VisibleChanged;
 
             CnCNetPlayerCountTask.CnCNetGameCountUpdated += OnCnCNetGameCountUpdated;
             UpdateOnlineCount(CnCNetPlayerCountTask.PlayerCount);
 
             pmWindow.SetJoinUserAction(JoinUser);
 
-            base.Initialize();
-
             WindowManager.CenterControlOnScreen(this);
 
             PostUIInit();
+        }
+
+        protected override void SetUpChildControl(XNAControl child)
+        {
+            switch (child.Name)
+            {
+                case nameof(lbGameList):
+                    var gameListBox = (GameListBox)child;
+                    gameListBox.GameLobby = gameLobby;
+                    gameListBox.GameMatchesFilter = HostedGameMatches;
+                    break;
+                case "GameFiltersWindow":
+                    var gameFiltersPanel = (GameFiltersPanel)child;
+                    gameFiltersPanel.GameLobby = gameLobby;
+
+                    // The panel covers the game list, unless its section in the INI file moves it
+                    gameFiltersPanel.ClientRectangle = FindChild<GameListBox>(nameof(lbGameList)).ClientRectangle;
+                    break;
+                case nameof(tbChatInput):
+                    ((XNAChatTextBox)child).Suggestion = "Type here to chat...".L10N("Client:Main:ChatHere");
+                    break;
+                case nameof(tbGameSearch):
+                    ((XNASuggestionTextBox)child).Suggestion = "Filter by name, map, game mode, player...".L10N("Client:Main:FilterByBlahBlah");
+                    break;
+                case nameof(btnGameSortAlpha):
+                    ((SortDirectionButton)child).SetToolTipText("Sort Games Alphabetically".L10N("Client:Main:SortAlphabet"));
+                    break;
+                case nameof(btnGameFilterOptions):
+                    ((XNAClientToggleButton)child).SetToolTipText("Game Filters".L10N("Client:Main:GameFilters"));
+                    break;
+            }
         }
 
         private void BtnGameSortAlpha_LeftClick(object sender, EventArgs e)
@@ -596,7 +504,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             gameCreationPanel = new DarkeningPanel(WindowManager);
             AddChild(gameCreationPanel);
 
-            GameCreationWindow gcw = new GameCreationWindow(WindowManager, tunnelHandler);
+            GameCreationWindow gcw = new GameCreationWindow(WindowManager);
             gameCreationPanel.AddChild(gcw);
             gameCreationPanel.Tag = gcw;
             gcw.Cancelled += Gcw_Cancelled;

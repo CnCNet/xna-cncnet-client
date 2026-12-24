@@ -148,7 +148,7 @@ HeaderHeight=                    ; integer,        the height of every column he
                                  ;                 Defaults to the height of the tallest header.
 ColumnX=                         ; string:integer, the column definition. `string` is a column header text. 
                                  ;                 `integer` is a column width in pixels. `X` is an any text.
-ListBoxYAttribute:Attrname=Value ; string,         allows setting list box attributes. `Attrname` is column attribute.
+ListBoxY:AttributeAttrname=Value ; string,         allows setting list box attributes. `Attrname` is column attribute.
                                  ;                 `Value` is column attribute value.
 ```
 
@@ -528,7 +528,12 @@ Use this control type for game lobby dropdowns in `GameLobbyBase.ini`. Inherits 
 
 #### XNAOptionsPanel Controls
 
-Following controls are only available as children of `XNAOptionsPanel` and derived controls. These currently use basic control properties only.
+Following controls save their value to the settings INI file. They only work in the panels of `OptionsWindow.ini` and in `CampaignSelector.ini`. Add them with a `$CC` key to the section of the panel or window:
+
+```ini
+[GameOptionsPanel]
+$CCExtra0=chkExample:SettingCheckBox
+```
 
 ##### [SettingCheckBox](https://github.com/CnCNet/xna-cncnet-client/blob/develop/DTAConfig/Settings/SettingCheckBox.cs)
 
@@ -677,9 +682,40 @@ $Height=100
 $Height=MY_HEIGHT_CONSTANT
 ```
 
+## Window INI Files
+
+A window that inherits the `INItializableWindow` class creates its controls from its INI file, `<window name>.ini`. The client looks for the file in the theme folder first, then in the `Resources` folder.
+
+```ini
+; ExampleWindow.ini
+[ExampleWindow]
+$CC01=lblExample:XNALabel        ; name and type of a control to create. The key can be anything that
+$CC02=btnExample:XNAClientButton ; starts with `$CC`, but each key in the section must be different.
+
+[lblExample]
+Text=Example
+
+[$ExtraControls]
+$CC01=pnlFrame:XNAExtraPanel     ; same, but these controls are drawn behind the others. Usually defined
+                                 ; in `GenericWindow.ini` for all windows that are based on it.
+```
+
+### INI Inheritance
+
+```ini
+[INISystem]
+BasedOn=GenericWindow.ini             ; comma-separated strings, INI files to read before this one. Paths are
+                                      ; relative to the folder of this file. Keys of this file take priority.
+BasedOn=$THEME_DIR$\GenericWindow.ini ; `$THEME_DIR$` is the folder of the current theme, or the `Resources`
+                                      ; folder if the theme doesn't have the file.
+
+[btnExample]
+$BaseSection=btnBase                  ; string, a section to take all keys from that are missing in this one.
+```
+
 ## Window Properties
 
-Children of [XNAWindow](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientGUI/XNAWindow.cs) that define their own properties.
+Children of [INItializableWindow](https://github.com/CnCNet/xna-cncnet-client/blob/develop/ClientGUI/INItializableWindow.cs) that define their own properties.
 
 ### [LoadingScreen](https://github.com/CnCNet/xna-cncnet-client/blob/develop/DXMainClient/DXGUI/Generic/LoadingScreen.cs)
 
@@ -772,7 +808,7 @@ If `PreviewImage` property is not set for a mission, `Resources/Mission Previews
 
 _(inherits [XNATextBlock](#XNATextBlock))_
 
-This control shows the mission description in the campaign selector. Note that, when mission preview panel is active, the *default* size of mission description text block size will be automatically changed.
+This control shows the mission description in the campaign selector. Its size doesn't depend on the mission preview panel, so if you activate the panel, make room for it.
 
 To adjust the text block size and position, modify `tbMissionDescription` in `CampaignSelector.ini`. Inherits all properties from `XNATextBlock`.
 
@@ -1007,6 +1043,10 @@ AllowedCustomGameModes=Standard,Custom Map ; comma-separated list of strings,
 [Settings]
 ReplaySupport=false            ; boolean, enables replay recording and playback for packages with a compatible spawner.
                                ; The current implementation targets RA2/YR and is off by default.
+                               ; Set it before you run the migration tool. To enable it later, add the keys of the sections
+                               ; marked with `?ReplaySupport=true` in GameLoadingWindow.ini and OptionsWindow.ini of
+                               ; MigrationTool/Layouts to your files, without this suffix. Insert the `$CC` keys in
+                               ; the order of their numbers.
 ReplaysDirectory=Replays       ; string,  directory, relative to the game directory, that replays are
                                ; recorded into and listed from.
 ReplayFileExtension=yrrp       ; string,  file extension of replay files, without a leading dot.

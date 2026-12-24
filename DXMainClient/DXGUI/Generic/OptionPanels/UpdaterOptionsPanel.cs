@@ -1,11 +1,10 @@
-﻿using ClientCore.Extensions;
-using ClientCore;
+﻿using ClientCore;
+using ClientCore.Extensions;
 using ClientGUI;
-using Microsoft.Xna.Framework;
+using ClientUpdater;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
-using ClientUpdater;
 
 namespace DTAClient.DXGUI.Generic.OptionPanels
 {
@@ -26,53 +25,15 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
         {
             base.Initialize();
 
-            Name = "UpdaterOptionsPanel";
+            lbUpdateServerList = FindChild<XNAListBox>("lblUpdateServerList");
 
-            var lblDescription = new XNALabel(WindowManager);
-            lblDescription.Name = "lblDescription";
-            lblDescription.ClientRectangle = new Rectangle(12, 12, 0, 0);
-            lblDescription.Text = ("To change download server priority, select a server from the list and\nuse the Move Up / Down buttons to change its priority.").L10N("Client:DTAConfig:ServerPriorityTip");
+            FindChild<XNAClientButton>("btnMoveUp").LeftClick += btnMoveUp_LeftClick;
+            FindChild<XNAClientButton>("btnMoveDown").LeftClick += btnMoveDown_LeftClick;
 
-            lbUpdateServerList = new XNAListBox(WindowManager);
-            lbUpdateServerList.Name = "lblUpdateServerList";
-            lbUpdateServerList.ClientRectangle = new Rectangle(lblDescription.X,
-                lblDescription.Bottom + 12, Width - 24, 100);
-            lbUpdateServerList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 2, 2);
-            lbUpdateServerList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
+            chkAutoCheck = FindChild<XNAClientCheckBox>(nameof(chkAutoCheck));
 
-            var btnMoveUp = new XNAClientButton(WindowManager);
-            btnMoveUp.Name = "btnMoveUp";
-            btnMoveUp.ClientRectangle = new Rectangle(lbUpdateServerList.X,
-                lbUpdateServerList.Bottom + 12, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnMoveUp.Text = "Move Up".L10N("Client:DTAConfig:MoveUp");
-            btnMoveUp.LeftClick += btnMoveUp_LeftClick;
-
-            var btnMoveDown = new XNAClientButton(WindowManager);
-            btnMoveDown.Name = "btnMoveDown";
-            btnMoveDown.ClientRectangle = new Rectangle(
-                lbUpdateServerList.Right - UIDesignConstants.BUTTON_WIDTH_133,
-                btnMoveUp.Y, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnMoveDown.Text = "Move Down".L10N("Client:DTAConfig:MoveDown");
-            btnMoveDown.LeftClick += btnMoveDown_LeftClick;
-
-            chkAutoCheck = new XNAClientCheckBox(WindowManager);
-            chkAutoCheck.Name = "chkAutoCheck";
-            chkAutoCheck.ClientRectangle = new Rectangle(lblDescription.X,
-                btnMoveUp.Bottom + 24, 0, 0);
-            chkAutoCheck.Text = "Check for updates automatically".L10N("Client:DTAConfig:AutoCheckUpdate");
-
-            btnForceUpdate = new XNAClientButton(WindowManager);
-            btnForceUpdate.Name = "btnForceUpdate";
-            btnForceUpdate.ClientRectangle = new Rectangle(btnMoveDown.X, btnMoveDown.Bottom + 24, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnForceUpdate.Text = "Force Update".L10N("Client:DTAConfig:ForceUpdate");
+            btnForceUpdate = FindChild<XNAClientButton>(nameof(btnForceUpdate));
             btnForceUpdate.LeftClick += BtnForceUpdate_LeftClick;
-
-            AddChild(lblDescription);
-            AddChild(lbUpdateServerList);
-            AddChild(btnMoveUp);
-            AddChild(btnMoveDown);
-            AddChild(chkAutoCheck);
-            AddChild(btnForceUpdate);
         }
 
         private void BtnForceUpdate_LeftClick(object sender, EventArgs e)

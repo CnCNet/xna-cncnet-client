@@ -49,7 +49,7 @@ namespace ClientGUI.Settings
             set
             {
                 _parentCheckBoxName = value;
-                UpdateParentCheckBox(Parent.FindChild<XNAClientCheckBox>(_parentCheckBoxName, optional: true, recursive: false));
+                FindParentCheckBox();
             }
         }
 
@@ -106,6 +106,10 @@ namespace ClientGUI.Settings
 
             base.ParseControlINIAttribute(iniFile, key, value);
         }
+
+        // The parent can be created after this check-box
+        internal void FindParentCheckBox()
+            => UpdateParentCheckBox(Parent.FindChild<XNAClientCheckBox>(_parentCheckBoxName, optional: true, recursive: false));
 
         public abstract void Load();
 

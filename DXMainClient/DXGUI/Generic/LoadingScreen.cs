@@ -1,24 +1,28 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Diagnostics;
 using System.Threading.Tasks;
+
 using ClientCore;
-using DTAClient.Domain.Multiplayer.CnCNet;
 using ClientCore.Extensions;
 
 using ClientGUI;
+
 using ClientUpdater;
+
 using DTAClient.Domain.Multiplayer;
+using DTAClient.Domain.Multiplayer.CnCNet;
 using DTAClient.Online;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Xna.Framework;
+
 using Rampastring.Tools;
 using Rampastring.XNAUI;
-using System.Diagnostics;
+using Rampastring.XNAUI.XNAControls;
 
 namespace DTAClient.DXGUI.Generic
 {
-    public class LoadingScreen : XNAWindow
+    public class LoadingScreen : INItializableWindow
     {
         public LoadingScreen(
             CnCNetManager cncnetManager,
@@ -32,6 +36,8 @@ namespace DTAClient.DXGUI.Generic
             this.serviceProvider = serviceProvider;
             this.mapLoader = mapLoader;
             this.random = random;
+
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
         }
 
         private MapLoader mapLoader;
@@ -46,7 +52,7 @@ namespace DTAClient.DXGUI.Generic
         private readonly CnCNetManager cncnetManager;
         private readonly IServiceProvider serviceProvider;
 
-        private List<string> randomTextures;
+        private string[] randomTextures = [];
 
         public override void Initialize()
         {
@@ -55,6 +61,9 @@ namespace DTAClient.DXGUI.Generic
             BackgroundTexture = AssetLoader.LoadTexture("loadingscreen.png");
 
             base.Initialize();
+
+            if (randomTextures.Length > 0)
+                BackgroundTexture = AssetLoader.LoadTexture(randomTextures[random.Next(randomTextures.Length)]);
 
             CenterOnParent();
 
@@ -76,16 +85,15 @@ namespace DTAClient.DXGUI.Generic
             }
         }
 
-        protected override void GetINIAttributes(IniFile iniFile)
+        protected override void ParseControlINIAttribute(IniFile iniFile, string key, string value)
         {
-            base.GetINIAttributes(iniFile);
-
-            randomTextures = iniFile.GetStringListValue(Name, "RandomBackgroundTextures", string.Empty).ToList();
-
-            if (randomTextures.Count == 0)
+            if (key == "RandomBackgroundTextures")
+            {
+                randomTextures = iniFile.GetStringListValue(Name, key, string.Empty);
                 return;
+            }
 
-            BackgroundTexture = AssetLoader.LoadTexture(randomTextures[random.Next(randomTextures.Count)]);
+            base.ParseControlINIAttribute(iniFile, key, value);
         }
 
         private void InitUpdater()

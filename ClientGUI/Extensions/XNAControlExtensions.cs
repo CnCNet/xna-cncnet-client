@@ -94,7 +94,7 @@ public static class XNAControlExtensions
     }
 
     /// <summary>
-    /// Finds control's parent window (instance of XNAWindow or INItializableWindow)
+    /// Finds control's parent window (instance of INItializableWindow)
     /// </summary>
     /// <param name="control">Control to find the parent window for.</param>
     /// <returns>Control's parent window if found, otherwise null</returns>
@@ -103,7 +103,7 @@ public static class XNAControlExtensions
         if (control == null || control.Parent == null)
             return null;
 
-        if (control.Parent is INItializableWindow or XNAWindow)
+        if (control.Parent is INItializableWindow)
             return control.Parent;
 
         return control.Parent.FindParentWindow();

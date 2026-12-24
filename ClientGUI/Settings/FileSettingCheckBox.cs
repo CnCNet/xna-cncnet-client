@@ -35,15 +35,8 @@ namespace ClientGUI.Settings
         private bool useLegacyImplementation = false;
         private bool reversed = false;
 
-        public override void GetAttributes(IniFile iniFile)
+        public void ParseFiles(IniSection section)
         {
-            base.GetAttributes(iniFile);
-
-            var section = iniFile.GetSection(Name);
-
-            if (section == null)
-                return;
-
             var files = FileSourceDestinationInfo.ParseFSDInfoList(section, "File");
 
             if (files.Count > 0)

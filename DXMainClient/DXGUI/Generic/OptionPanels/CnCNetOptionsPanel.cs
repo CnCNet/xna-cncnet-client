@@ -1,15 +1,14 @@
-﻿using ClientCore.Extensions;
-using ClientCore;
-using DTAClient.Domain.Multiplayer.CnCNet;
-using DTAClient.DXGUI.Multiplayer.CnCNet;
+﻿using ClientCore;
+using ClientCore.Extensions;
+using ClientCore.Settings;
 using ClientGUI;
+using DTAClient.Domain.Multiplayer.CnCNet;
 using Microsoft.Xna.Framework;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using ClientCore.Settings;
 
 namespace DTAClient.DXGUI.Generic.OptionPanels
 {
@@ -50,7 +49,6 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
         public override void Initialize()
         {
             base.Initialize();
-            Name = "CnCNetOptionsPanel";
 
             InitOptions();
             InitGameListPanel();
@@ -58,141 +56,35 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
 
         private void InitOptions()
         {
-            // LEFT COLUMN
-
-            chkPingUnofficialTunnels = new XNAClientCheckBox(WindowManager);
-            chkPingUnofficialTunnels.Name = nameof(chkPingUnofficialTunnels);
-            chkPingUnofficialTunnels.ClientRectangle = new Rectangle(12, 12, 0, 0);
-            chkPingUnofficialTunnels.Text = "Ping unofficial CnCNet tunnels".L10N("Client:DTAConfig:PingUnofficial");
-
-            AddChild(chkPingUnofficialTunnels);
-
-            chkWriteInstallPathToRegistry = new XNAClientCheckBox(WindowManager);
-            chkWriteInstallPathToRegistry.Name = nameof(chkWriteInstallPathToRegistry);
-            chkWriteInstallPathToRegistry.ClientRectangle = new Rectangle(
-                chkPingUnofficialTunnels.X,
-                chkPingUnofficialTunnels.Bottom + 12, 0, 0);
-            chkWriteInstallPathToRegistry.Text = ("Write game installation path to Windows\n" +
-                "Registry (makes it possible to join\n" +
-                 "other games' game rooms on CnCNet)").L10N("Client:DTAConfig:WriteGameRegistry");
-
-            AddChild(chkWriteInstallPathToRegistry);
-
-            chkDisableMainMenuHotkeys  = new XNAClientCheckBox(WindowManager);
-            chkDisableMainMenuHotkeys .Name = nameof(chkDisableMainMenuHotkeys);
-            chkDisableMainMenuHotkeys .ClientRectangle = new Rectangle(
-                chkPingUnofficialTunnels.X,
-                chkWriteInstallPathToRegistry.Bottom + 12, 0, 0);
-            chkDisableMainMenuHotkeys.Text = "Disable main menu hotkeys".L10N("Client:DTAConfig:DisableMainMenuHotkeys");
-            chkDisableMainMenuHotkeys.ToolTipText = "With this setting active, main menu buttons can only be clicked and will not respond to keyboard shortcuts to prevent accidental presses.".L10N("Client:DTAConfig:DisableMainMenuHotkeysTooltip");
-
-            AddChild(chkDisableMainMenuHotkeys);
-
-            chkNotifyOnUserListChange = new XNAClientCheckBox(WindowManager);
-            chkNotifyOnUserListChange.Name = nameof(chkNotifyOnUserListChange);
-            chkNotifyOnUserListChange.ClientRectangle = new Rectangle(
-                chkPingUnofficialTunnels.X,
-                chkDisableMainMenuHotkeys.Bottom + 12, 0, 0);
-            chkNotifyOnUserListChange.Text = ("Show player join / quit messages\n" +
-                "on CnCNet lobby").L10N("Client:DTAConfig:ShowPlayerJoinQuit");
-
-            AddChild(chkNotifyOnUserListChange);
-
-            chkDisablePrivateMessagePopup = new XNAClientCheckBox(WindowManager);
-            chkDisablePrivateMessagePopup.Name = nameof(chkDisablePrivateMessagePopup);
-            chkDisablePrivateMessagePopup.ClientRectangle = new Rectangle(
-                chkPingUnofficialTunnels.X,
-                chkNotifyOnUserListChange.Bottom + 8, 0, 0);
-            chkDisablePrivateMessagePopup.Text = "Disable popups from private messages".L10N("Client:DTAConfig:DisablePMPopup");
-
-            AddChild(chkDisablePrivateMessagePopup);
+            chkPingUnofficialTunnels = FindChild<XNAClientCheckBox>(nameof(chkPingUnofficialTunnels));
+            chkWriteInstallPathToRegistry = FindChild<XNAClientCheckBox>(nameof(chkWriteInstallPathToRegistry));
+            chkDisableMainMenuHotkeys = FindChild<XNAClientCheckBox>(nameof(chkDisableMainMenuHotkeys));
+            chkNotifyOnUserListChange = FindChild<XNAClientCheckBox>(nameof(chkNotifyOnUserListChange));
+            chkDisablePrivateMessagePopup = FindChild<XNAClientCheckBox>(nameof(chkDisablePrivateMessagePopup));
 
             InitAllowPrivateMessagesFromDropdown();
 
-            // RIGHT COLUMN
-
-            chkSkipLoginWindow = new XNAClientCheckBox(WindowManager);
-            chkSkipLoginWindow.Name = nameof(chkSkipLoginWindow);
-            chkSkipLoginWindow.ClientRectangle = new Rectangle(
-                276,
-                12, 0, 0);
-            chkSkipLoginWindow.Text = "Skip login dialog".L10N("Client:DTAConfig:SkipLoginDialog");
+            chkSkipLoginWindow = FindChild<XNAClientCheckBox>(nameof(chkSkipLoginWindow));
             chkSkipLoginWindow.CheckedChanged += ChkSkipLoginWindow_CheckedChanged;
 
-            AddChild(chkSkipLoginWindow);
-
-            chkPersistentMode = new XNAClientCheckBox(WindowManager);
-            chkPersistentMode.Name = nameof(chkPersistentMode);
-            chkPersistentMode.ClientRectangle = new Rectangle(
-                chkSkipLoginWindow.X,
-                chkSkipLoginWindow.Bottom + 9, 0, 0);
-            chkPersistentMode.Text = "Stay connected outside of the CnCNet lobby".L10N("Client:DTAConfig:StayConnect");
+            chkPersistentMode = FindChild<XNAClientCheckBox>(nameof(chkPersistentMode));
             chkPersistentMode.CheckedChanged += ChkPersistentMode_CheckedChanged;
 
-            AddChild(chkPersistentMode);
-
-            chkConnectOnStartup = new XNAClientCheckBox(WindowManager);
-            chkConnectOnStartup.Name = nameof(chkConnectOnStartup);
-            chkConnectOnStartup.ClientRectangle = new Rectangle(
-                chkSkipLoginWindow.X,
-                chkPersistentMode.Bottom + 9, 0, 0);
-            chkConnectOnStartup.Text = "Connect automatically on client startup".L10N("Client:DTAConfig:ConnectOnStart");
+            chkConnectOnStartup = FindChild<XNAClientCheckBox>(nameof(chkConnectOnStartup));
             chkConnectOnStartup.AllowChecking = false;
 
-            AddChild(chkConnectOnStartup);
-
-            chkDiscordIntegration = new XNAClientCheckBox(WindowManager);
-            chkDiscordIntegration.Name = nameof(chkDiscordIntegration);
-            chkDiscordIntegration.ClientRectangle = new Rectangle(
-                chkSkipLoginWindow.X,
-                chkConnectOnStartup.Bottom + 9, 0, 0);
-            chkDiscordIntegration.Text = "Show detailed game info in Discord status".L10N("Client:DTAConfig:DiscordStatus");
+            chkDiscordIntegration = FindChild<XNAClientCheckBox>(nameof(chkDiscordIntegration));
 
             if (ClientConfiguration.Instance.DiscordIntegrationGloballyDisabled)
             {
                 chkDiscordIntegration.AllowChecking = false;
                 chkDiscordIntegration.Checked = false;
             }
-            else
-            {
-                chkDiscordIntegration.AllowChecking = true;
-            }
 
-            AddChild(chkDiscordIntegration);
+            chkAllowGameInvitesFromFriendsOnly = FindChild<XNAClientCheckBox>(nameof(chkAllowGameInvitesFromFriendsOnly));
+            chkSteamIntegration = FindChild<XNAClientCheckBox>(nameof(chkSteamIntegration));
 
-            chkAllowGameInvitesFromFriendsOnly = new XNAClientCheckBox(WindowManager);
-            chkAllowGameInvitesFromFriendsOnly.Name = nameof(chkAllowGameInvitesFromFriendsOnly);
-            chkAllowGameInvitesFromFriendsOnly.ClientRectangle = new Rectangle(
-                chkDiscordIntegration.X,
-                chkDiscordIntegration.Bottom + 9, 0, 0);
-            chkAllowGameInvitesFromFriendsOnly.Text = "Only receive game invitations from friends".L10N("Client:DTAConfig:FriendsOnly");
-
-            AddChild(chkAllowGameInvitesFromFriendsOnly);
-
-
-            chkSteamIntegration = new XNAClientCheckBox(WindowManager);
-            chkSteamIntegration.Name = nameof(chkSteamIntegration);
-            chkSteamIntegration.ClientRectangle = new Rectangle(
-                chkAllowGameInvitesFromFriendsOnly.X,
-                chkAllowGameInvitesFromFriendsOnly.Bottom + 9, 0, 0);
-            chkSteamIntegration.Text = "Show the game being played in Steam".L10N("Client:DTAConfig:SteamStatus");
-
-            AddChild(chkSteamIntegration);
-
-            XNALabel lblTunnelMode = new XNALabel(WindowManager);
-            lblTunnelMode.Name = nameof(lblTunnelMode);
-            lblTunnelMode.Text = "Tunnel mode for games you host:".L10N("Client:DTAConfig:TunnelMode");
-            lblTunnelMode.ClientRectangle = new Rectangle(
-                chkSteamIntegration.X,
-                chkSteamIntegration.Bottom + 12, 165, 0);
-
-            AddChild(lblTunnelMode);
-
-            ddTunnelMode = new XNAClientDropDown(WindowManager);
-            ddTunnelMode.Name = nameof(ddTunnelMode);
-            ddTunnelMode.ClientRectangle = new Rectangle(
-                lblTunnelMode.X,
-                lblTunnelMode.Y + 22, 220, 0);
+            ddTunnelMode = FindChild<XNAClientDropDown>(nameof(ddTunnelMode));
             ddTunnelMode.AddItem(new XNADropDownItem()
             {
                 Text = "Dynamic (V3)".L10N("Client:Main:TunnelSelModeDynamic"),
@@ -209,17 +101,8 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                 Tag = TunnelMode.V2Legacy,
             });
 
-            AddChild(ddTunnelMode);
-
-            chkEnableP2P = new XNAClientCheckBox(WindowManager);
-            chkEnableP2P.Name = nameof(chkEnableP2P);
-            chkEnableP2P.ClientRectangle = new Rectangle(
-                ddTunnelMode.X,
-                ddTunnelMode.Bottom + 9, 0, 0);
-            chkEnableP2P.Text = "Allow P2P connections".L10N("Client:DTAConfig:AllowP2P");
-            chkEnableP2P.ToolTipText = "Some tunnel modes may allow you to connect directly to other players for improved latency, at the cost of exposing your real IP.".L10N("Client:DTAConfig:AllowP2PTooltip");
+            chkEnableP2P = FindChild<XNAClientCheckBox>(nameof(chkEnableP2P));
             chkEnableP2P.CheckedChanged += ChkEnableP2P_CheckedChanged;
-            AddChild(chkEnableP2P);
         }
 
         private void ChkEnableP2P_CheckedChanged(object sender, EventArgs e)
@@ -245,20 +128,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
 
         private void InitAllowPrivateMessagesFromDropdown()
         {
-            XNALabel lblAllPrivateMessagesFrom = new XNALabel(WindowManager);
-            lblAllPrivateMessagesFrom.Name = nameof(lblAllPrivateMessagesFrom);
-            lblAllPrivateMessagesFrom.Text = "Allow private messages from:".L10N("Client:DTAConfig:AllowPMFrom");
-            lblAllPrivateMessagesFrom.ClientRectangle = new Rectangle(
-                chkDisablePrivateMessagePopup.X,
-                chkDisablePrivateMessagePopup.Bottom + 12, 165, 0);
-
-            AddChild(lblAllPrivateMessagesFrom);
-
-            ddAllowPrivateMessagesFrom = new XNAClientDropDown(WindowManager);
-            ddAllowPrivateMessagesFrom.Name = nameof(ddAllowPrivateMessagesFrom);
-            ddAllowPrivateMessagesFrom.ClientRectangle = new Rectangle(
-                lblAllPrivateMessagesFrom.Right - 110,
-                lblAllPrivateMessagesFrom.Y + 22, 110, 0);
+            ddAllowPrivateMessagesFrom = FindChild<XNAClientDropDown>(nameof(ddAllowPrivateMessagesFrom));
 
             ddAllowPrivateMessagesFrom.AddItem(new XNADropDownItem()
             {
@@ -283,27 +153,15 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                 Text = "None".L10N("Client:DTAConfig:PMNone"),
                 Tag = AllowPrivateMessagesFromEnum.None,
             });
-
-            AddChild(ddAllowPrivateMessagesFrom);
         }
 
         private void InitGameListPanel()
         {
-            const int gameListPanelHeight = 185;
-            XNAPanel gameListPanel = new XNAPanel(WindowManager);
-            gameListPanel.DrawBorders = false;
-            gameListPanel.Name = nameof(gameListPanel);
-            gameListPanel.ClientRectangle = new Rectangle(0, Bottom - gameListPanelHeight, Width, gameListPanelHeight);
+            XNAPanel gameListPanel = FindChild<XNAPanel>(nameof(gameListPanel));
+            XNALabel lblFollowedGames = FindChild<XNALabel>(nameof(lblFollowedGames));
 
-            AddChild(gameListPanel);
-
-            var lblFollowedGames = new XNALabel(WindowManager);
-            lblFollowedGames.Name = nameof(lblFollowedGames);
-            lblFollowedGames.ClientRectangle = new Rectangle(12, 12, 0, 0);
-            lblFollowedGames.Text = "Show game rooms from the following games:".L10N("Client:DTAConfig:ShowRoomFromGame");
-
-            gameListPanel.AddChild(lblFollowedGames);
-
+            // Spacing between the edges of the panel, the label and the games
+            const int padding = 12;
             // Max number of games per column
             const int maxGamesPerColumn = 4;
             // Spacing buffer between columns
@@ -339,7 +197,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                     gamePanel.AddChild(gameChkBox);
                     gamePanel.Name = "gamePanel" + game.InternalName.ToUpperInvariant();
                     gamePanel.DrawBorders = false;
-                    gamePanel.ClientRectangle = new Rectangle(lblFollowedGames.X, 0, gameIconPanel.Width + gameChkBox.Width + gameIconBuffer, gameIconPanel.Height);
+                    gamePanel.ClientRectangle = new Rectangle(padding, 0, gameIconPanel.Width + gameChkBox.Width + gameIconBuffer, gameIconPanel.Height);
 
                     followedGameChks.Add(gameChkBox);
                     return gamePanel;
@@ -353,7 +211,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                 .ToList();
 
             // Reposition each game panel and then add them to the overall list panel
-            int startY = lblFollowedGames.Bottom + 12;
+            int startY = padding + lblFollowedGames.Height + padding;
             for (int col = 0; col < gamePanelMatrix.Count; col++)
             {
                 List<XNAPanel> gamePanelColumn = gamePanelMatrix[col];
@@ -364,6 +222,11 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                     XNAPanel gamePanel = gamePanelColumn[row];
                     gamePanel.ClientRectangle = new Rectangle(gamePanel.X + columnOffset, rowOffset, gamePanel.Width, gamePanel.Height);
                     gameListPanel.AddChild(gamePanel);
+
+                    foreach (XNAControl child in gamePanel.Children)
+                        ReadINIForControl(child);
+
+                    ReadINIForControl(gamePanel);
                 }
             }
         }

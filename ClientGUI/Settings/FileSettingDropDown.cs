@@ -26,13 +26,9 @@ namespace ClientGUI.Settings
         public bool CheckAvailability { get; private set; }
         public bool ResetUnavailableValue { get; private set; }
 
-        public override void GetAttributes(IniFile iniFile)
+        public void ParseFiles(IniSection section)
         {
-            base.GetAttributes(iniFile);
-
-            var section = iniFile.GetSection(Name);
-            if (section == null)
-                return;
+            itemFilesList.Clear();
 
             for (int i = 0; i < Items.Count; i++)
                 itemFilesList.Add(FileSourceDestinationInfo.ParseFSDInfoList(section, $"Item{i}File"));

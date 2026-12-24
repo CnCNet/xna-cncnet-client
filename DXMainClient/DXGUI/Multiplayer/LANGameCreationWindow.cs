@@ -1,13 +1,14 @@
-﻿using ClientGUI;
-using System;
+﻿using System;
+
+using ClientCore;
+using ClientCore.Launch;
+
+using ClientGUI;
+
+using Microsoft.Xna.Framework;
+
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
-using Microsoft.Xna.Framework;
-using ClientCore;
-using System.IO;
-using Rampastring.Tools;
-using ClientCore.Extensions;
-using ClientCore.Launch;
 
 namespace DTAClient.DXGUI.Multiplayer
 {
@@ -15,7 +16,7 @@ namespace DTAClient.DXGUI.Multiplayer
     /// A window that makes it possible for a LAN player who's hosting a game
     /// to pick between hosting a new game and hosting a loaded game.
     /// </summary>
-    class LANGameCreationWindow : XNAWindow
+    class LANGameCreationWindow : INItializableWindow
     {
         public LANGameCreationWindow(WindowManager windowManager) : base(windowManager)
         {
@@ -24,69 +25,22 @@ namespace DTAClient.DXGUI.Multiplayer
         public event EventHandler NewGame;
         public event EventHandler<GameLoadEventArgs> LoadGame;
 
-        private XNALabel lblDescription;
-
-        private XNAButton btnNewGame;
         private XNAButton btnLoadGame;
-        private XNAButton btnCancel;
 
         public override void Initialize()
         {
             Name = "LANGameCreationWindow";
             BackgroundTexture = AssetLoader.LoadTexture("gamecreationoptionsbg.png");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
             ClientRectangle = new Rectangle(0, 0, 447, 77);
 
-            lblDescription = new XNALabel(WindowManager);
-            lblDescription.Name = "lblDescription";
-            lblDescription.FontIndex = 1;
-            lblDescription.Text = "SELECT SESSION TYPE".L10N("Client:Main:SelectMissionType");
+            base.Initialize();
 
-            AddChild(lblDescription);
-
-            lblDescription.CenterOnParent();
-            lblDescription.ClientRectangle = new Rectangle(
-                lblDescription.X,
-                12,
-                lblDescription.Width,
-                lblDescription.Height);
-
-            btnNewGame = new XNAButton(WindowManager);
-            btnNewGame.Name = "btnNewGame";
-            btnNewGame.ClientRectangle = new Rectangle(12, 42, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnNewGame.IdleTexture = AssetLoader.LoadTexture("133pxbtn.png");
-            btnNewGame.HoverTexture = AssetLoader.LoadTexture("133pxbtn_c.png");
-            btnNewGame.FontIndex = 1;
-            btnNewGame.Text = "New Game".L10N("Client:Main:NewGame");
-            btnNewGame.HoverSoundEffect = new EnhancedSoundEffect("button.wav");
-            btnNewGame.LeftClick += BtnNewGame_LeftClick;
-
-            btnLoadGame = new XNAButton(WindowManager);
-            btnLoadGame.Name = "btnLoadGame";
-            btnLoadGame.ClientRectangle = new Rectangle(btnNewGame.Right + 12,
-                btnNewGame.Y, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnLoadGame.IdleTexture = btnNewGame.IdleTexture;
-            btnLoadGame.HoverTexture = btnNewGame.HoverTexture;
-            btnLoadGame.FontIndex = 1;
-            btnLoadGame.Text = "Load Game".L10N("Client:Main:LoadGame");
-            btnLoadGame.HoverSoundEffect = btnNewGame.HoverSoundEffect;
+            btnLoadGame = FindChild<XNAButton>(nameof(btnLoadGame));
             btnLoadGame.LeftClick += BtnLoadGame_LeftClick;
 
-            btnCancel = new XNAButton(WindowManager);
-            btnCancel.Name = "btnCancel";
-            btnCancel.ClientRectangle = new Rectangle(btnLoadGame.Right + 12,
-                btnNewGame.Y, 133, 23);
-            btnCancel.IdleTexture = btnNewGame.IdleTexture;
-            btnCancel.HoverTexture = btnNewGame.HoverTexture;
-            btnCancel.FontIndex = 1;
-            btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
-            btnCancel.HoverSoundEffect = btnNewGame.HoverSoundEffect;
-            btnCancel.LeftClick += BtnCancel_LeftClick;
-
-            AddChild(btnNewGame);
-            AddChild(btnLoadGame);
-            AddChild(btnCancel);
-
-            base.Initialize();
+            FindChild<XNAButton>("btnNewGame").LeftClick += BtnNewGame_LeftClick;
+            FindChild<XNAButton>("btnCancel").LeftClick += BtnCancel_LeftClick;
 
             CenterOnParent();
         }

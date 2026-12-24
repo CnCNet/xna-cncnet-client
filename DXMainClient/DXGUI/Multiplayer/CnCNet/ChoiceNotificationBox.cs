@@ -1,16 +1,10 @@
-﻿using ClientGUI;
-using ClientCore.Extensions;
+﻿using ClientCore.Extensions;
+using ClientGUI;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
-using System.IO;
-using System.Reflection;
-using DTAClient.Domain.Multiplayer.CnCNet;
-using SixLabors.ImageSharp;
-using Color = Microsoft.Xna.Framework.Color;
-using Rectangle = Microsoft.Xna.Framework.Rectangle;
 
 namespace DTAClient.DXGUI.Multiplayer.CnCNet
 {
@@ -18,7 +12,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
     /// A box that allows users to make a choice,
     /// top-left of the game window.
     /// </summary>
-    public class ChoiceNotificationBox : XNAPanel
+    public class ChoiceNotificationBox : INItializableWindow
     {
         private const double DOWN_TIME_WAIT_SECONDS = 4.0;
         private const double DOWN_MOVEMENT_RATE = 2.0;
@@ -45,64 +39,29 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
 
         private bool isDown = false;
 
-        private const int boxHeight = 101;
-
-        private double locationY = -boxHeight;
+        private double locationY;
 
         public override void Initialize()
         {
             Name = nameof(ChoiceNotificationBox);
             BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 196), 1, 1);
-            ClientRectangle = new Rectangle(0, -boxHeight, 300, boxHeight);
-            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-
-            lblHeader = new XNALabel(WindowManager);
-            lblHeader.Name = nameof(lblHeader);
-            lblHeader.FontIndex = 1;
-            lblHeader.AnchorPoint = new Vector2(ClientRectangle.Width / 2, 12);
-            lblHeader.TextAnchor = LabelTextAnchorInfo.CENTER;
-            lblHeader.Text = "MAKE A CHOICE".L10N("Client:Main:MakeAChoice");
-            AddChild(lblHeader);
-
-            using Stream dtaIconStream = Assembly.GetAssembly(typeof(GameCollection)).GetManifestResourceStream("DTAClient.Icons.dtaicon.png");
-            using var dtaIcon = Image.Load(dtaIconStream);
-
-            gameIconPanel = new XNAPanel(WindowManager);
-            gameIconPanel.Name = nameof(gameIconPanel);
-            gameIconPanel.ClientRectangle = new Rectangle(12, lblHeader.Bottom + 6, 16, 16);
-            gameIconPanel.DrawBorders = false;
-            gameIconPanel.BackgroundTexture = AssetLoader.TextureFromImage(dtaIcon);
-            AddChild(gameIconPanel);
-
-            lblSender = new XNALabel(WindowManager);
-            lblSender.Name = nameof(lblSender);
-            lblSender.FontIndex = 1;
-            lblSender.ClientRectangle = new Rectangle(gameIconPanel.Right + 3, lblHeader.Bottom + 6, 0, 0);
-            lblSender.Text = "fonger";
-            AddChild(lblSender);
-
-            lblChoiceText = new XNALabel(WindowManager);
-            lblChoiceText.Name = nameof(lblChoiceText);
-            lblChoiceText.FontIndex = 1;
-            lblChoiceText.ClientRectangle = new Rectangle(12, lblSender.Bottom + 6, 0, 0);
-            lblChoiceText.Text = "What do you want to do?".L10N("Client:Main:ChoiceWhatDoYouWant");
-            AddChild(lblChoiceText);
-
-            affirmativeButton = new XNAClientButton(WindowManager);
-            affirmativeButton.ClientRectangle = new Rectangle(ClientRectangle.Left + 8, lblChoiceText.Bottom + 6, 75, 23);
-            affirmativeButton.Name = nameof(affirmativeButton);
-            affirmativeButton.Text = "Yes".L10N("Client:Main:ButtonYes");
-            affirmativeButton.LeftClick += AffirmativeButton_LeftClick;
-            AddChild(affirmativeButton);
-
-            negativeButton = new XNAClientButton(WindowManager);
-            negativeButton.ClientRectangle = new Rectangle(ClientRectangle.Width - (75 + 8), lblChoiceText.Bottom + 6, 75, 23);
-            negativeButton.Name = nameof(negativeButton);
-            negativeButton.Text = "No".L10N("Client:Main:ButtonNo");
-            negativeButton.LeftClick += NegativeButton_LeftClick;
-            AddChild(negativeButton);
+            ClientRectangle = new Rectangle(0, 0, 300, 101);
 
             base.Initialize();
+
+            lblHeader = FindChild<XNALabel>(nameof(lblHeader));
+            gameIconPanel = FindChild<XNAPanel>(nameof(gameIconPanel));
+            lblSender = FindChild<XNALabel>(nameof(lblSender));
+            lblChoiceText = FindChild<XNALabel>(nameof(lblChoiceText));
+
+            affirmativeButton = FindChild<XNAClientButton>(nameof(affirmativeButton));
+            affirmativeButton.LeftClick += AffirmativeButton_LeftClick;
+
+            negativeButton = FindChild<XNAClientButton>(nameof(negativeButton));
+            negativeButton.LeftClick += NegativeButton_LeftClick;
+
+            locationY = -Height;
+            Y = -Height;
         }
 
         // a timeout of zero means the notification will never be automatically dismissed

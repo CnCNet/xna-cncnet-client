@@ -1,7 +1,5 @@
-﻿using ClientCore.Extensions;
-using ClientCore;
+﻿using ClientCore;
 using ClientGUI;
-using Microsoft.Xna.Framework;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
@@ -10,17 +8,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
 {
     class AudioOptionsPanel : XNAOptionsPanel
     {
-        private const int VOLUME_MIN = 0;
-        private const int VOLUME_MAX = 10;
         private const int VOLUME_SCALE = 10;
-        private const int PADDING_X = 12;
-        private const int PADDING_Y = 14;
-        private const int TRACKBAR_X_PADDING = 16;
-        private const int TRACKBAR_Y_PADDING = 16;
-        private const int TRACKBAR_Y_OFFSET = 2; //trackbars sit slightly higher than their labels.
-        private const int TRACKBAR_HEIGHT = 22;
-        private const int CHECKBOX_SPACING = 4;
-        private const int GROUP_SPACING = 22;
 
         public AudioOptionsPanel(WindowManager windowManager, UserINISettings iniSettings)
             : base(windowManager, iniSettings)
@@ -49,162 +37,28 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
         {
             base.Initialize();
 
-            Name = "AudioOptionsPanel";
-
-            var lblScoreVolume = new XNALabel(WindowManager);
-            lblScoreVolume.Name = nameof(lblScoreVolume);
-            lblScoreVolume.ClientRectangle = new Rectangle(PADDING_X, PADDING_Y, 0, 0);
-            lblScoreVolume.Text = "Music Volume:".L10N("Client:DTAConfig:MusicVolume");
-
-            lblScoreVolumeValue = new XNALabel(WindowManager);
-            lblScoreVolumeValue.Name = nameof(lblScoreVolumeValue);
-            lblScoreVolumeValue.FontIndex = 1;
-            lblScoreVolumeValue.Text = "0";
-            lblScoreVolumeValue.ClientRectangle = new Rectangle(
-                Width - lblScoreVolumeValue.Width - PADDING_X,
-                lblScoreVolume.Y, 0, 0);
-
-            trbScoreVolume = new XNATrackbar(WindowManager);
-            trbScoreVolume.Name = nameof(trbScoreVolume);
-            trbScoreVolume.ClientRectangle = new Rectangle(
-                lblScoreVolume.Right + TRACKBAR_X_PADDING,
-                lblScoreVolume.Y - TRACKBAR_Y_OFFSET,
-                lblScoreVolumeValue.X - TRACKBAR_X_PADDING - lblScoreVolume.Right - TRACKBAR_X_PADDING,
-                TRACKBAR_HEIGHT);
-            trbScoreVolume.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 2, 2);
-            trbScoreVolume.MinValue = VOLUME_MIN;
-            trbScoreVolume.MaxValue = VOLUME_MAX;
+            lblScoreVolumeValue = FindChild<XNALabel>(nameof(lblScoreVolumeValue));
+            trbScoreVolume = FindChild<XNATrackbar>(nameof(trbScoreVolume));
             trbScoreVolume.ValueChanged += TrbScoreVolume_ValueChanged;
 
-            var lblSoundVolume = new XNALabel(WindowManager);
-            lblSoundVolume.Name = nameof(lblSoundVolume);
-            lblSoundVolume.ClientRectangle = new Rectangle(lblScoreVolume.X,
-                trbScoreVolume.Bottom + TRACKBAR_Y_PADDING + TRACKBAR_Y_OFFSET, 0, 0);
-            lblSoundVolume.Text = "Sound Volume:".L10N("Client:DTAConfig:SoundVolume");
-
-            lblSoundVolumeValue = new XNALabel(WindowManager);
-            lblSoundVolumeValue.Name = nameof(lblSoundVolumeValue);
-            lblSoundVolumeValue.FontIndex = 1;
-            lblSoundVolumeValue.Text = "0";
-            lblSoundVolumeValue.ClientRectangle = new Rectangle(
-                lblScoreVolumeValue.X,
-                lblSoundVolume.Y, 0, 0);
-
-            trbSoundVolume = new XNATrackbar(WindowManager);
-            trbSoundVolume.Name = nameof(trbSoundVolume);
-            trbSoundVolume.ClientRectangle = new Rectangle(
-                trbScoreVolume.X,
-                trbScoreVolume.Bottom + TRACKBAR_Y_PADDING,
-                trbScoreVolume.Width,
-                trbScoreVolume.Height);
-            trbSoundVolume.BackgroundTexture = trbScoreVolume.BackgroundTexture;
-            trbSoundVolume.MinValue = VOLUME_MIN;
-            trbSoundVolume.MaxValue = VOLUME_MAX;
+            lblSoundVolumeValue = FindChild<XNALabel>(nameof(lblSoundVolumeValue));
+            trbSoundVolume = FindChild<XNATrackbar>(nameof(trbSoundVolume));
             trbSoundVolume.ValueChanged += TrbSoundVolume_ValueChanged;
 
-            var lblVoiceVolume = new XNALabel(WindowManager);
-            lblVoiceVolume.Name = nameof(lblVoiceVolume);
-            lblVoiceVolume.ClientRectangle = new Rectangle(lblScoreVolume.X,
-                trbSoundVolume.Bottom + TRACKBAR_Y_PADDING + TRACKBAR_Y_OFFSET, 0, 0);
-            lblVoiceVolume.Text = "Voice Volume:".L10N("Client:DTAConfig:VoiceVolume");
-
-            lblVoiceVolumeValue = new XNALabel(WindowManager);
-            lblVoiceVolumeValue.Name = nameof(lblVoiceVolumeValue);
-            lblVoiceVolumeValue.FontIndex = 1;
-            lblVoiceVolumeValue.Text = "0";
-            lblVoiceVolumeValue.ClientRectangle = new Rectangle(
-                lblScoreVolumeValue.X,
-                lblVoiceVolume.Y, 0, 0);
-
-            trbVoiceVolume = new XNATrackbar(WindowManager);
-            trbVoiceVolume.Name = nameof(trbVoiceVolume);
-            trbVoiceVolume.ClientRectangle = new Rectangle(
-                trbScoreVolume.X,
-                trbSoundVolume.Bottom + TRACKBAR_Y_PADDING,
-                trbScoreVolume.Width,
-                trbScoreVolume.Height);
-            trbVoiceVolume.BackgroundTexture = trbScoreVolume.BackgroundTexture;
-            trbVoiceVolume.MinValue = VOLUME_MIN;
-            trbVoiceVolume.MaxValue = VOLUME_MAX;
+            lblVoiceVolumeValue = FindChild<XNALabel>(nameof(lblVoiceVolumeValue));
+            trbVoiceVolume = FindChild<XNATrackbar>(nameof(trbVoiceVolume));
             trbVoiceVolume.ValueChanged += TrbVoiceVolume_ValueChanged;
 
-            chkScoreShuffle = new XNAClientCheckBox(WindowManager);
-            chkScoreShuffle.Name = nameof(chkScoreShuffle);
-            chkScoreShuffle.ClientRectangle = new Rectangle(
-                lblScoreVolume.X,
-                trbVoiceVolume.Bottom + TRACKBAR_Y_PADDING, 0, 0);
-            chkScoreShuffle.Text = "Shuffle Music".L10N("Client:DTAConfig:ShuffleMusic");
-            AddChild(chkScoreShuffle);
-
-            var lblClientVolume = new XNALabel(WindowManager);
-            lblClientVolume.Name = nameof(lblClientVolume);
-            lblClientVolume.ClientRectangle = new Rectangle(lblScoreVolume.X,
-                chkScoreShuffle.Bottom + GROUP_SPACING + TRACKBAR_Y_OFFSET, 0, 0);
-            lblClientVolume.Text = "Client Volume:".L10N("Client:DTAConfig:ClientVolume");
-
-            lblClientVolumeValue = new XNALabel(WindowManager);
-            lblClientVolumeValue.Name = nameof(lblClientVolumeValue);
-            lblClientVolumeValue.FontIndex = 1;
-            lblClientVolumeValue.Text = "0";
-            lblClientVolumeValue.ClientRectangle = new Rectangle(
-                lblScoreVolumeValue.X,
-                lblClientVolume.Y, 0, 0);
-
-            trbClientVolume = new XNATrackbar(WindowManager);
-            trbClientVolume.Name = nameof(trbClientVolume);
-            trbClientVolume.ClientRectangle = new Rectangle(
-                trbScoreVolume.X,
-                lblClientVolume.Y - TRACKBAR_Y_OFFSET,
-                trbScoreVolume.Width,
-                trbScoreVolume.Height);
-            trbClientVolume.BackgroundTexture = trbScoreVolume.BackgroundTexture;
-            trbClientVolume.MinValue = VOLUME_MIN;
-            trbClientVolume.MaxValue = VOLUME_MAX;
+            lblClientVolumeValue = FindChild<XNALabel>(nameof(lblClientVolumeValue));
+            trbClientVolume = FindChild<XNATrackbar>(nameof(trbClientVolume));
             trbClientVolume.ValueChanged += TrbClientVolume_ValueChanged;
 
-            chkMainMenuMusic = new XNAClientCheckBox(WindowManager);
-            chkMainMenuMusic.Name = nameof(chkMainMenuMusic);
-            chkMainMenuMusic.ClientRectangle = new Rectangle(
-                lblScoreVolume.X,
-                trbClientVolume.Bottom + PADDING_Y, 0, 0);
-            chkMainMenuMusic.Text = "Main menu music".L10N("Client:DTAConfig:MainMenuMusic");
+            chkScoreShuffle = FindChild<XNAClientCheckBox>(nameof(chkScoreShuffle));
+            chkMainMenuMusic = FindChild<XNAClientCheckBox>(nameof(chkMainMenuMusic));
             chkMainMenuMusic.CheckedChanged += ChkMainMenuMusic_CheckedChanged;
-            AddChild(chkMainMenuMusic);
-
-            chkStopMusicOnMenu = new XNAClientCheckBox(WindowManager);
-            chkStopMusicOnMenu.Name = nameof(chkStopMusicOnMenu);
-            chkStopMusicOnMenu.ClientRectangle = new Rectangle(
-                lblScoreVolume.X, chkMainMenuMusic.ClientRectangle.Bottom + CHECKBOX_SPACING, 0, 0);
-            chkStopMusicOnMenu.Text = "Don't play main menu music in lobbies".L10N("Client:DTAConfig:NoLobbiesMusic");
-            AddChild(chkStopMusicOnMenu);
-
-            chkStopGameLobbyMessageAudio = new XNAClientCheckBox(WindowManager);
-            chkStopGameLobbyMessageAudio.Name = nameof(chkStopGameLobbyMessageAudio);
-            chkStopGameLobbyMessageAudio.ClientRectangle = new Rectangle(
-                lblScoreVolume.X, chkStopMusicOnMenu.Bottom + CHECKBOX_SPACING, 0, 0);
-            chkStopGameLobbyMessageAudio.Text = "Don't play lobby message audio when game is running".L10N("Client:DTAConfig:NoGameLobbyMessageAudio");
-            AddChild(chkStopGameLobbyMessageAudio);
-
-            chkPlaySoundOnGameHosted = new XNAClientCheckBox(WindowManager);
-            chkPlaySoundOnGameHosted.Name = nameof(chkPlaySoundOnGameHosted);
-            chkPlaySoundOnGameHosted.ClientRectangle = new Rectangle(
-                lblScoreVolume.X, chkStopGameLobbyMessageAudio.Bottom + CHECKBOX_SPACING, 0, 0);
-            chkPlaySoundOnGameHosted.Text = "Play sound when a game is hosted".L10N("Client:DTAConfig:PlaySoundGameHosted");
-
-            AddChild(chkPlaySoundOnGameHosted);
-
-            AddChild(lblScoreVolume);
-            AddChild(lblScoreVolumeValue);
-            AddChild(trbScoreVolume);
-            AddChild(lblSoundVolume);
-            AddChild(lblSoundVolumeValue);
-            AddChild(trbSoundVolume);
-            AddChild(lblVoiceVolume);
-            AddChild(lblVoiceVolumeValue);
-            AddChild(trbVoiceVolume);
-            AddChild(lblClientVolume);
-            AddChild(lblClientVolumeValue);
-            AddChild(trbClientVolume);
+            chkStopMusicOnMenu = FindChild<XNAClientCheckBox>(nameof(chkStopMusicOnMenu));
+            chkStopGameLobbyMessageAudio = FindChild<XNAClientCheckBox>(nameof(chkStopGameLobbyMessageAudio));
+            chkPlaySoundOnGameHosted = FindChild<XNAClientCheckBox>(nameof(chkPlaySoundOnGameHosted));
 
             WindowManager.SoundPlayer.SetVolume(trbClientVolume.Value / (float)VOLUME_SCALE);
         }
