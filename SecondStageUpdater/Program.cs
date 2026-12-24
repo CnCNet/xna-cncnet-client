@@ -32,14 +32,25 @@ internal sealed class Program
 {
     private const int MutexTimeoutInSeconds = 30;
 
+    // note: both names should be consistent with the ones in xna-cncnet-client/DXMainClient/Startup.cs
+    private const string MovedAsideFileExtension = ".updater-old";
+    private const string MovedAsideListFileName = "SecondStageUpdaterLeftovers.txt";
+
     private static ConsoleColor defaultColor;
     private static bool hasHandle;
     private static Mutex clientMutex;
+    private static bool unattended;
+    private static FileInfo movedAsideListFile;
 
     // e.g. args = ["clientogl.dll", "\"C:\\Game\\\""];
+    // An optional "-unattended" flag, before or after the other arguments, skips restarting the client and waiting for a key press on failure.
     private static void Main(string[] args)
     {
         defaultColor = Console.ForegroundColor;
+
+        const string unattendedFlag = "-unattended";
+        unattended = args.Contains(unattendedFlag, StringComparer.OrdinalIgnoreCase);
+        args = args.Where(arg => !arg.Equals(unattendedFlag, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         try
         {
@@ -49,7 +60,7 @@ internal sealed class Program
             if (args.Length < 2 || string.IsNullOrEmpty(args[0]) || string.IsNullOrEmpty(args[1]))
             {
                 Write("Invalid arguments given!", true, ConsoleColor.Red);
-                Write("Usage: <client_executable_name> <base_directory>");
+                Write("Usage: <client_executable_name> <base_directory> [-unattended]");
                 Write(string.Empty);
                 Exit(false);
             }
@@ -68,6 +79,7 @@ internal sealed class Program
                 string clientExecutable = args[0];
                 DirectoryInfo resourceDirectory = SafePath.GetDirectory(baseDirectory.FullName, "Resources");
                 FileInfo logFile = SafePath.GetFile(SafePath.CombineFilePath(baseDirectory.FullName, "Client", "SecondStageUpdater.log"));
+                movedAsideListFile = SafePath.GetFile(SafePath.CombineFilePath(baseDirectory.FullName, "Client", MovedAsideListFileName));
 
                 if (logFile.Exists)
                     logFile.Delete();
@@ -159,12 +171,12 @@ internal sealed class Program
                             if (copiedFile.Exists && copiedFile.IsReadOnly)
                             {
                                 copiedFile.IsReadOnly = false;
-                                fileInfo.CopyTo(copiedFile.FullName, true);
+                                CopyOverFile(fileInfo, copiedFile, relativeFileName);
                                 copiedFile.IsReadOnly = true;
                             }
                             else
                             {
-                                fileInfo.CopyTo(copiedFile.FullName, true);
+                                CopyOverFile(fileInfo, copiedFile, relativeFileName);
                             }
                         }
                         catch (Exception ex)
@@ -185,6 +197,14 @@ internal sealed class Program
 
                     Write($"Updating {relativeFileInfo}");
                     versionFile.CopyTo(destinationFile.FullName, true);
+                }
+
+                if (unattended)
+                {
+                    Write("Files successfully updated. Unattended update, not starting the launcher.", true, ConsoleColor.Green);
+                    Exit(true);
+
+                    return;
                 }
 
                 Write("Files successfully updated. Starting launcher..", true, ConsoleColor.Green);
@@ -246,6 +266,42 @@ internal sealed class Program
         }
     }
 
+    /// <summary>
+    /// Copies a new file over an existing one. During an unattended update the client waits for this process,
+    /// so its own executable and libraries are still loaded and cannot be overwritten. Windows allows renaming
+    /// them, so a file that cannot be overwritten is renamed and the new file is copied in its place.
+    /// The client deletes the renamed files the next time it starts.
+    /// </summary>
+    private static void CopyOverFile(FileInfo source, FileInfo destination, string relativeFileName)
+    {
+        try
+        {
+            source.CopyTo(destination.FullName, true);
+        }
+        catch (IOException) when (unattended && File.Exists(destination.FullName))
+        {
+            string movedAsideFileName = destination.FullName + MovedAsideFileExtension;
+
+            if (File.Exists(movedAsideFileName))
+                File.Delete(movedAsideFileName);
+
+            File.Move(destination.FullName, movedAsideFileName);
+            Write($"{relativeFileName} is in use, renamed it to {Path.GetFileName(movedAsideFileName)}");
+
+            try
+            {
+                source.CopyTo(destination.FullName, false);
+            }
+            catch
+            {
+                File.Move(movedAsideFileName, destination.FullName);
+                throw;
+            }
+
+            File.AppendAllLines(movedAsideListFile.FullName, [relativeFileName + MovedAsideFileExtension]);
+        }
+    }
+
     private static void Exit(bool success)
     {
         if (hasHandle)
@@ -256,8 +312,12 @@ internal sealed class Program
 
         if (!success)
         {
-            Write("Press any key to exit.");
-            Console.ReadKey();
+            if (!unattended)
+            {
+                Write("Press any key to exit.");
+                Console.ReadKey();
+            }
+
             Environment.Exit(1);
         }
     }

@@ -15,6 +15,9 @@ namespace ClientGUI
         public Texture2D CheckedTexture { get; set; }
         public Texture2D UncheckedTexture { get; set; }
 
+        public Texture2D CheckedHoverTexture { get; set; }
+        public Texture2D UncheckedHoverTexture { get; set; }
+
         private string _toolTipText { get; set; }
         private ToolTip ToolTip { get; set; }
 
@@ -28,7 +31,7 @@ namespace ClientGUI
             if (UncheckedTexture == null)
                 throw new ArgumentNullException(nameof(UncheckedTexture));
 
-            UpdateIdleTexture();
+            UpdateTextures();
 
             if (HoverSoundEffect == null)
                 HoverSoundEffect = new EnhancedSoundEffect("button.wav");
@@ -48,13 +51,16 @@ namespace ClientGUI
             set
             {
                 _checked = value;
-                UpdateIdleTexture();
+                UpdateTextures();
             }
         }
 
-        private void UpdateIdleTexture()
+        private void UpdateTextures()
         {
             IdleTexture = _checked ? CheckedTexture : UncheckedTexture;
+
+            if (CheckedHoverTexture != null || UncheckedHoverTexture != null)
+                HoverTexture = _checked ? CheckedHoverTexture : UncheckedHoverTexture;
         }
 
         public void SetToolTipText(string text)
@@ -74,11 +80,19 @@ namespace ClientGUI
             {
                 case nameof(CheckedTexture):
                     CheckedTexture = AssetLoader.LoadTexture(value);
-                    UpdateIdleTexture();
+                    UpdateTextures();
                     break;
                 case nameof(UncheckedTexture):
                     UncheckedTexture = AssetLoader.LoadTexture(value);
-                    UpdateIdleTexture();
+                    UpdateTextures();
+                    break;
+                case nameof(CheckedHoverTexture):
+                    CheckedHoverTexture = AssetLoader.LoadTexture(value);
+                    UpdateTextures();
+                    break;
+                case nameof(UncheckedHoverTexture):
+                    UncheckedHoverTexture = AssetLoader.LoadTexture(value);
+                    UpdateTextures();
                     break;
                 case nameof(ToolTip):
                     SetToolTipText(value);

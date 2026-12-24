@@ -129,7 +129,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             {
                 while (lblChoiceText.Width > Width)
                 {
-                    lblChoiceText.Text = lblChoiceText.Text.Remove(lblChoiceText.Text.Length - 1);
+                    lblChoiceText.Text = lblChoiceText.Text.SubstringSurrogateAware(0, lblChoiceText.Text.Length - 1);
                 }
             }
 

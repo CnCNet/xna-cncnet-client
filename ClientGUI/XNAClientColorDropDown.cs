@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using ClientCore.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -22,6 +23,10 @@ namespace ClientGUI
 
         private Dictionary<int, Texture2D> itemColorTextures = new Dictionary<int, Texture2D>();
 
+        private bool isColorTextureWidthSet;
+        private bool isColorTextureHeightSet;
+        private bool isDisabledItemTextureLoaded;
+
         public XNAClientColorDropDown(WindowManager windowManager) : base(windowManager)
         {
             ColorTextureWidth = Height - VERTICAL_PADDING;
@@ -42,6 +47,9 @@ namespace ClientGUI
                         case ItemsKind.Text:
                             for (int i = 0; i < Items.Count; i++)
                             {
+                                if (itemColorTextures.TryGetValue(i, out Texture2D oldTexture))
+                                    oldTexture.Dispose();
+
                                 // Text mode: use transparent 1x1 texture as placeholder
                                 var texture = AssetLoader.CreateTexture(AssetLoader.GetRGBAColorFromString("0,0,0,0"), 1, 1);
                                 Items[i].Texture = texture;
@@ -49,26 +57,17 @@ namespace ClientGUI
                             }
                             break;
                         case ItemsKind.Icon:
-                            ColorTextureWidth = Width - VERTICAL_PADDING;
-                            ColorTextureHeight = Height - HORIZONTAL_PADDING;
+                            // Fill the drop-down unless the INI sets the icon size
+                            if (!isColorTextureWidthSet)
+                                ColorTextureWidth = Width - VERTICAL_PADDING;
 
-                            for (int i = 0; i < Items.Count; i++)
-                            {
-                                if (i != 0) // Skip random color item
-                                {
-                                    var texture = AssetLoader.CreateTexture(
-                                        Items[i].TextColor ?? Color.White,
-                                        ColorTextureWidth,
-                                        ColorTextureHeight);
-                                    Items[i].Texture = texture;
-                                    itemColorTextures[i] = texture;
-                                }
+                            if (!isColorTextureHeightSet)
+                                ColorTextureHeight = Height - HORIZONTAL_PADDING;
 
-                                Items[i].Text = string.Empty;
-                            }
+                            foreach (XNADropDownItem item in Items)
+                                item.Text = string.Empty;
 
-                            DisabledItemTexture = AssetLoader.CreateTexture(DisabledItemColor, Width - VERTICAL_PADDING, Height - HORIZONTAL_PADDING);
-
+                            RefreshColorTextures();
                             break;
                         case ItemsKind.TextAndIcon:
                             break;
@@ -78,22 +77,60 @@ namespace ClientGUI
 
                     return;
                 case nameof(ColorTextureWidth):
-                    ColorTextureWidth = Conversions.IntFromString(value, ColorTextureWidth);
+                    ColorTextureWidth = Math.Max(1, Conversions.IntFromString(value, ColorTextureWidth));
+                    isColorTextureWidthSet = true;
+                    RefreshColorTextures();
                     break;
                 case nameof(ColorTextureHeight):
-                    ColorTextureHeight = Conversions.IntFromString(value, ColorTextureHeight);
+                    ColorTextureHeight = Math.Max(1, Conversions.IntFromString(value, ColorTextureHeight));
+                    isColorTextureHeightSet = true;
+                    RefreshColorTextures();
                     break;
                 case nameof(RandomColorTexture):
                     RandomColorTexture = AssetLoader.LoadTexture(value);
                     Items[0].Texture = RandomColorTexture;
                     break;
                 case nameof(DisabledItemTexture):
+                    if (!isDisabledItemTextureLoaded)
+                        DisabledItemTexture.Dispose();
+
                     DisabledItemTexture = AssetLoader.LoadTexture(value);
+                    isDisabledItemTextureLoaded = true;
                     break;
                 default:
                     base.ParseControlINIAttribute(iniFile, key, value);
                     return;
             }
+        }
+
+        /// <summary>
+        /// Recreates the color textures of the items that were added before
+        /// the INI changed their size.
+        /// </summary>
+        private void RefreshColorTextures()
+        {
+            if (ItemsDrawMode == ItemsKind.Text)
+                return;
+
+            Texture2D oldDisabledItemTexture = DisabledItemTexture;
+
+            if (!isDisabledItemTextureLoaded)
+                DisabledItemTexture = AssetLoader.CreateTexture(DisabledItemColor, ColorTextureWidth, ColorTextureHeight);
+
+            for (int i = 1; i < Items.Count; i++) // Skip the random color item
+            {
+                if (itemColorTextures.TryGetValue(i, out Texture2D oldTexture))
+                    oldTexture.Dispose();
+
+                var texture = AssetLoader.CreateTexture(Items[i].TextColor ?? Color.White, ColorTextureWidth, ColorTextureHeight);
+                itemColorTextures[i] = texture;
+
+                // Keep disabled items showing the disabled texture
+                Items[i].Texture = Items[i].Texture == oldDisabledItemTexture ? DisabledItemTexture : texture;
+            }
+
+            if (oldDisabledItemTexture != DisabledItemTexture)
+                oldDisabledItemTexture.Dispose();
         }
 
         public new virtual void AddItem(string text, Color color)

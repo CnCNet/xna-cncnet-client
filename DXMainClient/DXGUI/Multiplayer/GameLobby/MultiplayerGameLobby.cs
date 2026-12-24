@@ -15,6 +15,7 @@ using System.Text;
 using DTAClient.Domain;
 using Microsoft.Xna.Framework.Graphics;
 using ClientCore.Extensions;
+using ClientCore.Launch;
 using DTAClient.DXGUI.Multiplayer.CnCNet;
 using DTAClient.Domain.Multiplayer.CnCNet;
 using System.Diagnostics;
@@ -63,6 +64,17 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected XNAChatTextBox tbChatInput;
         protected XNAClientButton btnLockGame;
         protected XNAClientCheckBox chkAutoReady;
+        protected XNAClientCheckBox chkAutoLaunch;
+
+        private bool autoLaunchBlockedNoticeShown;
+        private bool autoLaunchOverMapLimitNoticeShown;
+        private bool autoLaunchStartedGame;
+        private bool autoLaunchAttemptPending;
+        private int autoLaunchAnnouncedTarget = -1;
+        private bool autoLaunchMapChangePending;
+        private DateTime autoLaunchMapChangeTime;
+
+        private static readonly TimeSpan AutoLaunchMapChangeDelay = TimeSpan.FromSeconds(5);
 
         private Random random;
 
@@ -83,8 +95,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 }
             }
         }
-
-        // protected bool DisableSpectatorReadyChecking = false;
 
         protected EnhancedSoundEffect sndJoinSound;
         protected EnhancedSoundEffect sndLeaveSound;
@@ -114,6 +124,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private bool gameSaved = false;
 
+        private DateTime gameStartTime;
+
         protected bool LastMapChangeWasInvalid { get; set; } = false;
 
         /// <summary>
@@ -133,8 +145,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             ProtocolVersion = ClientConfiguration.Instance.DefaultProtocolVersion;
             MaxAhead = ClientConfiguration.Instance.DefaultMaxAhead;
 
-            // DisableSpectatorReadyChecking = GameOptionsIni.GetBooleanValue("General", "DisableSpectatorReadyChecking", false);
-
             PingTextures = new Texture2D[5]
             {
                 AssetLoader.LoadTexture("ping0.png"),
@@ -147,7 +157,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             NegotiationTextures = new Texture2D[2]
             {
                 AssetLoader.LoadTexture("negotiating.png"),
-                AssetLoader.LoadTexture("negotiation-failed.png")
+                AssetLoader.LoadTexture("negotiationFailed.png")
             };
 
             InitPlayerOptionDropdowns();
@@ -185,6 +195,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             chkAutoReady.CheckedChanged += ChkAutoReady_CheckedChanged;
             chkAutoReady.Disable();
 
+            chkAutoLaunch = FindChild<XNAClientCheckBox>(nameof(chkAutoLaunch), optional: true);
+
+            if (chkAutoLaunch != null)
+            {
+                chkAutoLaunch.CheckedChanged += ChkAutoLaunch_CheckedChanged;
+                chkAutoLaunch.Disable();
+            }
+
             MapPreviewBox.LocalStartingLocationSelected += MapPreviewBox_LocalStartingLocationSelected;
             MapPreviewBox.StartingLocationApplied += MapPreviewBox_StartingLocationApplied;
 
@@ -199,6 +217,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 fsw = new FileSystemWatcher(SafePath.CombineDirectoryPath(ProgramConstants.GamePath, "Saved Games"), "*.NET");
                 fsw.Created += fsw_Created;
                 fsw.Changed += fsw_Created;
+                fsw.Renamed += fsw_Created;
                 fsw.EnableRaisingEvents = false;
             }
             else
@@ -255,20 +274,34 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             Logger.Log("FSW Event: " + e.FullPath);
 
-            if (Path.GetFileName(e.FullPath) == "SAVEGAME.NET")
+            string fileName = Path.GetFileName(e.FullPath);
+
+            if (fileName == "SAVEGAME.NET")
+                HandleUnrenamedSave();
+            else if (SavedMatchStore.IsMultiplayerSaveFile(fileName))
+                SavedMatchStore.PromotePending();
+        }
+
+        /// <summary>
+        /// Gives a save the game wrote as SAVEGAME.NET its numbered name, clearing the previous
+        /// match's saves first if this is the match's first save.
+        /// </summary>
+        private void HandleUnrenamedSave()
+        {
+            if (!SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET").Exists)
+                return;
+
+            if (!gameSaved)
             {
-                if (!gameSaved)
-                {
-                    bool success = SavedGameManager.InitSavedGames();
+                bool success = SavedGameManager.InitSavedGames();
 
-                    if (!success)
-                        return;
-                }
-
-                gameSaved = true;
-
-                SavedGameManager.RenameSavedGame();
+                if (!success)
+                    return;
             }
+
+            gameSaved = true;
+
+            SavedGameManager.RenameSavedGame();
         }
 
         protected override void StartGame()
@@ -279,15 +312,24 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (UserINISettings.Instance.StopGameLobbyMessageAudio)
                 sndMessageSound.Enabled = false;
 
+            autoLaunchStartedGame = true;
+            DisarmAutoLaunch();
+
+            gameStartTime = DateTime.Now;
             base.StartGame();
         }
 
         protected override void GameProcessExited()
         {
-            gameSaved = false;
-
             if (fsw != null)
                 fsw.EnableRaisingEvents = false;
+
+            FileInfo unrenamedSave = SafePath.GetFile(ProgramConstants.GamePath, "Saved Games", "SAVEGAME.NET");
+
+            if (unrenamedSave.Exists && unrenamedSave.LastWriteTime >= gameStartTime)
+                HandleUnrenamedSave();
+
+            gameSaved = false;
 
             PlayerInfo pInfo = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
             pInfo.IsInGame = false;
@@ -407,6 +449,288 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             RequestReadyStatus();
         }
 
+        private void ChkAutoLaunch_CheckedChanged(object sender, EventArgs e)
+        {
+            autoLaunchBlockedNoticeShown = false;
+            autoLaunchOverMapLimitNoticeShown = false;
+            autoLaunchAttemptPending = false;
+            autoLaunchAnnouncedTarget = -1;
+
+            OnAutoLaunchArmedChanged();
+            CheckAutoStartGame();
+        }
+
+        /// <summary>
+        /// Whether this lobby supports automatically starting the game
+        /// when the room is full and all players are ready.
+        /// </summary>
+        protected virtual bool SupportsAutoLaunch => false;
+
+        /// <summary>
+        /// Whether the lobby is carrying out work that has to be completed
+        /// before the game can be launched, such as tunnel negotiations.
+        /// </summary>
+        protected virtual bool IsLaunchPreparationInProgress => false;
+
+        /// <summary>
+        /// Called when the host turns auto-launch on or off.
+        /// </summary>
+        protected virtual void OnAutoLaunchArmedChanged() { }
+
+        /// <summary>
+        /// The number of players that take part in the game, excluding spectators.
+        /// </summary>
+        private int GamePlayerCount => Players.Count(p => !IsPlayerSpectator(p)) + AIPlayers.Count;
+
+        /// <summary>
+        /// Whether the selected map refuses to launch with more players than
+        /// its maximum player count.
+        /// </summary>
+        private bool IsMapPlayerLimitEnforced
+            => GameModeMap != null && GameModeMap.EnforceMaxPlayers && GameModeMap.MaxPlayers > 0;
+
+        /// <summary>
+        /// The number of players that has to be reached for auto-launch to start
+        /// the game: the player limit of the game room, or the maximum player
+        /// count of the selected map if the map enforces it and it is lower.
+        /// </summary>
+        private int AutoLaunchPlayerTarget
+        {
+            get
+            {
+                int target = MaxPlayerCount;
+
+                if (IsMapPlayerLimitEnforced && GameModeMap.MaxPlayers < target)
+                    target = GameModeMap.MaxPlayers;
+
+                return target;
+            }
+        }
+
+        /// <summary>
+        /// Automatically starts the game if the host has enabled auto-launch,
+        /// the game room has the players it is waiting for and all players are
+        /// ready. Locks the room first if it is not locked already.
+        /// Auto-launch is one-shot: it disarms itself before attempting the launch,
+        /// so a failed launch attempt or a finished match requires the host
+        /// to enable it again for another attempt.
+        /// </summary>
+        protected void CheckAutoStartGame()
+        {
+            if (!SupportsAutoLaunch || !IsHost || chkAutoLaunch == null || !chkAutoLaunch.Checked)
+                return;
+
+            AnnounceAutoLaunchTarget();
+
+            // Give the other players time to report that they do not have
+            // a newly selected map. The check is run again when the delay ends.
+            if (autoLaunchMapChangePending)
+                return;
+
+            if (ProgramConstants.IsInGame || !btnLaunchGame.Enabled)
+                return;
+
+            // Do not spend the launch attempt on a state that resolves on its own.
+            // The check is run again once the preparations are done.
+            if (IsLaunchPreparationInProgress)
+                return;
+
+            bool overMapPlayerLimit = IsMapPlayerLimitEnforced && GamePlayerCount > GameModeMap.MaxPlayers;
+
+            if (!overMapPlayerLimit)
+                autoLaunchOverMapLimitNoticeShown = false;
+
+            if (GamePlayerCount < AutoLaunchPlayerTarget)
+            {
+                NotifyIfAutoLaunchBlocked();
+                return;
+            }
+
+            // The selected map enforces a maximum player count that is lower than
+            // the number of players in the room, so the launch would be refused.
+            // Keep waiting for a player to leave or spectate, or for the host
+            // to select a map that fits.
+            if (overMapPlayerLimit)
+            {
+                NotifyIfAutoLaunchOverMapLimit();
+                return;
+            }
+
+            if (Players.Exists(p => p.Name != ProgramConstants.PLAYERNAME && !IsPlayerReady(p)))
+                return;
+
+            if (!Locked)
+            {
+                AddNotice("The game room has been locked.".L10N("Client:Main:AutoLaunchGameRoomLocked"));
+                LockGame();
+            }
+
+            autoLaunchStartedGame = false;
+            chkAutoLaunch.Checked = false;
+
+            BtnLaunchGame_LeftClick(this, EventArgs.Empty);
+
+            if (autoLaunchStartedGame)
+                return;
+
+            // The launch attempt carries on once the preparations are done.
+            // The host is notified from OnLaunchPreparationAborted if they fail.
+            if (IsLaunchPreparationInProgress)
+            {
+                autoLaunchAttemptPending = true;
+                return;
+            }
+
+            NotifyAutoLaunchFailed();
+        }
+
+        /// <summary>
+        /// Called when the work that a launch attempt was waiting for has ended
+        /// without the game being launched.
+        /// </summary>
+        protected void OnLaunchPreparationAborted()
+        {
+            if (!autoLaunchAttemptPending)
+                return;
+
+            autoLaunchAttemptPending = false;
+
+            NotifyAutoLaunchFailed();
+        }
+
+        private void NotifyAutoLaunchFailed()
+        {
+            AddNotice("Auto Launch could not start the game and has been turned off."
+                .L10N("Client:Main:AutoLaunchFailed"), Color.Yellow);
+            AlertHostOfAutoLaunchProblem();
+        }
+
+        /// <summary>
+        /// Notifies the host once if the game room can not take in the players
+        /// that auto-launch is waiting for, which happens when spectators occupy
+        /// the remaining slots of the room.
+        /// </summary>
+        private void NotifyIfAutoLaunchBlocked()
+        {
+            if (Players.Count + AIPlayers.Count < MaxPlayerCount)
+            {
+                autoLaunchBlockedNoticeShown = false;
+                return;
+            }
+
+            if (autoLaunchBlockedNoticeShown)
+                return;
+
+            autoLaunchBlockedNoticeShown = true;
+
+            AddNotice("Auto Launch is waiting for more players, but the game room is already full."
+                .L10N("Client:Main:AutoLaunchRoomFull"), Color.Yellow);
+            AlertHostOfAutoLaunchProblem();
+        }
+
+        /// <summary>
+        /// Notifies the host once if there are more players in the game room
+        /// than the selected map allows.
+        /// </summary>
+        private void NotifyIfAutoLaunchOverMapLimit()
+        {
+            if (autoLaunchOverMapLimitNoticeShown)
+                return;
+
+            autoLaunchOverMapLimitNoticeShown = true;
+
+            AddNotice(string.Format(("Auto Launch is waiting: {0} can be played with at most {1} players, but there are {2}. " +
+                "A player needs to leave or become a spectator, or a different map needs to be selected.")
+                .L10N("Client:Main:AutoLaunchTooManyPlayers"), GameModeMap.ToString(), GameModeMap.MaxPlayers, GamePlayerCount), Color.Yellow);
+            AlertHostOfAutoLaunchProblem();
+        }
+
+        /// <summary>
+        /// Tells the host how many players auto-launch is waiting for,
+        /// whenever that number changes while it is on.
+        /// </summary>
+        private void AnnounceAutoLaunchTarget()
+        {
+            int target = AutoLaunchPlayerTarget;
+
+            if (target == autoLaunchAnnouncedTarget)
+                return;
+
+            autoLaunchAnnouncedTarget = target;
+
+            AddNotice(string.Format("Auto Launch will start the game when {0} players are in the room and everyone is ready. Spectators do not count."
+                .L10N("Client:Main:AutoLaunchTarget"), target));
+        }
+
+        /// <summary>
+        /// Holds auto-launch back for a few seconds after the host selects a map,
+        /// so that players without the map can report it before the game starts.
+        /// Each further map change restarts the delay.
+        /// </summary>
+        private void DelayAutoLaunchAfterMapChange()
+        {
+            if (!IsHost || !SupportsAutoLaunch)
+                return;
+
+            autoLaunchMapChangePending = true;
+            autoLaunchMapChangeTime = DateTime.UtcNow;
+        }
+
+        public override void Update(GameTime gameTime)
+        {
+            base.Update(gameTime);
+
+            if (autoLaunchMapChangePending && DateTime.UtcNow - autoLaunchMapChangeTime >= AutoLaunchMapChangeDelay)
+            {
+                autoLaunchMapChangePending = false;
+                CheckAutoStartGame();
+            }
+        }
+
+        /// <summary>
+        /// Draws the attention of the host to an auto-launch problem. The sound
+        /// distinguishes it from the window flash that a joining player causes.
+        /// </summary>
+        private void AlertHostOfAutoLaunchProblem()
+        {
+            sndGetReadySound.Play();
+#if WINFORMS
+            WindowManager.FlashWindow();
+#endif
+        }
+
+        protected void ResetAutoLaunchCheckbox()
+        {
+            if (chkAutoLaunch == null)
+                return;
+
+            DisarmAutoLaunch();
+
+            if (IsHost && SupportsAutoLaunch)
+                chkAutoLaunch.Enable();
+            else
+                chkAutoLaunch.Disable();
+        }
+
+        /// <summary>
+        /// Turns auto-launch off without running the code that reacts to the
+        /// host turning it on or off.
+        /// </summary>
+        private void DisarmAutoLaunch()
+        {
+            if (chkAutoLaunch == null)
+                return;
+
+            chkAutoLaunch.CheckedChanged -= ChkAutoLaunch_CheckedChanged;
+            chkAutoLaunch.Checked = false;
+            chkAutoLaunch.CheckedChanged += ChkAutoLaunch_CheckedChanged;
+
+            autoLaunchBlockedNoticeShown = false;
+            autoLaunchOverMapLimitNoticeShown = false;
+            autoLaunchAttemptPending = false;
+            autoLaunchAnnouncedTarget = -1;
+        }
+
         protected void ResetAutoReadyCheckbox()
         {
             chkAutoReady.CheckedChanged -= ChkAutoReady_CheckedChanged;
@@ -497,6 +821,24 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 else
                     AddNotice("The game host has disabled completely random starting locations.".L10N("Client:Main:HostDisabledRandomStartLocation"));
             }
+        }
+
+        /// <summary>
+        /// Parses the difficulty index sent by the game host as text and applies it.
+        /// </summary>
+        protected void SetDifficultyFromHost(string value) =>
+            SetDifficultyFromHost(Conversions.IntFromString(value, ddDifficulty.SelectedIndex));
+
+        /// <summary>
+        /// Applies the difficulty index sent by the game host, ignoring indexes the drop-down doesn't have.
+        /// </summary>
+        protected void SetDifficultyFromHost(int index)
+        {
+            if (index < 0 || index >= ddDifficulty.Items.Count)
+                return;
+
+            ddDifficulty.SelectedIndex = index;
+            AddNotice(string.Format("The game host has set {0} to {1}".L10N("Client:Main:HostSetOption"), "Difficulty".L10N("Client:Main:DifficultyOptionName"), ddDifficulty.SelectedItem.Text));
         }
 
         /// <summary>
@@ -643,6 +985,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 btnLockGame.Visible = true;
                 chkAutoReady.Disable();
 
+                ResetAutoLaunchCheckbox();
+
                 foreach (GameLobbyDropDown dd in DropDowns)
                 {
                     dd.InputEnabled = true;
@@ -665,6 +1009,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 btnLockGame.Enabled = false;
                 btnLockGame.Visible = false;
                 ReadINIForControl(chkAutoReady);
+
+                ResetAutoLaunchCheckbox();
 
                 foreach (GameLobbyDropDown dd in DropDowns)
                     dd.InputEnabled = false;
@@ -715,6 +1061,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             btnPickRandomMap.Disable();
             btnMapSortAlphabetically.Disable();
 
+            if (ddDifficulty != null)
+                ddDifficulty.Disable();
+            if (lblDifficulty != null)
+                lblDifficulty.Disable();
+
             SetMapLabels();
         }
 
@@ -744,6 +1095,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             ReadINIForControl(lblGameMode);
             ReadINIForControl(lblMapSize);
             ReadINIForControl(btnMapSortAlphabetically);
+
+            if (ddDifficulty != null)
+                ddDifficulty.Enable();
+            if (lblDifficulty != null)
+                lblDifficulty.Enable();
 
             SetMapLabels();
         }
@@ -882,27 +1238,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     StillInGameNotification(iId - 1);
                     return;
                 }
-                /*
-                if (DisableSpectatorReadyChecking)
-                {
-                    // Only account ready status if player is not a spectator
-                    if (!player.Ready && !IsPlayerSpectator(player))
-                    {
-                        GetReadyNotification();
-                        return;
-                    }
-                }
-                else
-                {
-                    if (!player.Ready)
-                    {
-                        GetReadyNotification();
-                        return;
-                    }
-                }
-                */
 
-                if (!player.Ready)
+                if (!IsPlayerReady(player))
                 {
                     GetReadyNotification();
                     return;
@@ -943,20 +1280,30 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected virtual void GetReadyNotification()
         {
             AddNotice("The host wants to start the game but cannot because not all players are ready!".L10N("Client:Main:GetReadyNotification"));
-            if (!IsHost && !Players.Find(p => p.Name == ProgramConstants.PLAYERNAME).Ready)
+
+            if (!IsHost && FindLocalPlayer() is PlayerInfo localPlayer && !IsPlayerReady(localPlayer))
                 sndGetReadySound.Play();
         }
 
+        /// <summary>
+        /// Checks whether the specified player counts as ready.
+        /// </summary>
+        protected virtual bool IsPlayerReady(PlayerInfo player) => player.Ready;
+
         protected virtual void InsufficientPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with fewer than {1} players".L10N("Client:Main:InsufficientPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MinPlayers));
         }
 
         protected virtual void TooManyPlayersNotification()
         {
-            Debug.Assert(GameModeMap != null, "GameModeMap should not be null");
+            if (GameModeMap == null)
+                return;
+
             AddNotice(string.Format("Unable to launch game: {0} cannot be played with more than {1} players.".L10N("Client:Main:TooManyPlayersNotificationV2"),
                 GameModeMap.ToString(), GameModeMap.MaxPlayers));
         }
@@ -1037,20 +1384,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 }
                 else
                 {
-                    // StatusIndicators[pId].SwitchTexture(
-                    //     (IsPlayerSpectator(Players[pId]) && DisableSpectatorReadyChecking) 
-                    //     ? "okDisabled" : "ok");
-                    StatusIndicators[pId].SwitchTexture(Players[pId].Ready ? PlayerSlotState.Ready : PlayerSlotState.NotReady);
+                    StatusIndicators[pId].SwitchTexture(IsPlayerReady(Players[pId]) ? PlayerSlotState.Ready : PlayerSlotState.NotReady);
                 }
-                /*
-                else
-                {
-                    // StatusIndicators[pId].SwitchTexture(
-                    //     (IsPlayerSpectator(Players[pId]) && DisableSpectatorReadyChecking) 
-                    //     ? "offDisabled" : "off");
-
-                }
-                */
 
                 UpdatePlayerPingIndicator(Players[pId]);
             }
@@ -1070,6 +1405,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             {
                 StatusIndicators[i].SwitchTexture(PlayerSlotState.Empty);
             }
+        }
+
+        protected override void UpdateDifficultyDropdown()
+        {
+            base.UpdateDifficultyDropdown();
+
+            if (!IsHost && ddDifficulty != null)
+                ddDifficulty.AllowDropDown = false;
         }
 
         protected virtual void ClearPingIndicators()
@@ -1108,7 +1451,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 texture = negotiationStatus.Value switch
                 {
                     NegotiationStatus.InProgress => NegotiationTextures[0], // negotiating.png
-                    NegotiationStatus.Failed => NegotiationTextures[1],     // negotiation-failed.png
+                    NegotiationStatus.Failed => NegotiationTextures[1],     // negotiationFailed.png
                     NegotiationStatus.Succeeded => GetTextureForPing(pInfo.Ping), // Show ping icon on success
                     _ => GetTextureForPing(pInfo.Ping) // NotStarted or unknown
                 };
@@ -1170,6 +1513,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             LastMapChangeWasInvalid = resetAutoReady;
 
+            DelayAutoLaunchAfterMapChange();
+
             //if (IsHost)
             //    OnGameOptionChanged();
         }
@@ -1184,14 +1529,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             RefreshForFavoriteMapRemoved();
         }
 
-        protected override void WriteSpawnIniAdditions(IniFile iniFile)
+        protected override MatchNetwork GetMatchNetwork() => new()
         {
-            base.WriteSpawnIniAdditions(iniFile);
-            iniFile.SetIntValue("Settings", "FrameSendRate", FrameSendRate);
-            if (MaxAhead > 0)
-                iniFile.SetIntValue("Settings", "MaxAhead", MaxAhead);
-            iniFile.SetIntValue("Settings", "Protocol", ProtocolVersion);
-        }
+            FrameSendRate = FrameSendRate,
+            MaxAhead = MaxAhead,
+            Protocol = ProtocolVersion,
+            Session = GetMatchSession(),
+        };
+
+        /// <summary>
+        /// Returns how the local player's game joins the match, or null if it can't.
+        /// </summary>
+        protected abstract MatchSession GetMatchSession();
 
         protected override int GetDefaultMapRankIndex(GameModeMap gameModeMap)
         {

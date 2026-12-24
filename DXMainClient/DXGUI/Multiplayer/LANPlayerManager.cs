@@ -23,6 +23,7 @@ internal class LANPlayerManager
     private readonly Dictionary<string, LANLobbyUser> players = [];
     private readonly Dictionary<string, int> usernameToListIndex = [];
     private readonly XNAListBox playerListBox;
+    private const int MAX_PLAYERS = 128;
 
     /// <summary>
     /// Initializes a new instance of the LANPlayerManager class with the specified player list box.
@@ -46,8 +47,8 @@ internal class LANPlayerManager
     /// <param name="endPoint">The endpoint (IP:Port) that uniquely identifies this connection.</param>
     /// <param name="name">The player's username.</param>
     /// <param name="gameTexture">The game icon texture.</param>
-    /// <returns>The LANLobbyUser instance (either newly created or existing).</returns>
-    public LANLobbyUser GetOrCreatePlayer(IPEndPoint endPoint, string name, Texture2D gameTexture)
+    /// <returns>The LANLobbyUser instance (either newly created or existing), or null if the player limit is reached.</returns>
+    public LANLobbyUser? GetOrCreatePlayer(IPEndPoint endPoint, string name, Texture2D gameTexture)
     {
         lock (lockObject)
         {
@@ -58,6 +59,9 @@ internal class LANPlayerManager
             {
                 return existingUser;
             }
+
+            if (players.Count >= MAX_PLAYERS)
+                return null;
 
             // Create new user
             var newUser = new LANLobbyUser(name, gameTexture, endPoint);

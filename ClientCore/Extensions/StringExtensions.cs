@@ -10,7 +10,7 @@ namespace ClientCore.Extensions;
 
 public static class StringExtensions
 {
-    private static Regex extractLinksRE = new Regex(@"((http[s]?)|(ftp))\S+");
+    private static Regex extractLinksRE = new Regex(@"\b(?:https?|ftp)://\S+", RegexOptions.IgnoreCase);
 
     public static string[] GetLinks(this string text)
     {

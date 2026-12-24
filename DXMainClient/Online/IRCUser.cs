@@ -6,7 +6,7 @@ namespace DTAClient.Online
     /// <summary>
     /// A user on an IRC server.
     /// </summary>
-    public class IRCUser : ICloneable
+    public class IRCUser : ICloneable, IComparable<IRCUser>
     {
         public IRCUser() { }
 
@@ -32,6 +32,17 @@ namespace DTAClient.Online
         public object Clone()
         {
             return MemberwiseClone();
+        }
+
+        /// <summary>
+        /// Orders users by name with the current culture's string comparison; a null user sorts first.
+        /// </summary>
+        public int CompareTo(IRCUser other)
+        {
+            if (other == null)
+                return 1;
+
+            return string.Compare(Name, other.Name, StringComparison.CurrentCulture);
         }
 
         public bool IsFriend { get; set; }

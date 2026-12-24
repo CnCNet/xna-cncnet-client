@@ -125,6 +125,23 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             return NameValidationError.None;
         }
 
+        private static readonly char[] OfflineNameDisallowedCharacters = { ',', ';' };
+
+        /// <summary>
+        /// Checks if a player name received over LAN is safe to write into spawn.ini.
+        /// </summary>
+        public static bool IsValidLANPlayerName(string name) =>
+            !string.IsNullOrEmpty(name) &&
+            name.Length <= ClientConfiguration.Instance.MaxNameLength &&
+            !name.Any(c => char.IsControl(c) || OfflineNameDisallowedCharacters.Contains(c));
+
+        /// <summary>
+        /// Checks if a game room channel name received from another player is safe to use in a raw IRC JOIN line.
+        /// </summary>
+        public static bool IsValidGameRoomChannelName(string name) =>
+            name.Length >= 2 && name.Length <= 64 && name[0] == '#' &&
+            name.IndexOfAny(new char[] { ' ', ',', '\a', '\r', '\n', '\0' }) < 0;
+
         /// <summary>
         /// Returns player nickname constrained to maximum allowed length and with invalid characters for offline nicknames removed.
         /// Does not check for offensive words or invalid characters for CnCNet.
@@ -133,9 +150,7 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
         /// <returns>Player nickname with invalid offline nickname characters removed and constrained to maximum name length.</returns>
         public static string GetValidOfflineName(string name)
         {
-            char[] disallowedCharacters = ",;".ToCharArray();
-
-            string validName = new string(name.Trim().Where(c => !disallowedCharacters.Contains(c)).ToArray());
+            string validName = new string(name.Trim().Where(c => !OfflineNameDisallowedCharacters.Contains(c)).ToArray());
 
             if (validName.Length > ClientConfiguration.Instance.MaxNameLength)
                 return validName.SubstringSurrogateAware(0, ClientConfiguration.Instance.MaxNameLength);

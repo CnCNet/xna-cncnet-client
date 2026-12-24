@@ -260,7 +260,7 @@ public class CustomComponent
                             throw new("Too many retries for downloading component.");
 
                         Logger.Log("CustomComponent: Downloaded archive " + archiveLocalPath + "_u has a non-matching identifier: " + archiveIdentifier + " against " + info.ArchiveIdentifier + ". Retrying.");
-                        Updater.DeleteFileAndWait(archivePathFileInfo.FullName);
+                        Updater.TryDeleteFileAndWait(archivePathFileInfo.FullName);
                         continue;
                     }
 

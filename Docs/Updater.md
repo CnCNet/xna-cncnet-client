@@ -85,3 +85,21 @@ Download path / URL supports absolute URLs, allowing custom components to be dow
 Download path archive file extension disable flag is a boolean value (yes/no, true/false), is optional and defaults to false.
 
 Custom components and the Components tab in client options will be unavailable if no custom component info is found.
+
+## Unattended Updates
+
+Run the client with `-update` to check for and install updates without showing any window, for example to update many machines from a script. Start the client executable in `Resources` directly, since launchers may not pass the option on:
+
+```bat
+start /wait "" "C:\Games\MyMod\Resources\clientdx.exe" -update
+```
+
+The client updates the install it is run from, then exits with:
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | Up to date, or the update was installed |
+| 1 | The update check or the update failed, no update mirrors are configured, or the client is already running |
+| 2 | A manual update is required; the download URL is written to the client log |
+
+Details of each run are written to the client log.

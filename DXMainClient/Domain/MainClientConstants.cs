@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows.Forms;
 #endif
 using ClientCore;
+using ClientCore.Extensions;
 
 using Rampastring.Tools;
 
@@ -24,6 +25,11 @@ namespace DTAClient.Domain
 
         // TODO: remove this variable after `Logger.Initialized` property is implemented by upstream
         public static bool LoggerInitialized { get; set; } = false;
+
+        /// <summary>
+        /// Whether the client runs an unattended update. Errors are then only logged instead of shown.
+        /// </summary>
+        public static bool UnattendedUpdate { get; set; }
 
         private static Action<string, string, bool> displayErrorAction = null;
         /// <summary>
@@ -51,11 +57,37 @@ namespace DTAClient.Domain
             if (LoggerInitialized)
                 Logger.Log(FormattableString.Invariant($"{(title is null ? null : title + Environment.NewLine + Environment.NewLine)}{error}"));
 
+            // Nobody is there to close a message box during an unattended update
+            if (UnattendedUpdate)
+            {
+                if (exit)
+                    Environment.Exit(1);
+
+                return;
+            }
+
 #if WINFORMS
-            MessageBox.Show(error, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!LoggerInitialized)
+            {
+                MessageBox.Show(error, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            else
+            {
+                string question = "Would you like to open the log folder so you can share the log?".L10N("Client:Main:ErrorOpenLogFolder");
+
+                if (MessageBox.Show(error + Environment.NewLine + Environment.NewLine + question, title,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Error) == DialogResult.Yes)
+                {
+                    ProcessLauncher.OpenContainingFolder(ProgramConstants.LogFileName);
+                }
+            }
 #else
             if (LoggerInitialized)
+            {
+                // Without WinForms there is no dialog to ask with, so open the log folder directly.
+                ProcessLauncher.OpenContainingFolder(ProgramConstants.LogFileName);
                 ProcessLauncher.StartShellProcess(ProgramConstants.LogFileName);
+            }
             else
             {
                 string tempfile = SafePath.CombineFilePath(Path.GetTempPath(), "xna-cncnet-client-error.log");

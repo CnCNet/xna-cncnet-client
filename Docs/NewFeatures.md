@@ -4,15 +4,27 @@ This document describes optional, non-breaking changes. While not mandatory, ado
 
 Breaking changes are not covered here; see [Migration.md](Migration.md) instead.
 
-## 2.14.0
+## 3.0.1
+
+- In Dynamic (V3) mode, each pair of players now switches to another tunnel during a game when the current one stops responding, loses packets, or a better one is found. The timings and thresholds can be tuned in the new `[V3TunnelNegotiation]` section of `NetworkDefinitions.ini`; every key is optional. See [V3 Dynamic Tunnel Settings section of INISystem.md](INISystem.md#v3-dynamic-tunnel-settings).
+
+- An optional, host-only "Auto Launch" checkbox is available for the CnCNet game lobby, letting the game start automatically once the room is full and all players are ready. See `chkAutoLaunch` under `MultiplayerGameLobby Controls` in [INISystem.md](INISystem.md).
+
+- The map preview's favorite and extra icons buttons can be configured in `[MapPreviewBox_btnToggleFavoriteMap]` and `[MapPreviewBox_btnToggleExtraTextures]`. See `MapPreviewBox` in [INISystem.md](INISystem.md).
+
+- Multi-column list boxes support a new `HeaderHeight` key that sets the height of every column header, with the header text centered. See `XNAMultiColumnListBox` in [INISystem.md](INISystem.md).
+
+## 3.0.0
 
 - The client now supports V3 dynamic tunnels. The default host tunnel mode is Dynamic (V3), and the new "Tunnel mode" selector in both the game creation window and the Options window offers 3 options: Dynamic (V3), Static (V3), and Legacy (V2). See [Tunnel Settings section of INISystem.md](INISystem.md#tunnel-settings) for setup details.
 
-- A new "Enable direct P2P connections" checkbox is added to the CnCNet tab in the Options window. When enabled, the client will attempt to establish direct P2P connections with other players. This can improve latency and reduce server load, but may not work in all network environments.
+- A new "Allow P2P connections" checkbox is added to the CnCNet tab in the Options window. When enabled, the client will attempt to establish direct P2P connections with other players. This can improve latency and reduce server load, but may not work in all network environments.
 
-- The client now supports the Tiberian Dawn game type. Specify `[Settings]->ClientGameType=TD` in `ClientDefinitions.ini` to use this game type.
+- The client now supports the Tiberian Dawn and Dune 2000 game type. Specify `[Settings]->ClientGameType=TD` or `[Settings]->ClientGameType=D2K` in `ClientDefinitions.ini` to use the corresponding game type.
 
 - Replay recording and playback are now available to packages with a compatible spawner. Opt-in through `ReplaySupport=true` in `ClientDefinitions.ini`. Players turn recording on or off in the Game tab of the Options window. See [INISystem.md](INISystem.md) for the replay settings.
+
+- Windows builds that use WinForms support an optional `Resources/ingameicon.ico`. When present, the client uses it as its window icon while a launched game is running, then restores `Resources/clienticon.ico` when the game exits. If the optional icon is missing or cannot be loaded, the client keeps its current icon.
 
 ## 2.13.4
 

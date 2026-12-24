@@ -10,7 +10,7 @@ It is **highly recommended** to make a complete backup of your game/mod before s
 
 Since v2.12, the client has unified different builds among game types. The game type must be defined in `ClientDefinitions.ini` now.
 
-- Add `[Settings]->ClientGameType=YR` (defines client behaviour by game. Allowed options: TD, RA, TS, YR, Ares)
+- Add `[Settings]->ClientGameType=YR` (defines client behaviour by game. Allowed options: TD, RA, D2K, TS, YR, Ares)
 
 The way the client is launched on Unix systems has changed.
 
@@ -724,7 +724,7 @@ DrawBorders=true
 Size=1230,750
 ```
 
-## Edit `GlobalThemeSettings.ini`
+## Edit `DTACnCNetClient.ini`
 
 This file now also contains the `ParserConstants` section, which lists user-defined constants used for positioning controls within panels and windows. **Without this section, the client will crash with new `GameLobbyBase.ini` layout**.
 
@@ -771,7 +771,7 @@ Location=176,110
 
 ## Edit `OptionsWindow.ini`
 
-New checkboxes have been added in the options window.
+New checkboxes have been added in the options window. The client positions these controls itself, so the coordinates below are examples from one mod's layout. Only add the sections if your layout needs explicit positions.
 
 1. Add sections:
 
@@ -806,6 +806,8 @@ Location=470,137
 Location=0,200
 
 [btnForceUpdate]
+Location=407,213
+Size=133,23
 ```
 
 2. **OPTIONAL** Add sections:
@@ -863,7 +865,7 @@ SettingKey=ShowBuildingPlacementPreview
 
 ## Create new `PlayerExtraOptionsPanel.ini`
 
-A new panel that allows for convenient match setup has been added in the game lobby.
+A new panel that allows for convenient match setup has been added in the game lobby. This file is optional: the client creates the panel and positions its controls itself, so only create it to customize the panel's layout. The coordinates below are examples.
 
 ```ini
 [btnClose]

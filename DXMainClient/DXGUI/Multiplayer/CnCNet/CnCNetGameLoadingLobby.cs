@@ -8,6 +8,7 @@ using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
 using DTAClient.Online;
 using DTAClient.Online.EventArguments;
 using ClientCore.Extensions;
+using ClientCore.Launch;
 using Microsoft.Xna.Framework;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
@@ -72,6 +73,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
                 new IntCommandHandler(PLAYER_READY_CTCP_COMMAND, HandlePlayerReadyRequest),
                 new StringCommandHandler(TunnelNegotiationCommands.ChangeTunnelServer, HandleTunnelServerChangeMessage),
                 new StringCommandHandler(TunnelNegotiationCommands.NegotiationReport, HandleNegotiationReportMessage),
+                new StringCommandHandler(TunnelTableExchange.IRC_COMMAND, (sender, data) => _negotiator.HandleTunnelTableMessage(sender, data)),
             };
         }
 
@@ -650,7 +652,7 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         private void NotifyStartFailed()
         {
             AddNotice(("Failed to process the game start message from the host. The game was started " +
-                "without you; the host's player list may be out of sync with yours. Try rejoining the game.").L10N("Client:Main:StartMessageInvalid"),
+                "without you. The host's player list may be out of sync with yours. Try rejoining the game.").L10N("Client:Main:StartMessageInvalid"),
                 Color.Yellow);
         }
 
@@ -794,27 +796,22 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             StartV3Game();
         }
 
-        protected override void WriteSpawnIniAdditions(IniFile spawnIni)
+        protected override TunnelEndpoint GetTunnelEndpoint()
         {
-            if (_tunnelMode == TunnelMode.V2Legacy && tunnelHandler.CurrentTunnel != null)
+            if (_tunnelMode == TunnelMode.V2Legacy)
             {
-                spawnIni.SetStringValue("Tunnel", "Ip", tunnelHandler.CurrentTunnel.Address);
-                spawnIni.SetIntValue("Tunnel", "Port", tunnelHandler.CurrentTunnel.Port);
-            }
-            else
-            {
-                PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
-                if (localPlayer != null)
-                {
-                    // This is the client's own real, OS-assigned relay socket (see
-                    // TunnelHandler.ReserveLocalGamePort) — distinct from localPlayer.Port,
-                    // which is this player's deterministic in-game id, not a real endpoint.
-                    spawnIni.SetStringValue("Tunnel", "Ip", IPAddress.Loopback.ToString());
-                    spawnIni.SetIntValue("Tunnel", "Port", tunnelHandler.ReservedGamePort ?? localPlayer.Port);
-                }
+                return tunnelHandler.CurrentTunnel == null ? null
+                    : new TunnelEndpoint(tunnelHandler.CurrentTunnel.Address, tunnelHandler.CurrentTunnel.Port);
             }
 
-            base.WriteSpawnIniAdditions(spawnIni);
+            PlayerInfo localPlayer = Players.Find(p => p.Name == ProgramConstants.PLAYERNAME);
+            if (localPlayer == null)
+                return null;
+
+            // This is the client's own real, OS-assigned relay socket (see
+            // TunnelHandler.ReserveLocalGamePort) — distinct from localPlayer.Port,
+            // which is this player's deterministic in-game id, not a real endpoint.
+            return new TunnelEndpoint(IPAddress.Loopback.ToString(), tunnelHandler.ReservedGamePort ?? localPlayer.Port);
         }
 
         protected override void HandleGameProcessExited()
@@ -884,6 +881,8 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
             sb.Append(savedMapSHA1);
             sb.Append(";");
             sb.Append(savedBroadcastOptionValues);
+            sb.Append(";");
+            sb.Append(CoopDifficulty);
 
             broadcastChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.SYSTEM_MESSAGE, 20);
         }
@@ -927,7 +926,51 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         void IV3NegotiationHost.SendNegotiationReport(string message)
             => channel.SendCTCPMessage(message, QueuedMessageType.GAME_NEGOTIATION_MESSAGE, 10);
 
+        void IV3NegotiationHost.SendTunnelTable(string message)
+            => channel?.SendCTCPMessage(message, QueuedMessageType.SYSTEM_MESSAGE, 10);
+
         void IV3NegotiationHost.AddNotice(string message, Color color) => AddNotice(message, color);
+
+        // There are no ping icons here, so connection changes go to the chat.
+        void IV3NegotiationHost.OnLinkStatusChanged(string playerName, LinkStatusChange change, NegotiationStatus previous)
+        {
+            switch (change.Status)
+            {
+                case NegotiationStatus.Succeeded:
+                    if (change.Restored)
+                        AddNotice(string.Format("Connection with {0} restored.".L10N("Client:Main:ConnectionRestored"), playerName), Color.LightGreen);
+                    else if (previous == NegotiationStatus.Failed)
+                        AddNotice(string.Format("Connection with {0} established.".L10N("Client:Main:LinkEstablishedAfterRetry"), playerName), Color.LightGreen);
+
+                    break;
+
+                case NegotiationStatus.Failed:
+                    if (previous != NegotiationStatus.Failed)
+                    {
+                        string notice = string.IsNullOrEmpty(change.Reason)
+                            ? string.Format("Connection with {0} failed. Retrying automatically.".L10N("Client:Main:LinkFailedRetrying"), playerName)
+                            : string.Format("Connection with {0} failed ({1}). Retrying automatically.".L10N("Client:Main:LinkFailedRetryingWithReason"), playerName, change.Reason);
+
+                        AddNotice(notice, Color.Orange);
+                    }
+
+                    if (change.SuggestRenegotiate)
+                        AddNotice("Use the Renegotiate All button (or type /renegotiate) to retry. If failures persist, consider changing tunnel mode or having the affected players rejoin.".L10N("Client:Main:RenegotiateHint"), Color.Yellow);
+
+                    break;
+            }
+        }
+
+        void IV3NegotiationHost.OnPairStatusReported(string reporter, string target, NegotiationStatus pairBefore, NegotiationStatus pairAfter)
+        {
+            if (pairAfter != NegotiationStatus.Failed || pairBefore == NegotiationStatus.Failed)
+                return;
+
+            if (target == ProgramConstants.PLAYERNAME)
+                AddNotice(string.Format("{0} reported a failed tunnel negotiation with you.".L10N("Client:Main:NegotiationFailedWithYou"), reporter), Color.Red);
+            else
+                AddNotice(string.Format("Tunnel negotiation between {0} and {1} failed.".L10N("Client:Main:NegotiationFailedBetween"), reporter, target), Color.Red);
+        }
 
         void IV3NegotiationHost.OnNegotiationStateChanged() => UpdateLoadGameButtonStatus();
 

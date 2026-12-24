@@ -249,7 +249,17 @@ internal class LANLobbyBroadcastManager : IDisposable
 
                 EndPoint endPoint = new IPEndPoint(IPAddress.Any, lobbyPort);
                 byte[] buffer = new byte[4096];
-                int receivedBytes = currentSocket.ReceiveFrom(buffer, ref endPoint);
+                int receivedBytes;
+
+                try
+                {
+                    receivedBytes = currentSocket.ReceiveFrom(buffer, ref endPoint);
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode is SocketError.MessageSize or SocketError.ConnectionReset)
+                {
+                    // Oversized datagrams and ICMP port-unreachable replies to earlier sends must not stop the listener.
+                    continue;
+                }
 
                 IPEndPoint ipEndPoint = (IPEndPoint)endPoint;
                 string data = encoding.GetString(buffer, 0, receivedBytes);

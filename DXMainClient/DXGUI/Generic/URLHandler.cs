@@ -19,11 +19,18 @@ namespace DTAClient.DXGUI.Generic
         /// </summary>
         public static void OpenLink(WindowManager wm, string url)
         {
+            // Links are shell-executed, so only open web URLs
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || !IsWebUri(uri))
+            {
+                Logger.Log($"Refusing to open link \"{url}\" because it is not an http, https or ftp URL.");
+                return;
+            }
+
             // Determine if the links is trusted
             bool isTrusted = false;
             try
             {
-                string domain = new Uri(url).Host;
+                string domain = uri.Host;
                 var trustedDomains = ClientConfiguration.Instance.TrustedDomains.Concat(ClientConfiguration.Instance.AlwaysTrustedDomains);
                 isTrusted = trustedDomains.Contains(domain, StringComparer.InvariantCultureIgnoreCase)
                     || trustedDomains.Any(trustedDomain => domain.EndsWith("." + trustedDomain, StringComparison.InvariantCultureIgnoreCase));
@@ -36,7 +43,7 @@ namespace DTAClient.DXGUI.Generic
 
             if (isTrusted)
             {
-                ProcessLauncher.StartShellProcess(url);
+                ProcessLauncher.StartShellProcess(uri.AbsoluteUri);
                 return;
             }
 
@@ -53,8 +60,11 @@ namespace DTAClient.DXGUI.Generic
                     """.L10N("Client:Main:OpenLinkConfirmationText")
                 + Environment.NewLine + Environment.NewLine + url,
                 XNAMessageBoxButtons.YesNo);
-            msgBox.YesClickedAction = (msgBox) => ProcessLauncher.StartShellProcess(url);
+            msgBox.YesClickedAction = (msgBox) => ProcessLauncher.StartShellProcess(uri.AbsoluteUri);
             msgBox.Show();
         }
+
+        private static bool IsWebUri(Uri uri)
+            => uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeFtp;
     }
 }

@@ -1,25 +1,31 @@
-using ClientCore;
-using ClientGUI;
-using DTAClient.Domain.Multiplayer;
-using DTAClient.Domain;
-using DTAClient.DXGUI.Generic;
-using DTAClient.DXGUI.Multiplayer.CnCNet;
-using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
-using DTAClient.Online;
-using DTAClient.Online.EventArguments;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
-using Rampastring.Tools;
-using Rampastring.XNAUI;
-using Rampastring.XNAUI.XNAControls;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using DTAClient.Domain.Multiplayer.CnCNet;
+
+using ClientCore;
 using ClientCore.Extensions;
+using ClientCore.Launch;
+
+using ClientGUI;
+
+using DTAClient.Domain;
+using DTAClient.Domain.Multiplayer;
+using DTAClient.Domain.Multiplayer.CnCNet;
+using DTAClient.DXGUI.Generic;
+using DTAClient.DXGUI.Multiplayer.CnCNet;
+using DTAClient.DXGUI.Multiplayer.GameLobby.CommandHandlers;
+using DTAClient.Online;
+using DTAClient.Online.EventArguments;
+
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+using Rampastring.Tools;
+using Rampastring.XNAUI;
+using Rampastring.XNAUI.XNAControls;
 using System.Net;
 
 namespace DTAClient.DXGUI.Multiplayer.GameLobby
@@ -99,6 +105,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 new StringCommandHandler(TunnelNegotiationCommands.ChangeTunnelServer, HandleTunnelServerChangeMessage),
                 new StringCommandHandler(TunnelNegotiationCommands.NegotiationReport, HandleNegotiationReportMessage),
                 new StringCommandHandler(TunnelNegotiationCommands.RenegotiateAll, HandleRenegotiateAll),
+                new StringCommandHandler(TunnelTableExchange.IRC_COMMAND, HandleTunnelTableMessage),
                 new StringCommandHandler("GSETTINGS", ApplyGameLobbySettings)
             };
 
@@ -158,6 +165,33 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected override int MaxPlayerCount => playerLimit;
 
+        protected override bool SupportsAutoLaunch => true;
+
+        protected override bool IsLaunchPreparationInProgress
+        {
+            get
+            {
+                if (_negotiator.LaunchConnectivityCheckInProgress)
+                    return true;
+
+                if (_tunnelMode != TunnelMode.V3Dynamic || Players.Count <= 1)
+                    return false;
+
+                // Wait for local connections that are still being set up. A result that
+                // has not been handled yet still counts as incomplete below.
+                if (_negotiator.HasActiveNegotiations)
+                    return true;
+
+                // Only negotiations that are still running are waited for.
+                // Failed ones are left to the launch attempt, which tells
+                // the host about them and offers to renegotiate.
+                (int incomplete, int _) = _negotiator.NegotiationData
+                    .GetNegotiationStatusCounts(Players.Select(p => p.Name).ToList());
+
+                return incomplete > 0;
+            }
+        }
+
         private bool closed = false;
 
         private int skillLevel = ClientConfiguration.Instance.DefaultSkillLevelIndex;
@@ -192,10 +226,22 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private TunnelNegotiationStatusPanel _negotiationStatusPanel;
 
         /// <summary>
+        /// Why the local player's connection with each player failed, while it stays failed, and
+        /// whether a manual renegotiation is worth suggesting. Shown on the player's ping icon
+        /// tooltip instead of in the chat, which an unsteady connection would otherwise flood.
+        /// </summary>
+        private readonly Dictionary<string, (string Reason, bool SuggestRenegotiate)> _linkFailures = new();
+
+        /// <summary>
         /// The SHA1 of the latest selected map.
         /// Used for map sharing.
         /// </summary>
         private string lastMapSHA1;
+
+        /// <summary>
+        /// The SHA1 of the map the local player last agreed to download through map sharing.
+        /// </summary>
+        private string confirmedMapDownloadSHA1;
 
         /// <summary>
         /// The map name of the latest selected map.
@@ -250,7 +296,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             gameLobbySettingsWindow.Disable();
             gameLobbySettingsWindow.SettingsChanged += GameLobbySettingsWindow_SettingsChanged;
 
-            MapLoader.MapChanged += MapLoader_MapChanged;
             mapSharingConfirmationPanel = new MapSharingConfirmationPanel(WindowManager);
             MapPreviewBox.AddChild(mapSharingConfirmationPanel);
             mapSharingConfirmationPanel.MapDownloadConfirmed += MapSharingConfirmationPanel_MapDownloadConfirmed;
@@ -402,6 +447,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             gameHostInactiveChecker?.Start();
         }
 
+        /// <summary>
+        /// The host is expected to leave the lobby unattended while waiting for
+        /// auto-launch, so the inactivity check is suspended while it is on.
+        /// </summary>
+        protected override void OnAutoLaunchArmedChanged()
+        {
+            if (chkAutoLaunch.Checked)
+                StopInactiveCheck();
+            else if (!ProgramConstants.IsInGame)
+                StartInactiveCheck();
+        }
+
         public void StopInactiveCheck() => gameHostInactiveChecker?.Stop();
 
         public void OnJoined()
@@ -520,28 +577,61 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         /// Builds a tooltip for V3 dynamic tunnel ping indicator
         /// </summary>
         private string BuildV3Tooltip(PlayerInfo pInfo, V3PlayerInfo v3Info, NegotiationStatus? status)
+            => BuildV3ConnectionTooltip(pInfo, v3Info, status) + BuildUnreachableLine(pInfo);
+
+        /// <summary>The state of the local player's own connection with the player.</summary>
+        private string BuildV3ConnectionTooltip(PlayerInfo pInfo, V3PlayerInfo v3Info, NegotiationStatus? status)
         {
             if (status == NegotiationStatus.InProgress)
                 return "Negotiating tunnel...".L10N("Client:Main:NegotiatingTunnel");
 
             if (status == NegotiationStatus.Failed)
-                return "Tunnel negotiation failed".L10N("Client:Main:TunnelNegotiationFailed");
+            {
+                string tooltip = "No connection. Retrying automatically.".L10N("Client:Main:ConnectionFailedRetrying");
+
+                if (_linkFailures.TryGetValue(pInfo.Name, out var failure))
+                {
+                    if (!string.IsNullOrEmpty(failure.Reason))
+                        tooltip += "\n" + "Reason:".L10N("Client:Main:ConnectionFailedReason") + " " + failure.Reason;
+
+                    if (failure.SuggestRenegotiate)
+                        tooltip += "\n" + "If it keeps failing, use Renegotiate All or /renegotiate.".L10N("Client:Main:ConnectionFailedRenegotiateHint");
+                }
+
+                return tooltip;
+            }
 
             if (v3Info?.Tunnel != null && status is null or NegotiationStatus.Succeeded)
             {
-                // NegotiatedPacketLoss is set on both peers (decider measures it, non-decider
-                // receives it in the TunnelChoice packet), so both sides display correct stats.
+                // Live figures from the pair's heartbeats, measured in both directions.
                 string tooltip = "Ping:".L10N("Client:Main:PlayerInfoPing") + " " + pInfo.Ping.ToString() + "\n" +
                                  "Tunnel:".L10N("Client:Main:Tunnel") + " " + v3Info.Tunnel.Name;
 
-                if (v3Info.NegotiatedPacketLoss.HasValue)
-                    tooltip += "\n" + "Packet Loss:".L10N("Client:Main:PacketLoss") + " " + $"{v3Info.NegotiatedPacketLoss.Value:F1}%";
+                if (v3Info.PacketLoss.HasValue)
+                    tooltip += "\n" + "Packet Loss:".L10N("Client:Main:PacketLoss") + " " + $"{v3Info.PacketLoss.Value:F1}%";
 
                 return tooltip;
             }
 
             // NotStarted or no tunnel assigned
             return "Ping:".L10N("Client:Main:PlayerInfoPing") + " " + pInfo.Ping.ToString();
+        }
+
+        /// <summary>
+        /// The other players this player has no connection with, as a tooltip line, or an empty
+        /// string. These pairs have no icon of their own; the negotiation status panel shows them all.
+        /// </summary>
+        private string BuildUnreachableLine(PlayerInfo pInfo)
+        {
+            var unreachable = Players
+                .Where(p => p.Name != pInfo.Name && p.Name != ProgramConstants.PLAYERNAME &&
+                    _negotiator.NegotiationData.GetNegotiationStatus(pInfo.Name, p.Name) == NegotiationStatus.Failed)
+                .Select(p => p.Name)
+                .ToList();
+
+            return unreachable.Count == 0
+                ? string.Empty
+                : "\n" + string.Format("No connection with: {0}".L10N("Client:Main:NoConnectionWith"), string.Join(", ", unreachable));
         }
 
         private void PrintTunnelServerInformation(string s)
@@ -627,6 +717,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             OnGameOptionChanged();
             ClearReadyStatuses();
+
+            // The game list shows the mode and tunnel players join with. Left to the periodic
+            // broadcast it stays stale for up to half a minute, and a player joining in that time
+            // gets neither the change message nor the right mode.
+            BroadcastGame();
         }
 
         private void BtnGameLobbySettings_LeftClick(object sender, EventArgs e)
@@ -718,6 +813,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 {
                     UnlockGame(true);
                 }
+
+                CheckAutoStartGame();
             }
 
             if (skillLevelChanged)
@@ -761,7 +858,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private void ApplyGameLobbySettings(string sender, string message)
         {
-            if (IsHost)
+            if (IsHost || sender != hostName)
                 return;
 
             string[] parts = message.Split(';');
@@ -771,6 +868,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             string newGameRoomName = parts[0];
             int newMaxPlayers = Conversions.IntFromString(parts[1], playerLimit);
+
+            if (newMaxPlayers < 1 || newMaxPlayers > MAX_PLAYER_COUNT)
+            {
+                Logger.Log("Ignored game room settings from the host with an invalid maximum player count: " + parts[1]);
+                return;
+            }
+
             int newSkillLevel = ClientConfiguration.Instance.NormalizeSkillLevel(
                 Conversions.IntFromString(parts[2], skillLevel));
             bool newIsCustomPassword = Convert.ToBoolean(Conversions.IntFromString(parts[3], 0));
@@ -812,6 +916,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             this.chatColor = chatColor;
             tbChatInput.TextColor = chatColor.XnaColor;
+            tbChatInput.SuggestedTextColor = chatColor.XnaColor;
         }
 
         public override void Clear()
@@ -819,6 +924,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             base.Clear();
 
             _negotiator.ClearAll();
+            _linkFailures.Clear();
             _allNegotiationsCompleteMessageShown = false;
             tunnelErrorMode = false;
 
@@ -858,9 +964,6 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             tunnelHandler.CurrentTunnel = null;
             tunnelHandler.CurrentTunnelPinged -= TunnelHandler_CurrentTunnelPinged;
-
-            if (MapLoader != null)
-                MapLoader.MapChanged -= MapLoader_MapChanged;
 
             GameLeft?.Invoke(this, EventArgs.Empty);
 
@@ -974,10 +1077,12 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             if (index > -1)
             {
                 _negotiator.RemovePlayer(e.UserName);
+                _linkFailures.Remove(e.UserName);
                 Players.RemoveAt(index);
                 CopyPlayerDataToUI();
                 UpdateDiscordPresence();
                 ClearReadyStatuses();
+                CheckAutoStartGame();
             }
         }
 
@@ -1000,6 +1105,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private void Channel_UserAdded(object sender, ChannelUserEventArgs e)
         {
+            // Keep excess users out of the game lobby
+            if (Players.Count >= MAX_PLAYER_COUNT || (IsHost && Players.Count >= playerLimit))
+            {
+                if (IsHost)
+                    channel.SendKickMessage(e.User.IRCUser.Name, 8);
+
+                return;
+            }
+
             PlayerInfo pInfo = new PlayerInfo(e.User.IRCUser.Name);
             Players.Add(pInfo);
 
@@ -1045,16 +1159,17 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             PlayerInfo pInfo = Players.Find(p => p.Name == playerName);
 
-            if (pInfo != null)
-            {
-                _negotiator.RemovePlayer(playerName);
+            if (pInfo == null)
+                return;
 
-                Players.Remove(pInfo);
-                CopyPlayerDataToUI();
+            _negotiator.RemovePlayer(playerName);
+            _linkFailures.Remove(playerName);
 
-                if (IsHost)
-                    BroadcastPlayerOptions();
-            }
+            Players.Remove(pInfo);
+            CopyPlayerDataToUI();
+
+            if (IsHost)
+                BroadcastPlayerOptions();
 
             sndLeaveSound.Play();
 
@@ -1069,6 +1184,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             if (Players.Count > 1 && _tunnelMode == TunnelMode.V3Dynamic)
                 CheckAllNegotiationsComplete();
+
+            // A player leaving can bring the room down to the player count
+            // that the selected map allows.
+            CheckAutoStartGame();
         }
 
         private void Channel_ChannelModesChanged(object sender, ChannelModeEventArgs e)
@@ -1193,7 +1312,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     // IRC — IRC can take minutes to notice a dead connection, and a start
                     // command sent to a player who never receives it strands the rest at the
                     // loading screen. Launch continues from FinishV3DynamicLaunch.
-                    _negotiator.BeginLaunchConnectivityCheck(FinishV3DynamicLaunch);
+                    _negotiator.BeginLaunchConnectivityCheck(FinishV3DynamicLaunch, OnLaunchPreparationAborted);
                     return;
                 }
                 else if (tunnelHandler.CurrentTunnel?.Version == 3)
@@ -1204,7 +1323,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             cncnetUserData.AddRecentPlayers(Players.Select(p => p.Name), channel.UIName);
 
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -1215,7 +1334,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             SendStartV3ToPlayers();
             cncnetUserData.AddRecentPlayers(Players.Select(p => p.Name), channel.UIName);
-            StartGame();
+            StartGameOrShowError();
         }
 
         private void SendStartV2ToPlayers(List<int> playerPorts)
@@ -1268,12 +1387,47 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         void IV3NegotiationHost.SendNegotiationReport(string message)
             => channel.SendCTCPMessage(message, QueuedMessageType.GAME_NEGOTIATION_MESSAGE, 10);
 
+        void IV3NegotiationHost.SendTunnelTable(string message)
+            => channel?.SendCTCPMessage(message, QueuedMessageType.SYSTEM_MESSAGE, 10);
+
         void IV3NegotiationHost.AddNotice(string message, Color color) => AddNotice(message, color);
+
+        // Connection failures and recoveries go on the ping icons and their tooltips, not the
+        // chat; OnLocalNegotiationStatus and OnRemoteNegotiationStatus refresh the icons.
+        void IV3NegotiationHost.OnLinkStatusChanged(string playerName, LinkStatusChange change, NegotiationStatus previous)
+        {
+            if (change.Status == NegotiationStatus.Succeeded)
+            {
+                _linkFailures.Remove(playerName);
+            }
+            else if (change.Status == NegotiationStatus.Failed)
+            {
+                bool suggest = change.SuggestRenegotiate ||
+                    (_linkFailures.TryGetValue(playerName, out var earlier) && earlier.SuggestRenegotiate);
+
+                _linkFailures[playerName] = (change.Reason, suggest);
+            }
+        }
+
+        void IV3NegotiationHost.OnPairStatusReported(string reporter, string target, NegotiationStatus pairBefore, NegotiationStatus pairAfter)
+        {
+            // A pair between two other players has no icon of its own; both players' tooltips
+            // list it while it is failed.
+            if ((pairBefore == NegotiationStatus.Failed) == (pairAfter == NegotiationStatus.Failed))
+                return;
+
+            foreach (var pInfo in Players.Where(p => p.Name == reporter || p.Name == target))
+                UpdatePlayerPingIndicator(pInfo);
+        }
 
         void IV3NegotiationHost.OnNegotiationStateChanged()
         {
             UpdateNegotiationUI();
             UpdateLaunchGameButtonStatus();
+
+            // The negotiation of the local player can be the last one to complete,
+            // in which case no report from another player follows it.
+            CheckAutoStartGame();
         }
 
         void IV3NegotiationHost.OnLocalNegotiationStatus(PlayerInfo player, NegotiationStatus status, int ping)
@@ -1368,6 +1522,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         protected override void AddNotice(string message, Color color) => channel.AddMessage(new ChatMessage(color, message));
 
         /// <summary>
+        /// Checks whether the specified player counts as ready.
+        /// </summary>
+        /// <remarks>
+        /// Spectators count as ready once the host has locked the game room.
+        /// </remarks>
+        protected override bool IsPlayerReady(PlayerInfo player) => player.Ready || (Locked && IsPlayerSpectator(player));
+
+        /// <summary>
         /// Handles player option requests received from non-host players.
         /// </summary>
         private void HandleOptionsRequest(string playerName, int options)
@@ -1418,7 +1580,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     return;
             }
 
-            if (!(start == 0 || (GameModeMap?.AllowedStartingLocations?.Contains(start) ?? true)))
+            if (start != 0 && GameModeMap?.AllowedStartingLocations.Contains(start) != true)
                 return;
 
             if (team < 0 || team > 4)
@@ -1438,6 +1600,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
+            CheckAutoStartGame();
         }
 
         /// <summary>
@@ -1458,6 +1621,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
+            CheckAutoStartGame();
         }
 
         /// <summary>
@@ -1519,6 +1683,17 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         }
 
         /// <summary>
+        /// Handles player extra option messages received from the game host.
+        /// </summary>
+        protected override void ApplyPlayerExtraOptions(string sender, string message)
+        {
+            if (sender != hostName || IsHost)
+                return;
+
+            base.ApplyPlayerExtraOptions(sender, message);
+        }
+
+        /// <summary>
         /// Handles player option messages received from the game host.
         /// </summary>
         private void ApplyPlayerOptions(string sender, string message)
@@ -1539,6 +1714,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string[] parts = message.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < parts.Length;)
             {
+                if (Players.Count + AIPlayers.Count >= MAX_PLAYER_COUNT)
+                    break;
+
                 PlayerInfo pInfo = new PlayerInfo();
 
                 string pName = parts[i];
@@ -1546,6 +1724,13 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 if (converted > -1)
                 {
+                    if (converted >= ProgramConstants.AI_PLAYER_NAMES.Count)
+                    {
+                        Logger.Log("Ignored an AI player with an unknown AI level in the host's player options.");
+                        i += AI_PLAYER_OPTIONS_LENGTH;
+                        continue;
+                    }
+
                     pInfo.IsAI = true;
                     pInfo.AILevel = converted;
                     pInfo.Name = AILevelToName(converted);
@@ -1558,7 +1743,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     // ignore the player
                     // They've either left the channel or got kicked before the
                     // player options message reached us
-                    if (channel.Users.Find(pName) == null)
+                    // Also ignore a repeated name, since duplicate names make Players.ToDictionary throw
+                    if (channel.Users.Find(pName) == null || Players.Exists(p => p.Name == pName))
                     {
                         i += HUMAN_PLAYER_OPTIONS_LENGTH;
                         continue;
@@ -1644,6 +1830,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             _negotiator.HandleNegotiationReportMessage(sender, data);
             CheckAllNegotiationsComplete();
         }
+
+        private void HandleTunnelTableMessage(string sender, string data)
+            => _negotiator.HandleTunnelTableMessage(sender, data);
 
         private void HandleRenegotiateAll(string sender, string data)
         {
@@ -1749,6 +1938,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
 
             UpdateLaunchGameButtonStatus();
+            CheckAutoStartGame();
         }
 
         private void CheckHighPingPairs()
@@ -1881,6 +2071,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             sb.Append(Convert.ToInt32(RemoveStartingLocations));
             sb.Append(Map?.UntranslatedName ?? string.Empty);
             sb.Append((int)_tunnelMode);
+            sb.Append(ddDifficulty?.SelectedIndex ?? -1);
 
             channel.SendCTCPMessage(sb.ToString(), QueuedMessageType.GAME_SETTINGS_MESSAGE, 11);
         }
@@ -1899,7 +2090,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             int partIndex = checkBoxIntegerCount + DropDowns.Count;
 
-            if (parts.Length < partIndex + 10)
+            if (parts.Length < partIndex + 11 ||
+                (parts[partIndex + 1].Length > 0 && !MapSharer.IsValidSHA1(parts[partIndex + 1])))
             {
                 AddNotice(("The game host has sent an invalid game options message! " +
                     "The game host's game version might be different from yours.").L10N("Client:Main:HostGameOptionInvalid"), Color.Red);
@@ -2028,7 +2220,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 GameLobbyDropDown dd = DropDowns[i - checkBoxIntegerCount];
 
-                if (ddSelectedIndex < -1 || ddSelectedIndex >= dd.Items.Count)
+                if (ddSelectedIndex < 0 || ddSelectedIndex >= dd.Items.Count)
                     continue;
 
                 if (dd.SelectedIndex != ddSelectedIndex)
@@ -2056,12 +2248,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 Convert.ToInt32(RemoveStartingLocations)));
             SetRandomStartingLocations(removeStartingLocations);
 
-            RandomSeed = randomSeed;
+            if (parseSuccess)
+                RandomSeed = randomSeed;
 
             if (parts.Length > partIndex + 9)
             {
                 int tunnelMode = Conversions.IntFromString(parts[partIndex + 9], (int)TunnelMode.V3Static);
                 HandleTunnelModeChange((TunnelMode)tunnelMode, false);
+            }
+
+            if (parts.Length > partIndex + 10 && GameMode != null && GameMode.UseDifficultyDropDown == true && ddDifficulty != null)
+            {
+                SetDifficultyFromHost(parts[partIndex + 10]);
             }
         }
 
@@ -2075,6 +2273,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             _tunnelMode = mode;
 
             _negotiator.ApplyModeTransition(oldMode, mode);
+            _linkFailures.Clear();
 
             string modeDescription = mode.GetDescription();
             AddNotice(isHostInitiated
@@ -2145,6 +2344,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             Logger.Log("Map sharing confirmed.");
             AddNotice("Attempting to download map.".L10N("Client:Main:DownloadingMap"));
             mapSharingConfirmationPanel.SetDownloadingStatus();
+            confirmedMapDownloadSHA1 = lastMapSHA1;
             MapSharer.DownloadMap(lastMapSHA1, localGame, lastMapName);
         }
 
@@ -2208,6 +2408,14 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         {
             if (sender != hostName)
                 return;
+
+            if (ProgramConstants.IsInGame)
+            {
+                Logger.Log("NonHostLaunchGameV2: Ignoring game start while still in a running game.");
+                NotifyStartFailed();
+
+                return;
+            }
 
             if (Map == null)
             {
@@ -2277,7 +2485,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
 
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -2333,8 +2541,17 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 recentPlayers.Add(parts[offset + 1]);
             }
 
+            // The host's tunnel is authoritative, as on V2: a player who joined around a tunnel
+            // or mode change may have missed the message naming it.
+            var localV3Player = _negotiator.FindPlayer(ProgramConstants.PLAYERNAME);
+            if (_tunnelMode == TunnelMode.V3Static && localV3Player?.Tunnel != null && tunnelHandler.CurrentTunnel != localV3Player.Tunnel)
+            {
+                Logger.Log($"NonHostLaunchGameV3: Correcting tunnel to host-specified {localV3Player.Tunnel.Name}.");
+                tunnelHandler.CurrentTunnel = localV3Player.Tunnel;
+            }
+
             cncnetUserData.AddRecentPlayers(recentPlayers, channel.UIName);
-            StartGame();
+            StartGameOrShowError();
         }
 
         /// <summary>
@@ -2345,7 +2562,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private void NotifyStartFailed()
         {
             AddNotice(("Failed to process the game start message from the host. The game was started " +
-                "without you; the host's player list may be out of sync with yours. Try rejoining the game.").L10N("Client:Main:StartMessageInvalid"),
+                "without you. The host's player list may be out of sync with yours. Try rejoining the game.").L10N("Client:Main:StartMessageInvalid"),
                 ERROR_MESSAGE_COLOR);
         }
 
@@ -2365,7 +2582,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             StopInactiveCheck();
 
-            if (_tunnelMode == TunnelMode.V3Dynamic || tunnelHandler.CurrentTunnel?.Version == 3)
+            // GetMatchSession points the game at the bridge in every V3 mode, so it must run in
+            // every V3 mode. Starting it only when our CurrentTunnel was a V3 one left a player
+            // who joined around a change to static mode, and so never had the tunnel, with a game
+            // talking to nothing.
+            if (_tunnelMode != TunnelMode.V2Legacy)
             {
                 PlayerInfo localPlayer = FindLocalPlayer();
                 if (localPlayer == null)
@@ -2386,29 +2607,31 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             base.StartGame();
         }
 
-        protected override void WriteSpawnIniAdditions(IniFile iniFile)
+        protected override MatchSession GetMatchSession()
         {
-            base.WriteSpawnIniAdditions(iniFile);
-
             PlayerInfo localPlayer = FindLocalPlayer();
             if (localPlayer == null)
-                return;
+                return null;
+
+            TunnelEndpoint tunnel = null;
 
             if (_tunnelMode != TunnelMode.V2Legacy)
             {
                 // Tell the game to connect to our bridge.
-                iniFile.SetStringValue("Tunnel", "Ip", IPAddress.Loopback.ToString());
-                iniFile.SetIntValue("Tunnel", "Port", tunnelHandler.ReservedGamePort ?? localPlayer.Port);
+                tunnel = new TunnelEndpoint(IPAddress.Loopback.ToString(), tunnelHandler.ReservedGamePort ?? localPlayer.Port);
             }
             else if (tunnelHandler.CurrentTunnel != null)
             {
-                iniFile.SetStringValue("Tunnel", "Ip", tunnelHandler.CurrentTunnel.Address);
-                iniFile.SetIntValue("Tunnel", "Port", tunnelHandler.CurrentTunnel.Port);
+                tunnel = new TunnelEndpoint(tunnelHandler.CurrentTunnel.Address, tunnelHandler.CurrentTunnel.Port);
             }
 
-            iniFile.SetIntValue("Settings", "GameID", UniqueGameID);
-            iniFile.SetBooleanValue("Settings", "Host", IsHost);
-            iniFile.SetIntValue("Settings", "Port", localPlayer.Port);
+            return new TunnelMatchSession
+            {
+                Tunnel = tunnel,
+                GameID = UniqueGameID,
+                IsHost = IsHost,
+                Port = localPlayer.Port,
+            };
         }
         protected override void SendChatMessage(string message) => channel.SendChatMessage(message, chatColor);
 
@@ -2593,7 +2816,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 }
                 else
                     AddNotice(string.Format(
-                        "Cannot unlock game; the player limit ({0}) has been reached.".L10N("Client:Main:RoomCantUnlockAsLimit"), playerLimit));
+                        "Cannot unlock game. The player limit ({0}) has been reached.".L10N("Client:Main:RoomCantUnlockAsLimit"), playerLimit));
             }
         }
 
@@ -2637,7 +2860,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             var pInfo = Players[playerIndex];
 
-            var user = connectionManager.UserList.Find(u => u.Name == pInfo.Name);
+            var user = connectionManager.UserList.FirstOrDefault(u => u.Name == pInfo.Name);
 
             if (user != null)
             {
@@ -2775,27 +2998,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string mapFileName = MapSharer.GetMapFileName(e.SHA1, e.MapName);
             Logger.Log("Map " + mapFileName + " downloaded successfully.");
 
-            // MapLoader_MapChanged will fire when it's processed.
-        }
-
-        private void MapLoader_MapChanged(object sender, MapChangedEventArgs e)
-        {
-            if (e.ChangeType != MapChangeType.Added)
-                return;
-
-            bool isFromChatCommand = chatCommandDownloadedMaps.Contains(e.Map.SHA1);
-            bool isFromHostSharing = lastMapSHA1 == e.Map.SHA1 && !isFromChatCommand;
-
-            if (!isFromChatCommand && !isFromHostSharing)
-                return;
-
-            AddNotice($"Map {e.Map.Name} loaded successfully.");
-
-            GameModeMap = GameModeMaps.FirstOrDefault(gmm => gmm.Map.SHA1 == e.Map.SHA1);
-            ChangeMap(GameModeMap);
-
-            if (isFromChatCommand)
-                chatCommandDownloadedMaps.Remove(e.Map.SHA1);
+            // HandleMapAdded will select the map once the map loader has loaded the downloaded file.
         }
 
         protected override void HandleMapAdded(Map addedMap)
@@ -2970,7 +3173,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             hostUploadedMaps.Add(sha1);
 
-            if (lastMapSHA1 == sha1 && Map == null)
+            if (lastMapSHA1 == sha1 && Map == null && confirmedMapDownloadSHA1 == sha1 && UserINISettings.Instance.EnableMapSharing)
             {
                 Logger.Log("The game host has uploaded the map into the database. Re-attempting download...");
                 MapSharer.DownloadMap(sha1, localGame, lastMapName);
@@ -3027,6 +3230,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             // Remove erroneous "?". These sneak in when someone double-clicks a map ID and copies it from the cncnet search endpoint.
             // There is some weird whitespace that gets copied to chat as a "?" at the end of the hash. It's hard to spot, so just hold the user's hand.
             sha1 = sha1.Replace("?", "");
+
+            if (!MapSharer.IsValidSHA1(sha1))
+            {
+                message = string.Format("\"{0}\" is not a valid map ID.".L10N("Client:Main:DownloadMapCommandInvalidSha1"), sha1);
+                AddNotice(message, Color.Yellow);
+                Logger.Log(message);
+
+                return;
+            }
 
             // See if the user already has this map, with any filename, before attempting to download it.
             GameModeMap loadedMap = GameModeMaps.FirstOrDefault(gmm => gmm.Map.SHA1 == sha1);
@@ -3126,9 +3338,12 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             string gameOptionValues = GetPackedGameOptionValuesString();
             sb.Append(";");
             sb.Append(gameOptionValues);
+            sb.Append(";");
+            sb.Append(ddDifficulty?.SelectedIndex ?? -1);
 
             broadcastChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.SYSTEM_MESSAGE, 20);
         }
+
 
         #endregion
 

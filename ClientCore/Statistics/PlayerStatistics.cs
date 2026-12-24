@@ -65,5 +65,12 @@ namespace ClientCore.Statistics
             // 1 byte for AI level
             stream.WriteByte(Convert.ToByte(AILevel));
         }
+
+        /// <summary>
+        /// Whether this player's statistics are valid and can be saved.
+        /// </summary>
+        public bool IsValid() => IsByte(Side) && IsByte(Team) && IsByte(Color) && IsByte(AILevel);
+
+        private static bool IsByte(int value) => value >= byte.MinValue && value <= byte.MaxValue;
     }
 }

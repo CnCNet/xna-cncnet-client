@@ -43,6 +43,8 @@ namespace DTAClient.Online
 
         void OnPrivateMessageReceived(string sender, string message);
 
+        void OnUserIdentReceived(string userName, string ident);
+
         void OnChannelModesChanged(string userName, string channelName, string modeString, List<string> modeParameters);
 
         void OnUserKicked(string channelName, string userName);
