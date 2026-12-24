@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -18,6 +17,9 @@ namespace ClientCore;
 /// </summary>
 public class WebDataSourceManager
 {
+    // Keeps a misconfigured data source from flooding its server with requests.
+    private const int MinRefreshIntervalSeconds = 30;
+
     private readonly Dictionary<string, DataSource> _dataSources = new Dictionary<string, DataSource>();
     private readonly PauseGate _pauseGate = new PauseGate();
 
@@ -62,6 +64,12 @@ public class WebDataSourceManager
             }
 
             int refreshInterval = dataSourceSection.GetIntValue("RefreshIntervalSeconds", 300);
+            if (refreshInterval > 0 && refreshInterval < MinRefreshIntervalSeconds)
+            {
+                Logger.Log($"WebDataSourceManager: Data source '{dataSourceName}' has a refresh interval of {refreshInterval} seconds, using the minimum of {MinRefreshIntervalSeconds}");
+                refreshInterval = MinRefreshIntervalSeconds;
+            }
+
             int timeout = dataSourceSection.GetIntValue("TimeoutSeconds", 10);
             IDataSourceFormat format = dataSourceSection.GetStringValue("Format", "json").ToLowerInvariant() switch
             {
@@ -167,6 +175,8 @@ public class WebDataSourceManager
         public JsonNode Convert(string input)
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(input));
+
+            // This INI comes from a URL, so BasedOn must not make the client load a local file.
             var iniFile = new IniFile(stream, applyBaseIni: false);
 
             var result = new JsonObject();
@@ -176,13 +186,9 @@ public class WebDataSourceManager
                 var sectionObj = new JsonObject();
                 foreach (var key in section.Keys)
                 {
-                    string value = section.GetStringValue(key.Key, string.Empty);
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int intValue))
-                        sectionObj[key.Key] = JsonValue.Create(intValue);
-                    else if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double doubleValue))
-                        sectionObj[key.Key] = JsonValue.Create(doubleValue);
-                    else
-                        sectionObj[key.Key] = JsonValue.Create(value);
+                    // Kept as strings so values such as "1.10" or "007" are shown unchanged.
+                    // The label still parses them as numbers or dates when a format is given.
+                    sectionObj[key.Key] = JsonValue.Create(section.GetStringValue(key.Key, string.Empty));
                 }
                 result[section.SectionName] = sectionObj;
             }
@@ -204,6 +210,7 @@ public class WebDataSourceManager
         private readonly List<Action<JsonNode, bool>> _subscribers = new List<Action<JsonNode, bool>>();
         private CancellationTokenSource _cts;
         private volatile JsonNode _lastData;
+        private volatile bool _lastFetchFailed;
 
         public DataSource(string id, string url, int refreshIntervalSeconds, int timeoutSeconds, IDataSourceFormat format, PauseGate pauseGate)
         {
@@ -231,6 +238,8 @@ public class WebDataSourceManager
             JsonNode cached = _lastData;
             if (cached != null)
                 InvokeSubscriber(callback, cached, false);
+            else if (_lastFetchFailed)
+                InvokeSubscriber(callback, null, true);
         }
 
         public void Unsubscribe(Action<JsonNode, bool> callback)
@@ -315,6 +324,7 @@ public class WebDataSourceManager
             }
 
             _lastData = parsed;
+            _lastFetchFailed = false;
             NotifySubscribers(parsed, false);
         }
 
@@ -324,6 +334,8 @@ public class WebDataSourceManager
         /// </summary>
         private void NotifyError()
         {
+            _lastFetchFailed = true;
+
             if (_lastData == null)
                 NotifySubscribers(null, true);
         }

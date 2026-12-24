@@ -154,6 +154,10 @@ public class XNAClientWebLabel : XNAClientLinkLabel
         return path.StartsWith("[", StringComparison.Ordinal) ? "$" + path : "$." + path;
     }
 
+    /// <summary>
+    /// Converts a JSON value matched by a placeholder to display text, applying the placeholder's
+    /// optional .NET format string, e.g. 1144 with "N0" becomes "1,144".
+    /// </summary>
     private static string FormatValue(JsonNode node, string format)
     {
         object value;

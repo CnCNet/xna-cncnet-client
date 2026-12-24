@@ -314,6 +314,7 @@ Template=                    ; text,    template string with {JSONPath} or {JSON
                              ;          Example: "{YR[0].player_name} ({YR[0].points:N0} pts)"
                              ;          For ini format sources, use section.key paths:
                              ;          Example: "{Settings.Background} | {Settings.ItemMax:N0}"
+                             ;          Ini values are strings, so numeric comparisons in filters don't work on them.
 LoadingText=                 ; text,    displayed while the first fetch is in progress.
                              ;          If omitted, Template is shown as-is until data arrives.
 MaxResults=0                 ; integer, max results per JSONPath expression. 0 = unlimited.
@@ -343,7 +344,7 @@ See the JsonPath.Net documentation: https://docs.json-everything.net/path/basics
 0=lblTopPlayer1:XNAClientWebLabel
 
 [lblTopPlayer1]
-DataSourceID=TopPlayers
+DataSourceID=YRLadder
 Template=1. {YR[0].player_name} - {YR[0].points:N0} pts
 LoadingText=Loading...
 FallbackText=---
@@ -1023,7 +1024,7 @@ SaveSkirmishGameOptions=false  ; boolean, whether or not previously used game op
 SaveCampaignGameOptions=false  ; boolean, whether or not previously used game options in campaign are saved across client sessions
 ```
 
-Data sources for web labels are listed in [DataSources] section, then defined separately:
+Data sources for web labels are listed in [DataSources] section, then defined separately. Any number of labels can use the same data source, e.g. one label per row of a top 5. They share a single fetch:
 ```ini
 [DataSources]
 Count=2                                                          ; integer, number of data sources
@@ -1032,7 +1033,7 @@ Count=2                                                          ; integer, numb
 
 [YRLadder]                                                       ; Section name is the DataSourceID
 URL=https://ladder.cncnet.org/api/v1/qm/ladder/rankings          ; string,  URL to fetch data from
-RefreshIntervalSeconds=300                                       ; integer, how often to refresh the data (in seconds)
+RefreshIntervalSeconds=300                                       ; integer, how often to refresh the data (in seconds), minimum 30. 0 = fetch once
 TimeoutSeconds=10                                                ; integer, timeout for the HTTP request (in seconds)
 Format=json                                                      ; string,  format of the data (json or ini)
 

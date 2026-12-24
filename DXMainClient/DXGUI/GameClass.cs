@@ -277,8 +277,8 @@ namespace DTAClient.DXGUI
                 webDataSourceManager.LoadFromINI(ClientConfiguration.Instance.ClientDefinitionsIni);
 
                 // Don't poll web data sources while the game is running
-                GameProcessLogic.GameProcessStarted += webDataSourceManager.Pause;
-                GameProcessLogic.GameProcessExited += webDataSourceManager.Resume;
+                GameSessionManager.GameStarted += webDataSourceManager.Pause;
+                GameSessionManager.GameExited += webDataSourceManager.Resume;
             }
 
             Logger.Log("Initializing loading screen.");
