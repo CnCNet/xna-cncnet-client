@@ -479,7 +479,8 @@ namespace DTAClient.DXGUI
                             .AddTransientXnaControl<SettingCheckBox>()
                             .AddTransientXnaControl<SettingDropDown>()
                             .AddTransientXnaControl<FileSettingCheckBox>()
-                            .AddTransientXnaControl<FileSettingDropDown>();
+                            .AddTransientXnaControl<FileSettingDropDown>()
+                            .AddTransientXnaControl<XNAVideoPlayer>();
                     }
                 )
                 .Build();

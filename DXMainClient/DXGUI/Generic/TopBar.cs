@@ -303,6 +303,9 @@ namespace DTAClient.DXGUI.Generic
         public ISwitchable GetTopMostPrimarySwitchable()
             => primarySwitches[primarySwitches.Count - 1];
 
+        public bool IsTopMostPrimarySwitchable(ISwitchable switchable)
+            => primarySwitches.Count > 0 && primarySwitches[primarySwitches.Count - 1] == switchable;
+
         public void SwitchToSecondary()
             => BtnCnCNetLobby_LeftClick(this, EventArgs.Empty);
 
