@@ -14,6 +14,8 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
 {
     class ComponentsPanel : XNAOptionsPanel
     {
+        private const int BUTTON_X = 407;
+
         public ComponentsPanel(WindowManager windowManager, UserINISettings iniSettings)
             : base(windowManager, iniSettings)
         {
@@ -26,8 +28,6 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
         public override void Initialize()
         {
             base.Initialize();
-
-            Name = "ComponentsPanel";
 
             int componentIndex = 0;
 
@@ -54,7 +54,7 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
                 XNAClientButton btn = new(WindowManager)
                 {
                     Name = "btn" + c.ININame,
-                    ClientRectangle = new Rectangle(Width - 145,
+                    ClientRectangle = new Rectangle(BUTTON_X,
                         12 + componentIndex * 35, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT),
                     Text = buttonText,
                     Tag = c
@@ -70,6 +70,8 @@ namespace DTAClient.DXGUI.Generic.OptionPanels
 
                 AddChild(btn);
                 AddChild(lbl);
+                ReadINIForControl(btn);
+                ReadINIForControl(lbl);
 
                 installationButtons.Add(btn);
 

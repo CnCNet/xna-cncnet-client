@@ -28,15 +28,10 @@ namespace DTAClient.DXGUI.Multiplayer
         private static string LOADED_GAME_TEXT => " (" + "Loaded Game".L10N("Client:Main:LoadedGame") + ")";
         private readonly string[] SkillLevelOptions;
 
-        public GameListBox(WindowManager windowManager, MapLoader mapLoader,
-            string localGameIdentifier, GameLobbyBase gameLobby = null,
-            Predicate<GenericHostedGame> gameMatchesFilter = null)
-            : base(windowManager)
+        public GameListBox(WindowManager windowManager, MapLoader mapLoader) : base(windowManager)
         {
             this.mapLoader = mapLoader;
-            this.localGameIdentifier = localGameIdentifier;
-            this.gameLobby = gameLobby;
-            GameMatchesFilter = gameMatchesFilter;
+            localGameIdentifier = ClientConfiguration.Instance.LocalGame;
 
             SkillLevelOptions = ClientConfiguration.Instance.GetSkillLevelOptions();
         }
@@ -58,7 +53,10 @@ namespace DTAClient.DXGUI.Multiplayer
         /// <summary>
         /// A predicate for setting a filter expression for displayed games.
         /// </summary>
-        private Predicate<GenericHostedGame> GameMatchesFilter { get; }
+        public Predicate<GenericHostedGame> GameMatchesFilter { get; set; }
+
+        // Has to be set before the initialization
+        public GameLobbyBase GameLobby { get; set; }
 
         private Texture2D txLockedGame;
         private Texture2D txIncompatibleGame;
@@ -67,8 +65,6 @@ namespace DTAClient.DXGUI.Multiplayer
         private string localGameIdentifier;
 
         private MapLoader mapLoader;
-
-        private GameLobbyBase gameLobby;
 
         private GameInformationPanel panelGameInformation;
 
@@ -195,7 +191,7 @@ namespace DTAClient.DXGUI.Multiplayer
             txIncompatibleGame = AssetLoader.LoadTexture("incompatible.png");
             txPasswordedGame = AssetLoader.LoadTexture("passwordedgame.png");
 
-            panelGameInformation = new GameInformationPanel(WindowManager, mapLoader, gameLobby);
+            panelGameInformation = new GameInformationPanel(WindowManager, mapLoader, GameLobby);
             panelGameInformation.Name = nameof(panelGameInformation);
             panelGameInformation.BackgroundTexture = AssetLoader.LoadTexture("cncnetlobbypanelbg.png");
             panelGameInformation.DrawMode = ControlDrawMode.UNIQUE_RENDER_TARGET;
@@ -272,13 +268,13 @@ namespace DTAClient.DXGUI.Multiplayer
             var leftIcons = new List<Texture2D>();
             var rightIcons = new List<Texture2D>();
 
-            if (gameLobby == null || game is not HostedCnCNetGame cncnetGame)
+            if (GameLobby == null || game is not HostedCnCNetGame cncnetGame)
                 return (leftIcons, rightIcons);
 
             if (cncnetGame.BroadcastedGameOptionValues == null || cncnetGame.BroadcastedGameOptionValues.Length == 0)
                 return (leftIcons, rightIcons);
 
-            var broadcastableSettings = gameLobby.GetBroadcastableSettings();
+            var broadcastableSettings = GameLobby.GetBroadcastableSettings();
 
             for (int i = 0; i < broadcastableSettings.Count && i < cncnetGame.BroadcastedGameOptionValues.Length; i++)
             {

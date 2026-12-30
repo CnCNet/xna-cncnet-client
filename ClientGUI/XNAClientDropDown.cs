@@ -1,9 +1,10 @@
-﻿using Rampastring.XNAUI.XNAControls;
-using Rampastring.XNAUI;
+﻿using ClientCore.Extensions;
+
+using Microsoft.Xna.Framework.Graphics;
+
 using Rampastring.Tools;
-using System;
-using ClientCore;
-using ClientCore.Extensions;
+using Rampastring.XNAUI;
+using Rampastring.XNAUI.XNAControls;
 
 namespace ClientGUI
 {
@@ -28,9 +29,17 @@ namespace ClientGUI
 
         public override void Initialize()
         {
-            ClickSoundEffect = new EnhancedSoundEffect("dropdown.wav");
+            ClickSoundEffect ??= new EnhancedSoundEffect("dropdown.wav");
+
+            // The base class replaces textures that an INI file has already set
+            Texture2D dropDownTexture = DropDownTexture;
+            Texture2D dropDownOpenTexture = DropDownOpenTexture;
 
             base.Initialize();
+
+            DropDownTexture = dropDownTexture ?? DropDownTexture;
+            DropDownOpenTexture = dropDownOpenTexture ?? DropDownOpenTexture;
+            Height = DropDownTexture.Height;
 
             ToolTip = new ToolTip(WindowManager, this) { Text = _initialToolTipText };
         }
@@ -44,6 +53,10 @@ namespace ClientGUI
             }
 
             base.ParseControlINIAttribute(iniFile, key, value);
+
+            // A window can read its INI file again
+            if (Initialized)
+                Height = DropDownTexture.Height;
         }
 
         public override void OnMouseLeftDown(InputEventArgs inputEventArgs)

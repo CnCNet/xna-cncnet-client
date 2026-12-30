@@ -1,27 +1,21 @@
-﻿using ClientCore.Extensions;
-using ClientCore;
-using DTAClient.Domain.Multiplayer.CnCNet;
+﻿using ClientCore;
+using ClientCore.Extensions;
 using ClientGUI;
+using ClientUpdater;
+using DTAClient.Domain;
 using DTAClient.DXGUI.Generic.OptionPanels;
 using Microsoft.Xna.Framework;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
-using System.Collections.Generic;
-using ClientUpdater;
-using DTAClient.Domain;
 
 namespace DTAClient.DXGUI.Generic
 {
-    public class OptionsWindow : XNAWindow
+    public class OptionsWindow : INItializableWindow
     {
-        public OptionsWindow(WindowManager windowManager, GameCollection gameCollection,
-            DirectDrawWrapperManager directDrawWrapperManager, TunnelHandler tunnelHandler) : base(windowManager)
+        public OptionsWindow(WindowManager windowManager) : base(windowManager)
         {
-            this.gameCollection = gameCollection;
-            this.directDrawWrapperManager = directDrawWrapperManager;
-            this.tunnelHandler = tunnelHandler;
         }
 
         public event EventHandler OnForceUpdate;
@@ -40,25 +34,60 @@ namespace DTAClient.DXGUI.Generic
         private ComponentsPanel componentsPanel;
 
         private DisplayOptionsPanel displayOptionsPanel;
-        private XNAControl topBar;
-
-        private readonly GameCollection gameCollection;
-        private readonly DirectDrawWrapperManager directDrawWrapperManager;
-        private readonly TunnelHandler tunnelHandler;
 
         public override void Initialize()
         {
             Name = "OptionsWindow";
             ClientRectangle = new Rectangle(0, 0, 576, 475);
             BackgroundTexture = AssetLoader.LoadTextureUncached("optionsbg.png");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
 
+            base.Initialize();
+
+            tabControl = FindChild<XNAClientTabControl>(nameof(tabControl));
+            tabControl.SelectedIndexChanged += TabControl_SelectedIndexChanged;
+
+            FindChild<XNAClientButton>("btnCancel").LeftClick += BtnBack_LeftClick;
+            FindChild<XNAClientButton>("btnSave").LeftClick += BtnSave_LeftClick;
+
+            displayOptionsPanel = FindChild<DisplayOptionsPanel>(nameof(DisplayOptionsPanel));
+            componentsPanel = FindChild<ComponentsPanel>(nameof(ComponentsPanel));
+            var updaterOptionsPanel = FindChild<UpdaterOptionsPanel>(nameof(UpdaterOptionsPanel));
+            updaterOptionsPanel.OnForceUpdate += (s, e) => { Disable(); OnForceUpdate?.Invoke(this, EventArgs.Empty); };
+
+            optionsPanels = new XNAOptionsPanel[]
+            {
+                displayOptionsPanel,
+                FindChild<AudioOptionsPanel>(nameof(AudioOptionsPanel)),
+                FindChild<GameOptionsPanel>(nameof(GameOptionsPanel)),
+                FindChild<CnCNetOptionsPanel>(nameof(CnCNetOptionsPanel)),
+                FindChild<StorageOptionsPanel>(nameof(StorageOptionsPanel)),
+                updaterOptionsPanel,
+                componentsPanel,
+            };
+
+            foreach (var panel in optionsPanels)
+            {
+                panel.Load();
+                panel.Disable();
+            }
+
+            optionsPanels[DISPLAY_INDEX].Enable();
+
+            CenterOnParent();
+        }
+
+        protected override void SetUpChildControl(XNAControl child)
+        {
+            if (child.Name == nameof(tabControl))
+                SetUpTabControl((XNAClientTabControl)child);
+        }
+
+        private void SetUpTabControl(XNAClientTabControl tabControl)
+        {
             const int tabWidth = UIDesignConstants.BUTTON_WIDTH_78;
 
-            tabControl = new XNAClientTabControl(WindowManager);
-            tabControl.Name = "tabControl";
-            tabControl.ClientRectangle = new Rectangle(12, 12, 0, 23);
             tabControl.FontIndex = 1;
-            tabControl.ClickSound = new EnhancedSoundEffect("button.wav");
             tabControl.AddTab("Display".L10N("Client:DTAConfig:TabDisplay"), tabWidth);
             tabControl.AddTab("Audio".L10N("Client:DTAConfig:TabAudio"), tabWidth);
             tabControl.AddTab("Game".L10N("Client:DTAConfig:TabGame"), tabWidth);
@@ -68,36 +97,6 @@ namespace DTAClient.DXGUI.Generic
             tabControl.AddTab("Addons".L10N("Client:DTAConfig:TabAddons"), tabWidth);
 
             tabControl.SelectedTabIndex = DISPLAY_INDEX;
-            tabControl.SelectedIndexChanged += TabControl_SelectedIndexChanged;
-
-            var btnCancel = new XNAClientButton(WindowManager);
-            btnCancel.Name = "btnCancel";
-            btnCancel.ClientRectangle = new Rectangle(Width - 104,
-                Height - 35, UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT);
-            btnCancel.Text = "Cancel".L10N("Client:DTAConfig:ButtonCancel");
-            btnCancel.LeftClick += BtnBack_LeftClick;
-
-            var btnSave = new XNAClientButton(WindowManager);
-            btnSave.Name = "btnSave";
-            btnSave.ClientRectangle = new Rectangle(12, btnCancel.Y, UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT);
-            btnSave.Text = "Save".L10N("Client:DTAConfig:ButtonSave");
-            btnSave.LeftClick += BtnSave_LeftClick;
-
-            displayOptionsPanel = new DisplayOptionsPanel(WindowManager, UserINISettings.Instance, directDrawWrapperManager);
-            componentsPanel = new ComponentsPanel(WindowManager, UserINISettings.Instance);
-            var updaterOptionsPanel = new UpdaterOptionsPanel(WindowManager, UserINISettings.Instance);
-            updaterOptionsPanel.OnForceUpdate += (s, e) => { Disable(); OnForceUpdate?.Invoke(this, EventArgs.Empty); };
-
-            optionsPanels = new XNAOptionsPanel[]
-            {
-                displayOptionsPanel,
-                new AudioOptionsPanel(WindowManager, UserINISettings.Instance),
-                new GameOptionsPanel(WindowManager, UserINISettings.Instance, topBar),
-                new CnCNetOptionsPanel(WindowManager, UserINISettings.Instance, gameCollection, tunnelHandler),
-                new StorageOptionsPanel(WindowManager, UserINISettings.Instance),
-                updaterOptionsPanel,
-                componentsPanel,
-            };
 
             if (ClientConfiguration.Instance.ModMode || Updater.UpdateMirrors == null || Updater.UpdateMirrors.Count < 1)
             {
@@ -105,39 +104,9 @@ namespace DTAClient.DXGUI.Generic
                 tabControl.Tabs[COMPONENTS_INDEX].Selectable = false;
             }
             else if (Updater.CustomComponents == null || Updater.CustomComponents.Count < 1)
-                tabControl.Tabs[COMPONENTS_INDEX].Selectable = false;
-
-            foreach (var panel in optionsPanels)
             {
-                AddChild(panel);
-                panel.Load();
-                panel.Disable();
+                tabControl.Tabs[COMPONENTS_INDEX].Selectable = false;
             }
-
-            optionsPanels[DISPLAY_INDEX].Enable();
-
-            AddChild(tabControl);
-            AddChild(btnCancel);
-            AddChild(btnSave);
-
-            base.Initialize();
-
-            CenterOnParent();
-        }
-
-        public void SetTopBar(XNAControl topBar) => this.topBar = topBar;
-
-        /// <summary>
-        /// Parses extra options defined by the modder
-        /// from an INI file. Called from XNAWindow.SetAttributesFromINI.
-        /// </summary>
-        /// <param name="iniFile">The INI file.</param>
-        protected override void GetINIAttributes(IniFile iniFile)
-        {
-            base.GetINIAttributes(iniFile);
-
-            foreach (var panel in optionsPanels)
-                panel.ParseUserOptions(iniFile);
         }
 
         private void TabControl_SelectedIndexChanged(object sender, EventArgs e)

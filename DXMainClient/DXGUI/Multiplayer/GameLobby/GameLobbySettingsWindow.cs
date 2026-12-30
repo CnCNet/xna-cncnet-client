@@ -12,7 +12,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby;
 /// <summary>
 /// A window that allows the host to modify game lobby settings.
 /// </summary>
-public class GameLobbySettingsWindow(WindowManager windowManager) : XNAWindow(windowManager)
+public class GameLobbySettingsWindow(WindowManager windowManager) : INItializableWindow(windowManager)
 {
     public event EventHandler<GameLobbySettingsEventArgs> SettingsChanged;
 
@@ -21,14 +21,6 @@ public class GameLobbySettingsWindow(WindowManager windowManager) : XNAWindow(wi
     private XNAClientDropDown ddMaxPlayers;
     private XNAClientDropDown ddSkillLevel;
 
-    private XNALabel lblRoomName;
-    private XNALabel lblPassword;
-    private XNALabel lblMaxPlayers;
-    private XNALabel lblSkillLevel;
-
-    private XNAClientButton btnSave;
-    private XNAClientButton btnCancel;
-
     private string[] SkillLevelOptions;
 
     public override void Initialize()
@@ -36,60 +28,21 @@ public class GameLobbySettingsWindow(WindowManager windowManager) : XNAWindow(wi
         SkillLevelOptions = ClientConfiguration.Instance.GetSkillLevelOptions();
 
         Name = "GameLobbySettingsWindow";
-        ClientRectangle = new Rectangle(0, 0, 400, 240);
+        ClientRectangle = new Rectangle(0, 0, 400, 188);
         BackgroundTexture = AssetLoader.LoadTexture("gamecreationoptionsbg.png");
+        PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
 
-        lblRoomName = new XNALabel(WindowManager);
-        lblRoomName.Name = nameof(lblRoomName);
-        lblRoomName.ClientRectangle = new Rectangle(UIDesignConstants.EMPTY_SPACE_SIDES +
-            UIDesignConstants.CONTROL_HORIZONTAL_MARGIN, UIDesignConstants.EMPTY_SPACE_TOP +
-            UIDesignConstants.CONTROL_VERTICAL_MARGIN, 0, 0);
-        lblRoomName.Text = "Game room name:".L10N("Client:Main:GameRoomName");
+        base.Initialize();
 
-        tbGameName = new XNATextBox(WindowManager);
-        tbGameName.Name = nameof(tbGameName);
-        tbGameName.MaximumTextLength = 23;
-        tbGameName.ClientRectangle = new Rectangle(Width - 200 - UIDesignConstants.EMPTY_SPACE_SIDES -
-            UIDesignConstants.CONTROL_HORIZONTAL_MARGIN, lblRoomName.Y - 2, 200, 21);
+        tbGameName = FindChild<XNATextBox>(nameof(tbGameName));
+        tbPassword = FindChild<XNATextBox>(nameof(tbPassword));
 
-        int nextY = tbGameName.Bottom + 15;
-
-        lblPassword = new XNALabel(WindowManager);
-        lblPassword.Name = nameof(lblPassword);
-        lblPassword.ClientRectangle = new Rectangle(lblRoomName.X, nextY, 0, 0);
-        lblPassword.Text = "Password:".L10N("Client:Main:LobbyPassword");
-
-        tbPassword = new XNATextBox(WindowManager);
-        tbPassword.Name = nameof(tbPassword);
-        tbPassword.MaximumTextLength = 20;
-        tbPassword.ClientRectangle = new Rectangle(tbGameName.X, lblPassword.Y - 2, 200, 21);
-
-        nextY = tbPassword.Bottom + 15;
-
-        lblMaxPlayers = new XNALabel(WindowManager);
-        lblMaxPlayers.Name = nameof(lblMaxPlayers);
-        lblMaxPlayers.ClientRectangle = new Rectangle(lblRoomName.X, nextY, 0, 0);
-        lblMaxPlayers.Text = "Max players:".L10N("Client:Main:GameMaxPlayers");
-
-        ddMaxPlayers = new XNAClientDropDown(WindowManager);
-        ddMaxPlayers.Name = nameof(ddMaxPlayers);
-        ddMaxPlayers.ClientRectangle = new Rectangle(tbGameName.X, lblMaxPlayers.Y - 2,
-            tbGameName.Width, 21);
+        ddMaxPlayers = FindChild<XNAClientDropDown>(nameof(ddMaxPlayers));
         for (int i = 8; i > 1; i--)
             ddMaxPlayers.AddItem(i.ToString());
         ddMaxPlayers.SelectedIndex = 0;
 
-        nextY = ddMaxPlayers.Bottom + 15;
-
-        lblSkillLevel = new XNALabel(WindowManager);
-        lblSkillLevel.Name = nameof(lblSkillLevel);
-        lblSkillLevel.ClientRectangle = new Rectangle(lblRoomName.X, nextY, 0, 0);
-        lblSkillLevel.Text = "Preferred skill level:".L10N("Client:Main:PreferredSkillLevel");
-
-        ddSkillLevel = new XNAClientDropDown(WindowManager);
-        ddSkillLevel.Name = nameof(ddSkillLevel);
-        ddSkillLevel.ClientRectangle = new Rectangle(tbGameName.X, lblSkillLevel.Y - 2,
-            tbGameName.Width, 21);
+        ddSkillLevel = FindChild<XNAClientDropDown>(nameof(ddSkillLevel));
 
         for (int i = 0; i < SkillLevelOptions.Length; i++)
         {
@@ -100,36 +53,8 @@ public class GameLobbySettingsWindow(WindowManager windowManager) : XNAWindow(wi
 
         ddSkillLevel.SelectedIndex = ClientConfiguration.Instance.DefaultSkillLevelIndex;
 
-        nextY = ddSkillLevel.Bottom + 20;
-
-        btnSave = new XNAClientButton(WindowManager);
-        btnSave.Name = nameof(btnSave);
-        btnSave.ClientRectangle = new Rectangle(UIDesignConstants.EMPTY_SPACE_SIDES +
-            UIDesignConstants.CONTROL_HORIZONTAL_MARGIN, nextY, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-        btnSave.Text = "Save".L10N("Client:Main:ButtonSave");
-        btnSave.LeftClick += BtnSave_LeftClick;
-
-        btnCancel = new XNAClientButton(WindowManager);
-        btnCancel.Name = nameof(btnCancel);
-        btnCancel.ClientRectangle = new Rectangle(Width - UIDesignConstants.BUTTON_WIDTH_133 - UIDesignConstants.EMPTY_SPACE_SIDES -
-            UIDesignConstants.CONTROL_HORIZONTAL_MARGIN, btnSave.Y, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-        btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
-        btnCancel.LeftClick += BtnCancel_LeftClick;
-
-        AddChild(lblRoomName);
-        AddChild(tbGameName);
-        AddChild(lblPassword);
-        AddChild(tbPassword);
-        AddChild(lblMaxPlayers);
-        AddChild(ddMaxPlayers);
-        AddChild(lblSkillLevel);
-        AddChild(ddSkillLevel);
-        AddChild(btnSave);
-        AddChild(btnCancel);
-
-        Height = btnSave.Bottom + UIDesignConstants.CONTROL_VERTICAL_MARGIN + UIDesignConstants.EMPTY_SPACE_BOTTOM;
-
-        base.Initialize();
+        FindChild<XNAClientButton>("btnSave").LeftClick += BtnSave_LeftClick;
+        FindChild<XNAClientButton>("btnCancel").LeftClick += BtnCancel_LeftClick;
 
         CenterOnParent();
     }

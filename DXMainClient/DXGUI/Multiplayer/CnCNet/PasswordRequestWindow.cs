@@ -1,14 +1,12 @@
 ﻿using ClientGUI;
 using DTAClient.Domain.Multiplayer.CnCNet;
-using ClientCore.Extensions;
-using Microsoft.Xna.Framework;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
 
 namespace DTAClient.DXGUI.Multiplayer.CnCNet
 {
-    internal class PasswordRequestWindow : XNAWindow
+    internal class PasswordRequestWindow : INItializableWindow
     {
         public PasswordRequestWindow(WindowManager windowManager, PrivateMessagingWindow privateMessagingWindow) : base(windowManager)
         {
@@ -28,39 +26,13 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         {
             Name = "PasswordRequestWindow";
             BackgroundTexture = AssetLoader.LoadTexture("passwordquerybg.png");
-
-            var lblDescription = new XNALabel(WindowManager);
-            lblDescription.Name = "lblDescription";
-            lblDescription.ClientRectangle = new Rectangle(12, 12, 0, 0);
-            lblDescription.Text = "Please enter the password for the game and click OK.".L10N("Client:Main:EnterPasswordAndHitOK");
-
-            ClientRectangle = new Rectangle(0, 0, lblDescription.Width + 24, 110);
-
-            tbPassword = new XNATextBox(WindowManager);
-            tbPassword.Name = "tbPassword";
-            tbPassword.ClientRectangle = new Rectangle(lblDescription.X,
-                lblDescription.Bottom + 12, Width - 24, 21);
-
-            var btnOK = new XNAClientButton(WindowManager);
-            btnOK.Name = "btnPasswordOK";
-            btnOK.ClientRectangle = new Rectangle(lblDescription.X,
-                ClientRectangle.Bottom - 35, UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT);
-            btnOK.Text = "OK".L10N("Client:Main:ButtonOK");
-            btnOK.LeftClick += BtnOK_LeftClick;
-
-            var btnCancel = new XNAClientButton(WindowManager);
-            btnCancel.Name = "btnCancel";
-            btnCancel.ClientRectangle = new Rectangle(Width - 104,
-                btnOK.Y, UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT);
-            btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
-            btnCancel.LeftClick += BtnCancel_LeftClick;
-
-            AddChild(lblDescription);
-            AddChild(tbPassword);
-            AddChild(btnOK);
-            AddChild(btnCancel);
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
 
             base.Initialize();
+
+            tbPassword = FindChild<XNATextBox>(nameof(tbPassword));
+            FindChild<XNAClientButton>("btnPasswordOK").LeftClick += BtnOK_LeftClick;
+            FindChild<XNAClientButton>("btnCancel").LeftClick += BtnCancel_LeftClick;
 
             CenterOnParent();
 

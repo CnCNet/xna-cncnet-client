@@ -32,6 +32,7 @@ namespace ClientGUI
     /// <summary>
     /// Parses arithmetic expressions.
     /// </summary>
+    /// <remarks>Every thread has its own instance, because a timer can show a message box outside of the main thread.</remarks>
     class Parser
     {
         private const int CHAR_VALUE_ZERO = 48;
@@ -39,9 +40,8 @@ namespace ClientGUI
         public Parser(WindowManager windowManager)
         {
             if (_instance != null)
-                throw new InvalidOperationException("Only one instance of Parser can exist at a time.");
+                throw new InvalidOperationException("Only one instance of Parser can exist per thread.");
 
-            globalConstants = new Dictionary<string, int>();
             globalConstants.Add("RESOLUTION_WIDTH", windowManager.RenderResolutionX);
             globalConstants.Add("RESOLUTION_HEIGHT", windowManager.RenderResolutionY);
 
@@ -55,10 +55,12 @@ namespace ClientGUI
             _instance = this;
         }
 
+        [ThreadStatic]
         private static Parser _instance;
+
         public static Parser Instance => _instance;
 
-        private static Dictionary<string, int> globalConstants;
+        private readonly Dictionary<string, int> globalConstants = new Dictionary<string, int>();
 
         public string Input { get; private set; }
 

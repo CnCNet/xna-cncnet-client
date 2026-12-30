@@ -310,6 +310,7 @@ internal sealed class Program
                 currentVersion?.ToString(),
                 ex.ToString()));
             Logger.Log(string.Format("Migration to the {0} client version has been failed", patchVersions.Last()));
+            Logger.Log("The client folder may be partly updated. Restore it from a backup before you run the migration tool again.");
 
             return false;
         }

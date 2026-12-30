@@ -1,8 +1,8 @@
 ﻿using ClientCore;
-using ClientCore.I18N;
 using ClientCore.Extensions;
+using ClientCore.I18N;
+using ClientGUI.Settings;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
@@ -23,6 +23,7 @@ namespace ClientGUI
 
         private bool hasCloseButton = false;
         private bool _initialized = false;
+        private bool _updatingLayout = false;
 
         /// <summary>
         /// If not null, the client will read an INI file with this name
@@ -31,7 +32,19 @@ namespace ClientGUI
         protected string IniNameOverride { get; set; }
 
         public T FindChild<T>(string childName, StringComparison comparisonType = StringComparison.Ordinal, bool optional = false, bool recursive = true) where T : XNAControl
-            => ClientGUI.Extensions.XNAControlExtensions.FindChild<T>(this, childName, comparisonType, optional, recursive);
+        {
+            T child = ClientGUI.Extensions.XNAControlExtensions.FindChild<T>(this, childName, comparisonType, optional: true, recursive);
+
+            if (child == null && !optional)
+            {
+                throw new INIConfigException($"Window {Name} requires a control named {childName}, but " +
+                    (ConfigIni == null ? $"there is no {Name}.ini. " : $"{ConfigIni.FilePath} does not define it. ") +
+                    "If you have updated the client, run the migration tool to update the INI files. " +
+                    "If you have changed ReplaySupport or ClientGameType, see Docs/Migration.md.");
+            }
+
+            return child;
+        }
 
         public List<T> FindChildrenStartWith<T>(string prefix, StringComparison comparisonType = StringComparison.Ordinal, bool recursive = true) where T : XNAControl
             => ClientGUI.Extensions.XNAControlExtensions.FindChildrenStartWith<T>(this, prefix, comparisonType, recursive);
@@ -83,20 +96,52 @@ namespace ClientGUI
                 return;
             }
 
+            ReadINI(configIniPath);
+
+            base.Initialize();
+
+            _initialized = true;
+        }
+
+        /// <summary>Switches to the INI file for a changed name. Existing controls are updated instead of being created again.</summary>
+        protected void ReadINIForCurrentName()
+        {
+            string configIniPath = GetConfigPath()
+                ?? throw new INIConfigException($"There is no {Name}.ini. If you have updated the client, run the migration tool to update the INI files.");
+
+            _updatingLayout = true;
+            ReadINI(configIniPath);
+
+            // Controls that only the previous INI file has created can have sections too
+            List<string> readControls = new[] { Name, "$ExtraControls" }
+                .SelectMany(sectionName => ConfigIni.GetSection(sectionName)?.Keys ?? [])
+                .Where(kvp => kvp.Key.StartsWith("$CC"))
+                .Select(kvp => kvp.Value.Split(':')[0])
+                .ToList();
+
+            foreach (XNAControl child in Children.Where(child => !readControls.Contains(child.Name)).ToList())
+                ReadINIForControl(child);
+
+            _updatingLayout = false;
+        }
+
+        private void ReadINI(string configIniPath)
+        {
             ConfigIni = new CCIniFile(configIniPath);
 
-            if (Parser.Instance == null)
-                _ = new Parser(WindowManager); // Note: Parser.Instance will be set by calling new Parser()
-
-            Parser.Instance.SetPrimaryControl(this);
             ReadINIForControl(this);
             ReadLateAttributesForControl(this);
 
             ParseExtraControls();
 
-            base.Initialize();
+            // The parent of a check box can be defined after it
+            foreach (SettingCheckBoxBase checkBox in Children.OfType<SettingCheckBoxBase>().Where(checkBox => checkBox.ParentCheckBoxName != null))
+                checkBox.FindParentCheckBox();
+        }
 
-            _initialized = true;
+        /// <summary>Called for every child control before its INI attributes are read, for example to add columns or a text that is only known at runtime.</summary>
+        protected virtual void SetUpChildControl(XNAControl child)
+        {
         }
 
         private void ParseExtraControls()
@@ -115,12 +160,18 @@ namespace ClientGUI
                 if (parts.Length != 2)
                     throw new ClientConfigurationException("Invalid $ExtraControl specified in " + Name + ": " + kvp.Value);
 
-                if (!Children.Any(child => child.Name == parts[0]))
+                XNAControl existingChild = Children.FirstOrDefault(child => child.Name == parts[0]);
+
+                if (existingChild == null)
                 {
                     var control = CreateChildControl(this, kvp.Value);
                     control.Name = parts[0];
                     control.DrawOrder = -Children.Count;
-                    ReadINIForControl(control);
+                    InitializeChildControl(control);
+                }
+                else if (_updatingLayout)
+                {
+                    ReadINIForControl(existingChild);
                 }
             }
         }
@@ -133,11 +184,14 @@ namespace ClientGUI
             base.ParseControlINIAttribute(iniFile, key, value);
         }
 
-        protected void ReadINIForControl(XNAControl control)
+        protected internal void ReadINIForControl(XNAControl control)
         {
             var section = ConfigIni.GetSection(control.Name);
             if (section == null)
                 return;
+
+            if (Parser.Instance == null)
+                _ = new Parser(WindowManager); // Note: Parser.Instance will be set by calling new Parser()
 
             Parser.Instance.SetPrimaryControl(this);
 
@@ -149,18 +203,17 @@ namespace ClientGUI
             {
                 if (kvp.Key.StartsWith("$CC"))
                 {
-                    var child = CreateChildControl(control, kvp.Value);
-                    ReadINIForControl(child);
-                    child.Initialize();
+                    XNAControl existingChild = _updatingLayout
+                        ? control.Children.FirstOrDefault(child => child.Name == kvp.Value.Split(':')[0])
+                        : null;
 
-                    if (child is ICompositeControl composite)
-                    {
-                        foreach (var sc in composite.SubControls)
-                        {
-                            ReadINIForControl(sc);
-                            sc.Initialize();
-                        }
-                    }
+                    if (existingChild != null)
+                        ReadINIForControl(existingChild);
+                    else
+                        InitializeChildControl(CreateChildControl(control, kvp.Value));
+
+                    // The child may have created another window
+                    Parser.Instance.SetPrimaryControl(this);
                 }
                 else if (kvp.Key == "$X")
                 {
@@ -226,6 +279,9 @@ namespace ClientGUI
                     control.ParseINIAttribute(ConfigIni, kvp.Key, kvp.Value);
                 }
             }
+
+            if (control is IFileSetting fileSetting)
+                fileSetting.ParseFiles(section);
         }
 
         /// <summary>
@@ -268,6 +324,22 @@ namespace ClientGUI
             }
         }
 
+        private void InitializeChildControl(XNAControl child)
+        {
+            SetUpChildControl(child);
+            ReadINIForControl(child);
+            child.Initialize();
+
+            if (child is ICompositeControl composite)
+            {
+                foreach (var sc in composite.SubControls)
+                {
+                    ReadINIForControl(sc);
+                    sc.Initialize();
+                }
+            }
+        }
+
         private XNAControl CreateChildControl(XNAControl parent, string keyValue)
         {
             string[] parts = keyValue.Split(new char[] { ':' }, StringSplitOptions.RemoveEmptyEntries);
@@ -282,7 +354,7 @@ namespace ClientGUI
             XNAControl childControl = ClientGUICreator.GetXnaControl(parts[1]);
 
             if (Array.Exists(childName.ToCharArray(), c => !char.IsLetterOrDigit(c) && c != '_'))
-                throw new INIConfigException("Names of INItializableWindow child controls must consist of letters, digits and underscores only. Offending name: " + parts[0]);
+                Logger.Log($"WARNING: Expressions can only use names of controls that consist of letters, digits and underscores. Offending name: {childName} in {ConfigIni.FilePath}");
 
             childControl.Name = childName;
             parent.AddChildWithoutInitialize(childControl);

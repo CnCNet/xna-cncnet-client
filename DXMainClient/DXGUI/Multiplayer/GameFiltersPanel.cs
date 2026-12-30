@@ -12,27 +12,14 @@ using Rampastring.XNAUI.XNAControls;
 
 namespace DTAClient.DXGUI.Multiplayer
 {
-    /// <summary>
-    /// Custom scroll panel that exposes ContentPanel for adding children
-    /// </summary>
-    internal class GameFiltersScrollPanel : XNAScrollPanel
-    {
-        public GameFiltersScrollPanel(WindowManager windowManager) : base(windowManager)
-        {
-        }
-
-        public XNAPanel GetContentPanel() => ContentPanel;
-    }
-
     public class GameFiltersPanel : XNAPanel
     {
         private const int minPlayerCount = 2;
         private const int maxPlayerCount = 8;
         private const int GAP = 12;
-        private const int BOTTOM_PANEL_HEIGHT = 60;
 
-        private GameFiltersScrollPanel scrollPanel;
-        private XNAPanel bottomPanel;
+        private XNAClientScrollPanel scrollPanel;
+        private XNAPanel contentPanel;
 
         private XNAClientCheckBox chkBoxFriendsOnly;
         private XNAClientCheckBox chkBoxHideLockedGames;
@@ -40,7 +27,6 @@ namespace DTAClient.DXGUI.Multiplayer
         private XNAClientCheckBox chkBoxHideIncompatibleGames;
         private XNAClientDropDown ddMaxPlayerCount;
 
-        private GameLobbyBase gameLobby;
         private List<GameOptionFilterControl> gameOptionFilterControls = [];
         private bool gameOptionFiltersCreated = false;
 
@@ -55,10 +41,11 @@ namespace DTAClient.DXGUI.Multiplayer
             public string DisabledIcon { get; set; }
         }
 
-        public GameFiltersPanel(WindowManager windowManager, GameLobbyBase gameLobby) : base(windowManager)
+        public GameFiltersPanel(WindowManager windowManager) : base(windowManager)
         {
-            this.gameLobby = gameLobby;
         }
+
+        public GameLobbyBase GameLobby { get; set; }
 
         private static int GetVerticalScrollbarReserveWidth()
         {
@@ -71,134 +58,36 @@ namespace DTAClient.DXGUI.Multiplayer
         {
             base.Initialize();
 
-            Name = "GameFiltersWindow";
-            BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0), Width, Height);
+            var window = (INItializableWindow)Parent;
 
-            // Create scroll panel for filters content
-            scrollPanel = new GameFiltersScrollPanel(WindowManager);
-            scrollPanel.Name = "FiltersScrollPanel";
-            scrollPanel.ClientRectangle = new Rectangle(0, 0, Width, Height - BOTTOM_PANEL_HEIGHT);
-            scrollPanel.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 200), 1, 1);
-            scrollPanel.DrawBorders = false;
+            scrollPanel = window.FindChild<XNAClientScrollPanel>("FiltersScrollPanel");
+            contentPanel = window.FindChild<XNAPanel>("FiltersScrollPanel_ContentPanel");
 
-            // Create bottom panel for Save/Cancel buttons
-            bottomPanel = new XNAPanel(WindowManager);
-            bottomPanel.Name = "BottomButtonPanel";
-            bottomPanel.ClientRectangle = new Rectangle(0, Height - BOTTOM_PANEL_HEIGHT, Width, BOTTOM_PANEL_HEIGHT);
-            bottomPanel.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 255), 1, 1);
-            bottomPanel.DrawBorders = false;
+            chkBoxFriendsOnly = window.FindChild<XNAClientCheckBox>(nameof(chkBoxFriendsOnly));
+            chkBoxHideLockedGames = window.FindChild<XNAClientCheckBox>(nameof(chkBoxHideLockedGames));
+            chkBoxHidePasswordedGames = window.FindChild<XNAClientCheckBox>(nameof(chkBoxHidePasswordedGames));
+            chkBoxHideIncompatibleGames = window.FindChild<XNAClientCheckBox>(nameof(chkBoxHideIncompatibleGames));
 
-            var lblTitle = new XNALabel(WindowManager);
-            lblTitle.Name = nameof(lblTitle);
-            lblTitle.Text = "Game Filters".L10N("Client:Main:GameFilters");
-            lblTitle.ClientRectangle = new Rectangle(
-                GAP, GAP, 120, UIDesignConstants.BUTTON_HEIGHT
-            );
-
-            chkBoxFriendsOnly = new XNAClientCheckBox(WindowManager);
-            chkBoxFriendsOnly.Name = nameof(chkBoxFriendsOnly);
-            chkBoxFriendsOnly.ClientRectangle = new Rectangle(
-                GAP, lblTitle.Y + UIDesignConstants.BUTTON_HEIGHT + GAP,
-                0, 0
-            );
-            chkBoxFriendsOnly.Text = "Show Friend Games Only".L10N("Client:Main:FriendGameOnly");
-
-            chkBoxHideLockedGames = new XNAClientCheckBox(WindowManager);
-            chkBoxHideLockedGames.Name = nameof(chkBoxHideLockedGames);
-            chkBoxHideLockedGames.ClientRectangle = new Rectangle(
-                GAP, chkBoxFriendsOnly.Bottom + GAP,
-                0, 0
-            );
-            chkBoxHideLockedGames.Text = "Hide Locked Games".L10N("Client:Main:HideLockedGame");
-
-            chkBoxHidePasswordedGames = new XNAClientCheckBox(WindowManager);
-            chkBoxHidePasswordedGames.Name = nameof(chkBoxHidePasswordedGames);
-            chkBoxHidePasswordedGames.ClientRectangle = new Rectangle(
-                GAP, chkBoxHideLockedGames.Bottom + GAP,
-                0, 0
-            );
-            chkBoxHidePasswordedGames.Text = "Hide Passworded Games".L10N("Client:Main:HidePasswordGame");
-
-            chkBoxHideIncompatibleGames = new XNAClientCheckBox(WindowManager);
-            chkBoxHideIncompatibleGames.Name = nameof(chkBoxHideIncompatibleGames);
-            chkBoxHideIncompatibleGames.ClientRectangle = new Rectangle(
-                GAP, chkBoxHidePasswordedGames.Bottom + GAP,
-                0, 0
-            );
-            chkBoxHideIncompatibleGames.Text = "Hide Incompatible Games".L10N("Client:Main:HideIncompatibleGame");
-
-            ddMaxPlayerCount = new XNAClientDropDown(WindowManager);
-            ddMaxPlayerCount.Name = nameof(ddMaxPlayerCount);
-            ddMaxPlayerCount.ClientRectangle = new Rectangle(
-                GAP, chkBoxHideIncompatibleGames.Bottom + GAP,
-                40, UIDesignConstants.BUTTON_HEIGHT
-            );
+            ddMaxPlayerCount = window.FindChild<XNAClientDropDown>(nameof(ddMaxPlayerCount));
             for (int i = minPlayerCount; i <= maxPlayerCount; i++)
             {
                 ddMaxPlayerCount.AddItem(i.ToString());
             }
 
-            var lblMaxPlayerCount = new XNALabel(WindowManager);
-            lblMaxPlayerCount.Name = nameof(lblMaxPlayerCount);
-            lblMaxPlayerCount.Text = "Max Player Count".L10N("Client:Main:MaxPlayerCount");
-            lblMaxPlayerCount.ClientRectangle = new Rectangle(
-                ddMaxPlayerCount.X + ddMaxPlayerCount.Width + GAP, ddMaxPlayerCount.Y,
-                0, UIDesignConstants.BUTTON_HEIGHT
-            );
-
-            var btnResetDefaults = new XNAClientButton(WindowManager);
-            btnResetDefaults.Name = nameof(btnResetDefaults);
-            btnResetDefaults.Text = "Reset Defaults".L10N("Client:Main:ResetDefaults");
-            btnResetDefaults.ClientRectangle = new Rectangle(
-                GAP, ddMaxPlayerCount.Y + UIDesignConstants.BUTTON_HEIGHT + GAP,
-                UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT
-            );
-            btnResetDefaults.LeftClick += BtnResetDefaults_LeftClick;
-
-            var btnSave = new XNAClientButton(WindowManager);
-            btnSave.Name = nameof(btnSave);
-            btnSave.Text = "Save".L10N("Client:Main:ButtonSave");
-            btnSave.ClientRectangle = new Rectangle(
-                GAP, (BOTTOM_PANEL_HEIGHT - UIDesignConstants.BUTTON_HEIGHT) / 2,
-                UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT
-            );
-            btnSave.LeftClick += BtnSave_LeftClick;
-
-            var btnCancel = new XNAClientButton(WindowManager);
-            btnCancel.Name = nameof(btnCancel);
-            btnCancel.Text = "Cancel".L10N("Client:Main:ButtonCancel");
-            btnCancel.ClientRectangle = new Rectangle(
-                Width - GAP - UIDesignConstants.BUTTON_WIDTH_92, (BOTTOM_PANEL_HEIGHT - UIDesignConstants.BUTTON_HEIGHT) / 2,
-                UIDesignConstants.BUTTON_WIDTH_92, UIDesignConstants.BUTTON_HEIGHT
-            );
-            btnCancel.LeftClick += BtnCancel_LeftClick;
-
-            AddChild(scrollPanel);
-
-            scrollPanel.GetContentPanel().AddChild(lblTitle);
-            scrollPanel.GetContentPanel().AddChild(chkBoxFriendsOnly);
-            scrollPanel.GetContentPanel().AddChild(chkBoxHideLockedGames);
-            scrollPanel.GetContentPanel().AddChild(chkBoxHidePasswordedGames);
-            scrollPanel.GetContentPanel().AddChild(chkBoxHideIncompatibleGames);
-            scrollPanel.GetContentPanel().AddChild(lblMaxPlayerCount);
-            scrollPanel.GetContentPanel().AddChild(ddMaxPlayerCount);
-            scrollPanel.GetContentPanel().AddChild(btnResetDefaults);
-
-            bottomPanel.AddChild(btnSave);
-            bottomPanel.AddChild(btnCancel);
-
-            AddChild(bottomPanel);
+            window.FindChild<XNAClientButton>("btnResetDefaults").LeftClick += BtnResetDefaults_LeftClick;
+            window.FindChild<XNAClientButton>("btnSave").LeftClick += BtnSave_LeftClick;
+            window.FindChild<XNAClientButton>("btnCancel").LeftClick += BtnCancel_LeftClick;
         }
 
         private void CreateGameOptionFilters()
         {
             // Note: broadcasted checkboxes are converted to dropdowns so we can have a third - undefined - value.
 
-            if (gameLobby == null)
+            if (GameLobby == null)
                 return;
 
-            var broadcastableCheckboxes = gameLobby.CheckBoxes.Where(cb => cb.BroadcastToLobby && cb.ShowInFilters).ToList();
-            var broadcastableDropdowns = gameLobby.DropDowns.Where(dd => dd.BroadcastToLobby && dd.ShowInFilters).ToList();
+            var broadcastableCheckboxes = GameLobby.CheckBoxes.Where(cb => cb.BroadcastToLobby && cb.ShowInFilters).ToList();
+            var broadcastableDropdowns = GameLobby.DropDowns.Where(dd => dd.BroadcastToLobby && dd.ShowInFilters).ToList();
 
             if (broadcastableCheckboxes.Count == 0 && broadcastableDropdowns.Count == 0)
                 return;
@@ -213,7 +102,7 @@ namespace DTAClient.DXGUI.Multiplayer
             int dropdownWidth = (contentWidth - (GAP * 3)) / 2;
 
             var divider = CreateDivider(currentY, contentWidth);
-            scrollPanel.GetContentPanel().AddChild(divider);
+            contentPanel.AddChild(divider);
             currentY += divider.Height + GAP;
 
             int leftColumnX = GAP;
@@ -297,9 +186,9 @@ namespace DTAClient.DXGUI.Multiplayer
 
                 gameOptionFilterControls.Add(filterControl);
                 if (iconPanel != null)
-                    scrollPanel.GetContentPanel().AddChild(iconPanel);
-                scrollPanel.GetContentPanel().AddChild(dropdown);
-                scrollPanel.GetContentPanel().AddChild(label);
+                    contentPanel.AddChild(iconPanel);
+                contentPanel.AddChild(dropdown);
+                contentPanel.AddChild(label);
 
                 filterIndex++;
             }
@@ -372,9 +261,9 @@ namespace DTAClient.DXGUI.Multiplayer
 
                 gameOptionFilterControls.Add(filterControl);
                 if (iconPanel != null)
-                    scrollPanel.GetContentPanel().AddChild(iconPanel);
-                scrollPanel.GetContentPanel().AddChild(dropdown);
-                scrollPanel.GetContentPanel().AddChild(label);
+                    contentPanel.AddChild(iconPanel);
+                contentPanel.AddChild(dropdown);
+                contentPanel.AddChild(label);
 
                 filterIndex++;
             }
@@ -385,11 +274,11 @@ namespace DTAClient.DXGUI.Multiplayer
                 currentY += numRows * maxItemHeight;
 
                 var secondDivider = CreateDivider(currentY, contentWidth);
-                scrollPanel.GetContentPanel().AddChild(secondDivider);
+                contentPanel.AddChild(secondDivider);
 
                 currentY += secondDivider.Height + GAP;
 
-                var btnResetDefaults = scrollPanel.GetContentPanel().Children.FirstOrDefault(c => c.Name == "btnResetDefaults") as XNAClientButton;
+                var btnResetDefaults = contentPanel.Children.FirstOrDefault(c => c.Name == "btnResetDefaults") as XNAClientButton;
                 if (btnResetDefaults != null)
                 {
                     btnResetDefaults.ClientRectangle = new Rectangle(
@@ -517,9 +406,8 @@ namespace DTAClient.DXGUI.Multiplayer
         }
         private void UpdateScrollContentHeight()
         {
-            var content = scrollPanel.GetContentPanel();
-            int bottom = content.Children.Max(c => c.Bottom);
-            content.Height = bottom + GAP;
+            int bottom = contentPanel.Children.Max(c => c.Bottom);
+            contentPanel.Height = bottom + GAP;
         }
 
         private XNAPanel CreateDivider(int y, int width, int height = 1)

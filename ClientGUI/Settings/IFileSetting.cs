@@ -1,4 +1,6 @@
-﻿namespace ClientGUI.Settings
+﻿using Rampastring.Tools;
+
+namespace ClientGUI.Settings
 {
     interface IFileSetting : IUserSetting
     {
@@ -12,6 +14,9 @@
         /// if the current value becomes unavailable.
         /// </summary>
         bool ResetUnavailableValue { get; }
+
+        /// <summary>Parses the files that the setting switches between.</summary>
+        void ParseFiles(IniSection section);
 
         /// <summary>
         /// Refreshes the setting to account for possible

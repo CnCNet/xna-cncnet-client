@@ -2,10 +2,10 @@
 using ClientCore.Launch;
 using ClientGUI.Settings;
 using Microsoft.Xna.Framework;
-using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ClientGUI
 {
@@ -14,28 +14,42 @@ namespace ClientGUI
     /// Handles custom game-specific panel options
     /// defined in INI files.
     /// </summary>
-    public abstract class XNAOptionsPanel : XNAWindowBase
+    public abstract class XNAOptionsPanel : XNAPanel
     {
         public XNAOptionsPanel(WindowManager windowManager, 
             UserINISettings iniSettings) : base(windowManager)
         {
             IniSettings = iniSettings;
+            BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 2, 2);
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
         }
 
         private readonly List<IUserSetting> userSettings = new List<IUserSetting>();
 
+        private INItializableWindow ParentWindow => (INItializableWindow)Parent;
+
         public override void Initialize()
         {
-            ClientRectangle = new Rectangle(12, 47,
-                Parent.Width - 24,
-                Parent.Height - 94);
-            BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 2, 2);
-            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-
             base.Initialize();
+
+            userSettings.AddRange(FindUserSettings(Children));
+
+            foreach (SettingCheckBoxBase checkBox in userSettings.OfType<SettingCheckBoxBase>())
+            {
+                if (checkBox.ParentCheckBoxName != null)
+                    checkBox.FindParentCheckBox();
+            }
 
             GameSessionManager.GameExited += GameProcessExited_Callback;
         }
+
+        private static IEnumerable<IUserSetting> FindUserSettings(IEnumerable<XNAControl> controls)
+            => controls.SelectMany(control => control is IUserSetting setting ? [setting] : FindUserSettings(control.Children));
+
+        protected T FindChild<T>(string childName) where T : XNAControl
+            => ParentWindow.FindChild<T>(childName);
+
+        protected void ReadINIForControl(XNAControl control) => ParentWindow.ReadINIForControl(control);
 
         private void GameProcessExited_Callback()
         {
@@ -51,25 +65,6 @@ namespace ClientGUI
 
                 setting.Save();
             }
-        }
-
-        /// <summary>
-        /// Parses user-defined game options from an INI file.
-        /// </summary>
-        /// <param name="iniFile">The INI file.</param>
-        public void ParseUserOptions(IniFile iniFile)
-        {
-            GetAttributes(iniFile);
-            ParseExtraControls(iniFile, Name + "ExtraControls");
-            ReadChildControlAttributes(iniFile);
-        }
-
-        public override void AddChild(XNAControl child)
-        {
-            base.AddChild(child);
-
-            if (child is IUserSetting setting)
-                userSettings.Add(setting);
         }
 
         protected UserINISettings IniSettings { get; private set; }

@@ -9,15 +9,12 @@ using System.Text;
 using ClientCore;
 using ClientCore.Extensions;
 using ClientCore.Launch;
-using ClientCore.Launch.Spawner;
 using ClientCore.PlatformShim;
 
 using ClientGUI;
 
 using DTAClient.Domain;
 using DTAClient.DXGUI.Campaign;
-
-using Microsoft.Xna.Framework;
 
 using Rampastring.Tools;
 using Rampastring.XNAUI;
@@ -30,18 +27,7 @@ namespace DTAClient.DXGUI.Generic.LoadGamePanels;
 /// </summary>
 public class ReplaysPanel : XNAPanel
 {
-    private const int LIST_HEIGHT = 240;
-    private const int DETAILS_HEIGHT = 100;
-    private const int ROW_SPACING = 24;
-    private const int CHECK_BOX_HEIGHT = 20;
-
-    private const int DROPDOWN_WIDTH = 190;
-    private const int DROPDOWN_HEIGHT = 21;
-    private const int CHECK_BOX_WIDTH = 230;
-    private const int COLUMN_LABEL_GAP = 8;
-    private const int COLUMN_GAP = 40;
-
-    private const int FIXED_COLUMNS_WIDTH = 320;
+    public const string REPLAY_LIST_NAME = nameof(lbReplayList);
 
     /// <summary>
     /// Frame counts offered for the spawner's seek checkpoint interval. A lower option seeks more
@@ -110,18 +96,9 @@ public class ReplaysPanel : XNAPanel
 
     public override void Initialize()
     {
-        Name = nameof(ReplaysPanel);
-        DrawBorders = false;
+        base.Initialize();
 
-        lbReplayList = new XNAMultiColumnListBox(WindowManager);
-        lbReplayList.Name = nameof(lbReplayList);
-        lbReplayList.ClientRectangle = new Rectangle(0, 0, Width, LIST_HEIGHT);
-        lbReplayList.AddColumn("REPLAY".L10N("Client:Main:ReplayNameColumnHeader"), Width - FIXED_COLUMNS_WIDTH);
-        lbReplayList.AddColumn("DATE / TIME".L10N("Client:Main:ReplayDateTimeColumnHeader"), 140);
-        lbReplayList.AddColumn("LENGTH".L10N("Client:Main:ReplayLengthColumnHeader"), 70);
-        lbReplayList.AddColumn("PLAYERS".L10N("Client:Main:ReplayPlayersColumnHeader"), 110);
-        lbReplayList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-        lbReplayList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
+        lbReplayList = FindChild<XNAMultiColumnListBox>(nameof(lbReplayList));
         lbReplayList.SelectedIndexChanged += LbReplayList_SelectedIndexChanged;
         lbReplayList.RightClick += LbReplayList_RightClick;
         lbReplayList.AllowKeyboardInput = true;
@@ -132,129 +109,46 @@ public class ReplaysPanel : XNAPanel
         replayContextMenu.AddItem("Show in folder".L10N("Client:Main:ReplayShowInFolder"),
             selectAction: OpenFolder);
 
-        tbDetails = new XNATextBlock(WindowManager);
-        tbDetails.Name = nameof(tbDetails);
-        tbDetails.ClientRectangle = new Rectangle(0, lbReplayList.Bottom + 6, Width, DETAILS_HEIGHT);
-        tbDetails.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-        tbDetails.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
+        AddChild(replayContextMenu);
 
-        var lblPlayback = new XNALabel(WindowManager);
-        lblPlayback.Name = nameof(lblPlayback);
-        lblPlayback.ClientRectangle = new Rectangle(0, tbDetails.Bottom + 10, 0, 0);
-        lblPlayback.Text = "Playback:".L10N("Client:Main:ReplayPlaybackSettings");
+        tbDetails = FindChild<XNATextBlock>(nameof(tbDetails));
 
-        // Shares the playback label's row, right-aligned, because the details box is already full.
-        lblReleases = new XNALinkLabel(WindowManager);
-        lblReleases.Name = nameof(lblReleases);
-        lblReleases.ClientRectangle = new Rectangle(0, lblPlayback.Y, 0, 0);
+        lblReleases = FindChild<XNALinkLabel>(nameof(lblReleases));
         lblReleases.LeftClick += (_, _) => ProcessLauncher.StartShellProcess(ClientConfiguration.Instance.ReleasesURL);
-        lblReleases.Disable();
 
-        int firstRowY = lblPlayback.Bottom + 8;
-
-        // Three dropdown labels of different lengths share one left column, so the dropdowns
-        // themselves line up: every label starts at X 0, every dropdown starts past the widest one.
-        var lblWatchAs = new XNALabel(WindowManager);
-        lblWatchAs.Name = nameof(lblWatchAs);
-        lblWatchAs.Text = "Watch as:".L10N("Client:Main:ReplayWatchAs");
-
-        var lblGameSpeed = new XNALabel(WindowManager);
-        lblGameSpeed.Name = nameof(lblGameSpeed);
-        lblGameSpeed.Text = "Speed:".L10N("Client:Main:ReplayPlaybackSpeed");
-
-        var lblSeekCheckpoints = new XNALabel(WindowManager);
-        lblSeekCheckpoints.Name = nameof(lblSeekCheckpoints);
-        lblSeekCheckpoints.Text = "Seek checkpoints:".L10N("Client:Main:ReplaySeekCheckpoints");
-
-        int dropDownLabelWidth = new[] { lblWatchAs.Width, lblGameSpeed.Width, lblSeekCheckpoints.Width }.Max();
-        int dropDownX = dropDownLabelWidth + COLUMN_LABEL_GAP;
-        int checkBoxX = dropDownX + DROPDOWN_WIDTH + COLUMN_GAP;
-
-        int watchAsRowY = firstRowY;
-        int gameSpeedRowY = watchAsRowY + ROW_SPACING;
-        int seekCheckpointsRowY = gameSpeedRowY + ROW_SPACING;
-
-        lblWatchAs.ClientRectangle = new Rectangle(0, watchAsRowY + 3, lblWatchAs.Width, lblWatchAs.Height);
-        lblGameSpeed.ClientRectangle = new Rectangle(0, gameSpeedRowY + 3, lblGameSpeed.Width, lblGameSpeed.Height);
-        lblSeekCheckpoints.ClientRectangle = new Rectangle(0, seekCheckpointsRowY + 3,
-            lblSeekCheckpoints.Width, lblSeekCheckpoints.Height);
-
-        ddWatchAs = new XNAClientDropDown(WindowManager);
-        ddWatchAs.Name = nameof(ddWatchAs);
-        ddWatchAs.ClientRectangle = new Rectangle(dropDownX, watchAsRowY, DROPDOWN_WIDTH, DROPDOWN_HEIGHT);
-        ddWatchAs.ToolTipText = ("Whose eyes you watch through: as a spectator who can see the whole map, " +
-            "or as one of the players, seeing only what they saw.")
-            .L10N("Client:Main:ReplayWatchAsTooltip");
+        ddWatchAs = FindChild<XNAClientDropDown>(nameof(ddWatchAs));
         ddWatchAs.SelectedIndexChanged += DdWatchAs_SelectedIndexChanged;
 
-        ddGameSpeed = new XNAClientDropDown(WindowManager);
-        ddGameSpeed.Name = nameof(ddGameSpeed);
-        ddGameSpeed.ClientRectangle = new Rectangle(dropDownX, gameSpeedRowY, DROPDOWN_WIDTH, DROPDOWN_HEIGHT);
-        ddGameSpeed.ToolTipText = ("How fast the replay is played back.").L10N("Client:Main:ReplayPlaybackSpeedTooltip");
+        ddGameSpeed = FindChild<XNAClientDropDown>(nameof(ddGameSpeed));
         PopulateGameSpeedDropDown();
 
-        ddSeekCheckpoints = new XNAClientDropDown(WindowManager);
-        ddSeekCheckpoints.Name = nameof(ddSeekCheckpoints);
-        ddSeekCheckpoints.ClientRectangle = new Rectangle(dropDownX, seekCheckpointsRowY, DROPDOWN_WIDTH, DROPDOWN_HEIGHT);
-        ddSeekCheckpoints.ToolTipText =
-            "For faster seeking, a lower option is better.".L10N("Client:Main:ReplaySeekCheckpointsTooltip");
+        ddSeekCheckpoints = FindChild<XNAClientDropDown>(nameof(ddSeekCheckpoints));
         PopulateSeekCheckpointsDropDown();
 
-        // The checkboxes form their own column to the right of the dropdowns.
-        chkShroudEnabled = CreateCheckBox(nameof(chkShroudEnabled), checkBoxX, watchAsRowY, CHECK_BOX_WIDTH,
-            "Shroud enabled".L10N("Client:Main:ReplayShroudEnabled"),
-            "Hides the map outside of what the watched player could see."
-                .L10N("Client:Main:ReplayShroudEnabledTooltip"),
-            UserINISettings.Instance.ReplayPlaybackShroudEnabled);
-
-        chkFollowRecordedCamera = CreateCheckBox(nameof(chkFollowRecordedCamera), checkBoxX, gameSpeedRowY, CHECK_BOX_WIDTH,
-            "Follow recorded camera".L10N("Client:Main:ReplayFollowRecordedCamera"),
-            "Keeps the camera on the recorded view instead of letting you move it yourself."
-                .L10N("Client:Main:ReplayFollowRecordedCameraTooltip"),
-            UserINISettings.Instance.ReplayPlaybackFollowCamera);
-
-        chkShowSelections = CreateCheckBox(nameof(chkShowSelections), checkBoxX, seekCheckpointsRowY, CHECK_BOX_WIDTH,
-            "Show recorded selections".L10N("Client:Main:ReplayShowSelections"),
-            "Highlights the units the watched player had selected."
-                .L10N("Client:Main:ReplayShowSelectionsTooltip"),
-            UserINISettings.Instance.ReplayPlaybackShowSelections);
-
-        int chatAndBeaconsRowY = seekCheckpointsRowY + ROW_SPACING;
-
-        chkShowChatAndBeacons = CreateCheckBox(nameof(chkShowChatAndBeacons), checkBoxX, chatAndBeaconsRowY, CHECK_BOX_WIDTH,
-            "Show chat and beacons".L10N("Client:Main:ReplayShowChatAndBeacons"),
-            "Replays chat messages, beacons and taunts.".L10N("Client:Main:ReplayShowChatAndBeaconsTooltip"),
-            UserINISettings.Instance.ReplayPlaybackShowChatAndBeacons);
-
-        AddChild(lbReplayList);
-        AddChild(replayContextMenu);
-        AddChild(tbDetails);
-        AddChild(lblPlayback);
-        AddChild(lblReleases);
-        AddChild(lblWatchAs);
-        AddChild(ddWatchAs);
-        AddChild(lblGameSpeed);
-        AddChild(ddGameSpeed);
-        AddChild(lblSeekCheckpoints);
-        AddChild(ddSeekCheckpoints);
-        AddChild(chkShroudEnabled);
-        AddChild(chkFollowRecordedCamera);
-        AddChild(chkShowSelections);
-        AddChild(chkShowChatAndBeacons);
-
-        base.Initialize();
+        chkShroudEnabled = FindCheckBox(nameof(chkShroudEnabled), UserINISettings.Instance.ReplayPlaybackShroudEnabled);
+        chkFollowRecordedCamera = FindCheckBox(nameof(chkFollowRecordedCamera), UserINISettings.Instance.ReplayPlaybackFollowCamera);
+        chkShowSelections = FindCheckBox(nameof(chkShowSelections), UserINISettings.Instance.ReplayPlaybackShowSelections);
+        chkShowChatAndBeacons = FindCheckBox(nameof(chkShowChatAndBeacons), UserINISettings.Instance.ReplayPlaybackShowChatAndBeacons);
     }
 
-    private XNAClientCheckBox CreateCheckBox(string name, int x, int y, int width, string text,
-        string toolTip, bool isChecked)
+    // The columns have to exist before the attributes of the list are read
+    public static void AddReplayListColumns(XNAMultiColumnListBox replayList)
     {
-        var checkBox = new XNAClientCheckBox(WindowManager);
-        checkBox.Name = name;
-        checkBox.ClientRectangle = new Rectangle(x, y, width, CHECK_BOX_HEIGHT);
-        checkBox.Text = text;
-        checkBox.ToolTipText = toolTip;
+        replayList.AddColumn("REPLAY".L10N("Client:Main:ReplayNameColumnHeader"), 356);
+        replayList.AddColumn("DATE / TIME".L10N("Client:Main:ReplayDateTimeColumnHeader"), 140);
+        replayList.AddColumn("LENGTH".L10N("Client:Main:ReplayLengthColumnHeader"), 70);
+        replayList.AddColumn("PLAYERS".L10N("Client:Main:ReplayPlayersColumnHeader"), 110);
+    }
+
+    private T FindChild<T>(string name) where T : XNAControl
+        => ((INItializableWindow)Parent).FindChild<T>(name);
+
+    private XNAClientCheckBox FindCheckBox(string name, bool isChecked)
+    {
+        XNAClientCheckBox checkBox = FindChild<XNAClientCheckBox>(name);
         checkBox.Checked = isChecked;
         checkBox.CheckedChanged += PlaybackSetting_Changed;
+
         return checkBox;
     }
 

@@ -47,6 +47,11 @@ Building without IDE
 
 To build the client without Visual Studio you should install the .NET 8.0 SDK, PowerShell 7.0 and run `Script\Build.bat`. Compiled result will be placed to `Compiled` folder in the root of the repository.
 
+Resources of Debug builds
+-------------------------
+
+A Debug build only copies the example resources to the output folder if it has none yet. If the client stops because a window requires a control, delete the `Resources` folder of the output, or run the migration tool on the output folder.
+
 Building with Visual Studio
 ---------------------------
 

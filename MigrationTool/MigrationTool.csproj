@@ -9,6 +9,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Layouts\**\*.ini" />
     <EmbeddedResource Include="Pictures\**\*.png" />
   </ItemGroup>
   <ItemGroup>

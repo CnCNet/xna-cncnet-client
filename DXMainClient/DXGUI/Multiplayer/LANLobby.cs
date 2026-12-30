@@ -35,7 +35,7 @@ using Rectangle = Microsoft.Xna.Framework.Rectangle;
 
 namespace DTAClient.DXGUI.Multiplayer
 {
-    class LANLobby : XNAWindow
+    class LANLobby : INItializableWindow
     {
         private const double ALIVE_MESSAGE_INTERVAL = 5.0;
         private const double INACTIVITY_REMOVE_TIME = 10.0;
@@ -61,13 +61,7 @@ namespace DTAClient.DXGUI.Multiplayer
 
         private Random random;
 
-        XNAClientButton btnMainMenu;
-        XNAClientButton btnNewGame;
-        XNAClientButton btnJoinGame;
-
         XNAChatTextBox tbChatInput;
-
-        XNALabel lblColor;
 
         XNAClientDropDown ddColor;
 
@@ -117,6 +111,7 @@ namespace DTAClient.DXGUI.Multiplayer
         {
             Name = "LANLobby";
             BackgroundTexture = AssetLoader.LoadTexture("cncnetlobbybg.png");
+            PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.TILED;
             ClientRectangle = new Rectangle(0, 0, WindowManager.RenderResolutionX - 64,
                 WindowManager.RenderResolutionY - 64);
 
@@ -124,75 +119,24 @@ namespace DTAClient.DXGUI.Multiplayer
             localGameIndex = gameCollection.GameList.FindIndex(
                 g => g.InternalName.ToUpper() == localGame.ToUpper());
 
-            btnNewGame = new XNAClientButton(WindowManager);
-            btnNewGame.Name = "btnNewGame";
-            btnNewGame.ClientRectangle = new Rectangle(12, Height - 35, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnNewGame.Text = "Create Game".L10N("Client:Main:CreateGame");
-            btnNewGame.LeftClick += BtnNewGame_LeftClick;
+            base.Initialize();
 
-            btnJoinGame = new XNAClientButton(WindowManager);
-            btnJoinGame.Name = "btnJoinGame";
-            btnJoinGame.ClientRectangle = new Rectangle(btnNewGame.Right + 12,
-                btnNewGame.Y, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnJoinGame.Text = "Join Game".L10N("Client:Main:JoinGame");
-            btnJoinGame.LeftClick += BtnJoinGame_LeftClick;
+            FindChild<XNAClientButton>("btnNewGame").LeftClick += BtnNewGame_LeftClick;
+            FindChild<XNAClientButton>("btnJoinGame").LeftClick += BtnJoinGame_LeftClick;
+            FindChild<XNAClientButton>("btnMainMenu").LeftClick += BtnMainMenu_LeftClick;
 
-            btnMainMenu = new XNAClientButton(WindowManager);
-            btnMainMenu.Name = "btnMainMenu";
-            btnMainMenu.ClientRectangle = new Rectangle(Width - 145,
-                btnNewGame.Y, UIDesignConstants.BUTTON_WIDTH_133, UIDesignConstants.BUTTON_HEIGHT);
-            btnMainMenu.Text = "Main Menu".L10N("Client:Main:MainMenu");
-            btnMainMenu.LeftClick += BtnMainMenu_LeftClick;
-
-            lbGameList = new GameListBox(WindowManager, mapLoader, localGame);
-            lbGameList.Name = "lbGameList";
-            lbGameList.ClientRectangle = new Rectangle(btnNewGame.X,
-                41, btnJoinGame.Right - btnNewGame.X,
-                btnNewGame.Y - 53);
+            lbGameList = FindChild<GameListBox>(nameof(lbGameList));
             lbGameList.GameLifetime = 15.0; // Smaller lifetime in LAN
-            lbGameList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbGameList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
             lbGameList.DoubleLeftClick += LbGameList_DoubleLeftClick;
-            lbGameList.AllowMultiLineItems = false;
 
-            var lbPlayerList = new XNAListBox(WindowManager);
-            lbPlayerList.Name = "lbPlayerList";
-            lbPlayerList.ClientRectangle = new Rectangle(Width - 202,
-                lbGameList.Y, 190,
-                lbGameList.Height);
-            lbPlayerList.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbPlayerList.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbPlayerList.LineHeight = 16;
+            ReadINIForControl(FindChild<GameInformationPanel>("panelGameInformation"));
 
-            lbChatMessages = new ChatListBox(WindowManager);
-            lbChatMessages.Name = "lbChatMessages";
-            lbChatMessages.ClientRectangle = new Rectangle(lbGameList.Right + 12,
-                lbGameList.Y,
-                lbPlayerList.X - lbGameList.Right - 24,
-                lbGameList.Height);
-            lbChatMessages.PanelBackgroundDrawMode = PanelBackgroundImageDrawMode.STRETCHED;
-            lbChatMessages.BackgroundTexture = AssetLoader.CreateTexture(new Color(0, 0, 0, 128), 1, 1);
-            lbChatMessages.LineHeight = 16;
+            lbChatMessages = FindChild<ChatListBox>(nameof(lbChatMessages));
 
-            tbChatInput = new XNAChatTextBox(WindowManager);
-            tbChatInput.Name = "tbChatInput";
-            tbChatInput.ClientRectangle = new Rectangle(lbChatMessages.X,
-                btnNewGame.Y, lbChatMessages.Width,
-                btnNewGame.Height);
-            tbChatInput.Suggestion = "Type here to chat...".L10N("Client:Main:ChatHere");
-            tbChatInput.MaximumTextLength = 200;
+            tbChatInput = FindChild<XNAChatTextBox>(nameof(tbChatInput));
             tbChatInput.EnterPressed += TbChatInput_EnterPressed;
 
-            lblColor = new XNALabel(WindowManager);
-            lblColor.Name = "lblColor";
-            lblColor.ClientRectangle = new Rectangle(lbChatMessages.X, 14, 0, 0);
-            lblColor.FontIndex = 1;
-            lblColor.Text = "YOUR COLOR:".L10N("Client:Main:YourColor");
-
-            ddColor = new XNAClientDropDown(WindowManager);
-            ddColor.Name = "ddColor";
-            ddColor.ClientRectangle = new Rectangle(lblColor.X + 95, 12,
-                150, 21);
+            ddColor = FindChild<XNAClientDropDown>(nameof(ddColor));
 
             chatColors = new LANColor[]
             {
@@ -218,28 +162,19 @@ namespace DTAClient.DXGUI.Multiplayer
                 ddColor.AddItem(color.Name, color.XNAColor);
             }
 
-            AddChild(btnNewGame);
-            AddChild(btnJoinGame);
-            AddChild(btnMainMenu);
-
-            AddChild(lbPlayerList);
-            AddChild(lbChatMessages);
-            AddChild(lbGameList);
-            AddChild(tbChatInput);
-            AddChild(lblColor);
-            AddChild(ddColor);
+            CenterOnParent();
 
             gameCreationWindow = new LANGameCreationWindow(WindowManager);
             var gameCreationPanel = new DarkeningPanel(WindowManager);
             AddChild(gameCreationPanel);
             gameCreationPanel.AddChild(gameCreationWindow);
             gameCreationWindow.Disable();
+            ReadINIForControl(gameCreationWindow);
 
             gameCreationWindow.NewGame += GameCreationWindow_NewGame;
             gameCreationWindow.LoadGame += GameCreationWindow_LoadGame;
 
-            // Initialize player manager after lbPlayerList is created
-            playerManager = new LANPlayerManager(lbPlayerList);
+            playerManager = new LANPlayerManager(FindChild<XNAListBox>("lbPlayerList"));
 
             // Initialize message deduplicator with a random seed
             messageDeduplicator = new LANMessageDeduplicator(random.Next(), MESSAGE_ID_EXPIRATION_SECONDS);
@@ -257,11 +192,6 @@ namespace DTAClient.DXGUI.Multiplayer
             unknownGameIcon = AssetLoader.TextureFromImage(Image.Load(unknownIconStream));
 
             sndGameCreated = new EnhancedSoundEffect("gamecreated.wav");
-
-            base.Initialize();
-
-            CenterOnParent();
-            gameCreationPanel.SetPositionAndSize();
 
             lanGameLobby = new LANGameLobby(WindowManager, "MultiplayerGameLobby",
                 null, chatColors, mapLoader, discordHandler, pmWindow, random);
@@ -288,6 +218,12 @@ namespace DTAClient.DXGUI.Multiplayer
             lanGameLoadingLobby.GameLeft += LanGameLoadingLobby_GameLeft;
 
             WindowManager.GameClosing += WindowManager_GameClosing;
+        }
+
+        protected override void SetUpChildControl(XNAControl child)
+        {
+            if (child.Name == nameof(tbChatInput))
+                ((XNAChatTextBox)child).Suggestion = "Type here to chat...".L10N("Client:Main:ChatHere");
         }
 
         private void LanGameLoadingLobby_GameLeft(object sender, EventArgs e)

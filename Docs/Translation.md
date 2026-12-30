@@ -73,7 +73,8 @@ INI:HotkeyCategories:Interface=Интерфейс  ; Interface
 INI:Hotkeys:AllToCheer:Description=Приказать вашей пехоте ликовать.  ; Make all of your infantry units cheer.
 INI:Hotkeys:AllToCheer:UIName=Ликовать  ; Cheer
 INI:Controls:CheaterScreen:lblCheater:Text=Обнаружены изменения!  ; Modifications Detected!
-Client:DTAConfig:ForceUpdate=Принудительное обновление  ; Force Update
+Client:Main:ChatHere=Чат...  ; Type here to chat...
+INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Text=Принудительное обновление  ; Force Update
 INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Location=320,213
 INI:Controls:UpdaterOptionsPanel:btnForceUpdate:Size=220,23
 ```
@@ -160,10 +161,11 @@ This will make the `translation.mix` file from current translation folder (say, 
 
 0. In the mod's settings INI file (for example: `SUN.INI`, `RA2MD.INI`) append `GenerateTranslationStub=true` in `[Options]` section. This will make the client generate a `Translation.ini` file in `Client` folder with all (almost; read caveat below) translatable text values, sorted alphabetically by key. Values with no translations will be commented out; if some translation was already loaded - then the present values and metadata will be carried over to the stub ini.
    - You can also specify `GenerateOnlyNewValuesInTranslationStub=true` in the same place to only output missing values instead of everything in the translation stub, which may be more convenient depending on your workflow.
+   - The texts of windows that the client only creates to show them (message boxes, the privacy notification and game invitations) are only included if they were shown. Otherwise, add their keys by hand, for example `INI:Controls:MessageBox:btnOK:Text`. The keys are named after the controls in `MessageBox.ini`, `PrivacyNotification.ini` and `ChoiceNotificationBox.ini`.
    - You can also specify `TranslationStubNotificationLevel=2` in the same place to include additional non-text translatable values in the generated stub. Supported levels are `1` (default values only) and `2` (verbose, includes additional values).
 1. Create a folder in `Resources/Translations` that uses the desired language code as name (see above) and place `Translation.ini` from `Client` folder there, and start translating the strings and uncommenting the translated ones.
    - Hardcoded strings are shared between same client binaries and are independent of mods, so you could reuse all the strings with `Client` prefix that you or someone else made for the language you're translating the client to. Or use `[INISystem]->BasedOn=  ; INI name` in the main `Translation.ini` to include a separate file (for instance, `ClientTranslation.ini`) with all the `Client`-prefixed strings placed in the same section.
-   - **Caveat:** hardcoded control size/position values are not read from the translation file at all; ask the mod author to specify the size/position values using INI definitions for that control, so that they can be adjusted through the translation system.
+   - **Caveat:** size/position values are only read from the translation file if the INI file of the window sets them; ask the mod author to specify the size/position values using INI definitions for controls that don't have them, so that they can be adjusted through the translation system.
    - To speed up the workflow it's advised to use an editor with multi-selection, like [Visual Studio Code](https://code.visualstudio.com), so that you can select values in batches. Select the `=` on the first untranslated line, press `Ctrl+D` as many times as needed to select the remaining `=` on untranslated lines, press `→`, then `Shift+End`. That will select all untranslated values for the lines you marked, so copy them and go to [DeepL](https://www.deepl.com) (recommended) or any other translator, paste the text, correct the translation, copy it back and paste in the same position. VSCode automatically splits the lines back so you don't need to input them one by one.
      - DeepL also adds it's "translated with" line too, so you might need to paste the text in some intermediate file/window/tab, remove that line, and copy it again.
 2. For every translated asset, including theme-specific ones, you must replicate the exact path relative to the `Resources` folder for the original asset in your translation folder. The assets should also be named the same as the original ones. They will automatically override the non-translated ones.
