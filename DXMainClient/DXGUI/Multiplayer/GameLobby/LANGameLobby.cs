@@ -151,6 +151,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             leaving = false;
             sessionId++;
+            timeSinceGameBroadcast = TimeSpan.Zero;
             Refresh(isHost);
 
             this.hostEndPoint = hostEndPoint;
@@ -883,6 +884,9 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         private void BroadcastGame()
         {
+            if (Players.Count == 0)
+                return;
+
             var sb = new ExtendedStringBuilder("GAME ", true);
             sb.Separator = ProgramConstants.LAN_DATA_SEPARATOR;
             sb.Append(ProgramConstants.LAN_PROTOCOL_REVISION);
