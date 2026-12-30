@@ -47,6 +47,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         private const string MAP_SHARING_DISABLED_MESSAGE = "MAPSDISABLED";
         private const string CHEAT_DETECTED_MESSAGE = "CD";
         private const string DICE_ROLL_MESSAGE = "DR";
+        private const string LAUNCH_COUNTDOWN_MESSAGE = "COUNTDOWN";
+        private const string LAUNCH_CANCEL_MESSAGE = "STOPCOUNTDOWN";
 
         public CnCNetGameLobby(
             WindowManager windowManager,
@@ -91,6 +93,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 new NotificationHandler("LCKGME", HandleNotification, LockGameNotification),
                 new IntNotificationHandler("NVRFY", HandleIntNotification, NotVerifiedNotification),
                 new IntNotificationHandler("INGM", HandleIntNotification, StillInGameNotification),
+                new NotificationHandler(LAUNCH_COUNTDOWN_MESSAGE, HandleNotification, StartLaunchCountdown),
+                new IntNotificationHandler(LAUNCH_CANCEL_MESSAGE, HandleIntNotification, HandleLaunchCancellation),
                 new StringCommandHandler(MAP_SHARING_UPLOAD_REQUEST, HandleMapUploadRequest),
                 new StringCommandHandler(MAP_SHARING_FAIL_MESSAGE, HandleMapTransferFailMessage),
                 new StringCommandHandler(MAP_SHARING_DOWNLOAD_REQUEST, HandleMapDownloadRequest),
@@ -1166,6 +1170,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             _linkFailures.Remove(playerName);
 
             Players.Remove(pInfo);
+            CancelPendingLaunch(LaunchCancelReason.PlayerLeft);
             CopyPlayerDataToUI();
 
             if (IsHost)
@@ -1239,15 +1244,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
             }
         }
 
-        /// <summary>
-        /// Starts the game for the game host.
-        /// </summary>
-        protected override void HostLaunchGame()
+        protected override bool ValidateGameLaunch()
         {
+            if (!base.ValidateGameLaunch())
+                return false;
+
             if (_negotiator.LaunchConnectivityCheckInProgress)
             {
                 AddNotice("Still verifying player connections...".L10N("Client:Main:VerifyingConnectionsWait"), Color.Yellow);
-                return;
+                return false;
             }
 
             if (_tunnelMode == TunnelMode.V3Dynamic && !_negotiator.AreAllNegotiationsSuccessful())
@@ -1267,7 +1272,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                         UpdateNegotiationUI();
                     }
 
-                    return;
+                    return false;
                 }
 
                 if (incomplete > 0)
@@ -1276,10 +1281,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     AddNotice("Waiting for negotiations between:".L10N("Client:Main:WaitingForNegotiations"), Color.Yellow);
                     foreach (var (p1, p2, status) in incompleteNegotiations)
                         AddNotice($"  {p1} <-> {p2} ({status.GetDescription()})", Color.Yellow);
-                    return;
+                    return false;
                 }
             }
 
+            return true;
+        }
+
+        /// <summary>
+        /// Starts the game for the game host.
+        /// </summary>
+        protected override void HostLaunchGame()
+        {
             if (Players.Count > 1)
             {
                 // with V2 tunnels we get our ids from the tunnel server
@@ -1296,6 +1309,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                             "the CnCNet tunnel server.\nTry picking a different tunnel server:").L10N("Client:Main:ConnectTunnelError1"));
                         AddNotice(("An error occured while contacting the specified CnCNet " +
                             "tunnel server. Please try using a different tunnel server").L10N("Client:Main:ConnectTunnelError2") + " ", ERROR_MESSAGE_COLOR);
+                        FailLaunch();
+
                         return;
                     }
 
@@ -1304,6 +1319,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 else if (!_negotiator.TryReserveGamePort())
                 {
                     AddNotice("Could not reserve a local port for the game tunnel bridge. Try again or restart the client.".L10N("Client:Main:GamePortReserveFailed"), ERROR_MESSAGE_COLOR);
+                    FailLaunch();
+
                     return;
                 }
                 else if (_tunnelMode == TunnelMode.V3Dynamic)
@@ -1312,7 +1329,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     // IRC — IRC can take minutes to notice a dead connection, and a start
                     // command sent to a player who never receives it strands the rest at the
                     // loading screen. Launch continues from FinishV3DynamicLaunch.
-                    _negotiator.BeginLaunchConnectivityCheck(FinishV3DynamicLaunch, OnLaunchPreparationAborted);
+                    _negotiator.BeginLaunchConnectivityCheck(FinishV3DynamicLaunch, FailLaunch);
                     return;
                 }
                 else if (tunnelHandler.CurrentTunnel?.Version == 3)
@@ -1332,10 +1349,21 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
         /// </summary>
         private void FinishV3DynamicLaunch()
         {
+            if (!RevalidateGameLaunch())
+                return;
+
             SendStartV3ToPlayers();
             cncnetUserData.AddRecentPlayers(Players.Select(p => p.Name), channel.UIName);
             StartGameOrShowError();
         }
+
+        // These messages skip the send queue, because its delay would make the countdowns of
+        // the other players lag behind the countdown of the host.
+        protected override void BroadcastLaunchCountdown() =>
+            channel.SendCTCPMessage(LAUNCH_COUNTDOWN_MESSAGE, QueuedMessageType.INSTANT_MESSAGE, 0);
+
+        protected override void BroadcastLaunchCancellation(LaunchCancelReason reason) =>
+            channel.SendCTCPMessage($"{LAUNCH_CANCEL_MESSAGE} {(int)reason}", QueuedMessageType.INSTANT_MESSAGE, 0);
 
         private void SendStartV2ToPlayers(List<int> playerPorts)
         {
@@ -1494,13 +1522,18 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
         protected override void RequestReadyStatus()
         {
+            // The host needs this before the launch, so it skips the send queue during the countdown.
+            QueuedMessageType messageType = IsLaunchCountdownActive
+                ? QueuedMessageType.INSTANT_MESSAGE
+                : QueuedMessageType.GAME_PLAYERS_READY_STATUS_MESSAGE;
+
             if (Map == null || GameMode == null)
             {
                 AddNotice(("The game host needs to select a different map or " +
                     "you will be unable to participate in the match.").L10N("Client:Main:HostMustReplaceMap"));
 
-                if (chkAutoReady.Checked)
-                    channel.SendCTCPMessage("R 0", QueuedMessageType.GAME_PLAYERS_READY_STATUS_MESSAGE, 5);
+                if (chkAutoReady.Checked || IsLaunchCountdownActive)
+                    channel.SendCTCPMessage("R 0", messageType, 5);
 
                 return;
             }
@@ -1513,10 +1546,10 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             if (chkAutoReady.Checked)
                 readyState = 2;
-            else if (!pInfo.Ready)
+            else if (!pInfo.Ready && !IsLaunchCountdownActive)
                 readyState = 1;
 
-            channel.SendCTCPMessage($"R {readyState}", QueuedMessageType.GAME_PLAYERS_READY_STATUS_MESSAGE, 5);
+            channel.SendCTCPMessage($"R {readyState}", messageType, 5);
         }
 
         protected override void AddNotice(string message, Color color) => channel.AddMessage(new ChatMessage(color, message));
@@ -1618,6 +1651,15 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
             pInfo.Ready = readyStatus > 0;
             pInfo.AutoReady = readyStatus > 1;
+
+            if (!pInfo.Ready && IsLaunchCountdownActive)
+            {
+                CancelPendingLaunch(LaunchCancelReason.PlayerNotReady);
+
+                // Spectators always count as ready, so auto-launch would start the same countdown again.
+                if (IsPlayerReady(pInfo))
+                    OnLaunchPreparationAborted();
+            }
 
             CopyPlayerDataToUI();
             BroadcastPlayerOptions();
@@ -1803,7 +1845,7 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                     pInfo.AutoReady = readyStatus > 1;
 
                     if (pInfo.Name == ProgramConstants.PLAYERNAME)
-                        btnLaunchGame.Text = pInfo.Ready ? BTN_LAUNCH_NOT_READY : BTN_LAUNCH_READY;
+                        btnLaunchGame.Text = pInfo.Ready || IsLaunchCountdownActive ? BTN_LAUNCH_NOT_READY : BTN_LAUNCH_READY;
 
                     if (savedPings.TryGetValue(pInfo.Name, out PingValue savedPing))
                         pInfo.Ping = savedPing;
@@ -2598,6 +2640,8 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
                 if (!_negotiator.StartGameBridge())
                 {
                     AddNotice("Could not reserve a local port for the game tunnel bridge. Try again or restart the client.".L10N("Client:Main:GamePortReserveFailed"), ERROR_MESSAGE_COLOR);
+                    OnLaunchPreparationAborted();
+
                     return;
                 }
             }
