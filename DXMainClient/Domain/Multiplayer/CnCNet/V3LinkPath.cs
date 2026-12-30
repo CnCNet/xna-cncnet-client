@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 
 namespace DTAClient.Domain.Multiplayer.CnCNet;
@@ -22,11 +23,16 @@ public sealed class V3LinkPath
     /// <summary>Fewest packets in the window for a loss figure to mean anything.</summary>
     private const int MIN_LOSS_SAMPLE_PACKETS = 8;
 
+    /// <summary>How many of the latest round trips the jitter covers.</summary>
+    private const int JITTER_SAMPLES = 10;
+
     private long _lastHeardMs;
     private long _sentTotal;
     private long _receivedTotal;
 
     private readonly Queue<LossSample> _lossSamples = new();
+
+    private readonly Queue<int> _recentRttsMs = new();
 
     private readonly struct LossSample
     {
@@ -98,6 +104,9 @@ public sealed class V3LinkPath
 
     internal int RttSamples { get; private set; }
 
+    /// <summary>Difference (ms) between the slowest and fastest of the latest round trips, or null before two measurements.</summary>
+    internal int? JitterMs => _recentRttsMs.Count < 2 ? null : _recentRttsMs.Max() - _recentRttsMs.Min();
+
     /// <summary>When the path was first confirmed in both directions, or 0.</summary>
     internal long ConfirmedSinceMs { get; private set; }
 
@@ -125,12 +134,17 @@ public sealed class V3LinkPath
         PeerHeardMeAgoMs = null;
         PeerReportAtMs = 0;
         RttSamples = 0;
+        _recentRttsMs.Clear();
     }
 
     internal void AddRttSample(int rttMs)
     {
         RttMs = RttMs == null ? rttMs : (RttMs.Value * 0.75) + (rttMs * 0.25);
         RttSamples++;
+
+        _recentRttsMs.Enqueue(rttMs);
+        if (_recentRttsMs.Count > JITTER_SAMPLES)
+            _recentRttsMs.Dequeue();
     }
 
     /// <summary>The peer's sent total from its latest heartbeat, and our received total at that moment; echoed back to it.</summary>

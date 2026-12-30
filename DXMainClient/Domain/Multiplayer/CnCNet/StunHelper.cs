@@ -62,10 +62,11 @@ public static class StunHelper
     /// Queries multiple STUN servers via the communicator's socket and returns the
     /// external endpoint if at least <paramref name="minAgreement"/> servers return
     /// the same IP:port (confirming endpoint-independent NAT).
-    /// Returns null if results diverge (symmetric NAT) or fewer than
-    /// <paramref name="minAgreement"/> servers responded.
+    /// The endpoint is null if results diverge (symmetric NAT) or fewer than
+    /// <paramref name="minAgreement"/> servers responded; in the latter case it is unknown
+    /// whether the NAT is symmetric.
     /// </summary>
-    public static async Task<IPEndPoint?> DiscoverExternalEndpointAsync(
+    public static async Task<(IPEndPoint? Endpoint, bool? IsSymmetricNat)> DiscoverExternalEndpointAsync(
         V3TunnelCommunicator communicator,
         IEnumerable<string> stunHosts,
         int port = 3478,
@@ -76,7 +77,7 @@ public static class StunHelper
         if (hosts.Count == 0)
         {
             Logger.Log("StunHelper: No STUN hosts to query");
-            return null;
+            return (null, null);
         }
 
         var tasks = hosts.Select(async host =>
@@ -96,7 +97,7 @@ public static class StunHelper
                     return null;
                 var result = ParseResponse(response, response.Length);
                 if (result != null)
-                    Logger.Log($"StunHelper: {host}:{port} → {result}");
+                    Logger.Log($"StunHelper: {host}:{port} sees external port {result.Port}");
                 return result;
             }
             catch (Exception ex)
@@ -112,7 +113,7 @@ public static class StunHelper
         if (validResults.Count < minAgreement)
         {
             Logger.Log($"StunHelper: Only {validResults.Count}/{hosts.Count} servers responded (need {minAgreement})");
-            return null;
+            return (null, null);
         }
 
         // Check that at least minAgreement responses agree on the same endpoint
@@ -125,11 +126,11 @@ public static class StunHelper
         if (best.Count() < minAgreement)
         {
             Logger.Log($"StunHelper: Results diverge — likely symmetric NAT (best agreement: {best.Count()}/{validResults.Count})");
-            return null;
+            return (null, true);
         }
 
         var discovered = best.First();
-        Logger.Log($"StunHelper: External endpoint confirmed by {best.Count()}/{validResults.Count} servers: {discovered}");
-        return discovered;
+        Logger.Log($"StunHelper: External endpoint confirmed by {best.Count()}/{validResults.Count} servers");
+        return (discovered, false);
     }
 }
