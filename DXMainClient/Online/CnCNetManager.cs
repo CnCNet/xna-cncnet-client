@@ -35,6 +35,13 @@ namespace DTAClient.Online
         public event EventHandler<PrivateCTCPEventArgs> PrivateCTCPReceived;
         public event EventHandler<ChannelEventArgs> BannedFromChannel;
 
+        /// <summary>
+        /// Raised when the server reports that the user's IP address is listed at DroneBL.
+        /// The message is the DroneBL link from the server. Automatic reconnection attempts
+        /// do not raise this again.
+        /// </summary>
+        public event EventHandler<ServerMessageEventArgs> DroneBLListingReceived;
+
         public event EventHandler<AttemptedServerEventArgs> AttemptedServerChanged;
         public event EventHandler ConnectAttemptFailed;
         public event EventHandler<ConnectionLostEventArgs> ConnectionLost;
@@ -82,6 +89,7 @@ namespace DTAClient.Online
         public Channel MainChannel { get; private set; }
 
         private bool connected = false;
+        private bool droneBLListingReported = false;
 
         /// <summary>
         /// Gets a value that determines whether the client is 
@@ -484,6 +492,7 @@ namespace DTAClient.Online
         public void Connect()
         {
             disconnect = false;
+            droneBLListingReported = false;
             MainChannel.AddMessage(new ChatMessage("Connecting to CnCNet...".L10N("Client:Main:ConnectingToCncNet")));
             connection.ConnectAsync();
         }
@@ -537,6 +546,17 @@ namespace DTAClient.Online
         private void DoGenericServerMessageReceived(string message)
         {
             MainChannel.AddMessage(new ChatMessage(message));
+
+            if (droneBLListingReported)
+                return;
+
+            string droneBLLink = message.GetLinks()?.FirstOrDefault(link => link.Contains("dronebl.org", StringComparison.OrdinalIgnoreCase));
+
+            if (droneBLLink == null)
+                return;
+
+            droneBLListingReported = true;
+            DroneBLListingReceived?.Invoke(this, new ServerMessageEventArgs(droneBLLink));
         }
 
         public void OnIncorrectChannelPassword(string channelName)
