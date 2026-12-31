@@ -619,6 +619,10 @@ namespace DTAClient.Online
                                 displayedMessage.Append(parameters[i]);
                             }
                             connectionManager.OnGenericServerMessageReceived(displayedMessage.ToString());
+
+                            if (commandNumber == 465)
+                                connectionManager.OnBannedFromServer(displayedMessage.ToString());
+
                             break;
                         case 439: // Attempt to send messages too fast
                             connectionManager.OnTargetChangeTooFast(parameters[1], parameters[2]);

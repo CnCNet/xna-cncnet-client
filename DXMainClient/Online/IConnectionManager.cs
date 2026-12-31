@@ -11,6 +11,8 @@ namespace DTAClient.Online
 
         void OnGenericServerMessageReceived(string message);
 
+        void OnBannedFromServer(string message);
+
         void OnAwayMessageReceived(string userName, string reason);
 
         void OnChannelTopicReceived(string channelName, string topic);

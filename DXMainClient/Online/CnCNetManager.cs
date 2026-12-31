@@ -36,7 +36,7 @@ namespace DTAClient.Online
         public event EventHandler<ChannelEventArgs> BannedFromChannel;
 
         /// <summary>
-        /// Raised when the server reports that the user's IP address is listed at DroneBL.
+        /// Raised when the server bans the user because their IP address is listed at DroneBL.
         /// The message is the DroneBL link from the server. Automatic reconnection attempts
         /// do not raise this again.
         /// </summary>
@@ -546,7 +546,15 @@ namespace DTAClient.Online
         private void DoGenericServerMessageReceived(string message)
         {
             MainChannel.AddMessage(new ChatMessage(message));
+        }
 
+        public void OnBannedFromServer(string message)
+        {
+            wm.AddCallback(new Action<string>(DoBannedFromServer), message);
+        }
+
+        private void DoBannedFromServer(string message)
+        {
             if (droneBLListingReported)
                 return;
 
