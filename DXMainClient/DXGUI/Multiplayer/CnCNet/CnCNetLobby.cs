@@ -663,12 +663,10 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         /// </summary>
         private void ConnectionManager_DroneBLListingReceived(object sender, ServerMessageEventArgs e)
         {
-            var messageBox = new XNAMessageBox(WindowManager,
+            var messageBox = XNAMessageBox.ShowYesNoDialog(WindowManager,
                 "IP Address Blocked".L10N("Client:Main:DroneBLListedTitle"),
-                "CnCNet refused the connection because your IP address is listed at DroneBL.\n\n1. Turn your router off, wait 10 minutes, turn it back on and try to\nreconnect. This may give you a new IP address.\n\n2. If that does not help, request removal on the DroneBL website.\n\nWould you like to open the DroneBL page for your IP address?".L10N("Client:Main:DroneBLListedText"),
-                XNAMessageBoxButtons.YesNo);
+                "CnCNet refused the connection because your IP address is listed at DroneBL.\n\n1. Turn your router off, wait 10 minutes, turn it back on and try to\nreconnect. This may give you a new IP address.\n\n2. If that does not help, request removal on the DroneBL website.\n\nWould you like to open the DroneBL page for your IP address?".L10N("Client:Main:DroneBLListedText"));
             messageBox.YesClickedAction = _ => URLHandler.OpenLink(WindowManager, e.Message);
-            messageBox.Show();
         }
 
         /// <summary>
