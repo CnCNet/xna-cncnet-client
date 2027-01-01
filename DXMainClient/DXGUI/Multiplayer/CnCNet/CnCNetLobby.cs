@@ -659,13 +659,13 @@ namespace DTAClient.DXGUI.Multiplayer.CnCNet
         }
 
         /// <summary>
-        /// Tells the user what to do when CnCNet refuses their IP address because it is listed at DroneBL.
+        /// Tells the user what to do when GameSurge refuses their IP address because it is listed at DroneBL.
         /// </summary>
         private void ConnectionManager_DroneBLListingReceived(object sender, ServerMessageEventArgs e)
         {
             var messageBox = XNAMessageBox.ShowYesNoDialog(WindowManager,
                 "IP Address Blocked".L10N("Client:Main:DroneBLListedTitle"),
-                "CnCNet refused the connection because your IP address is listed at DroneBL.\n\n1. Turn your router off, wait 10 minutes, turn it back on and try to\nreconnect. This may give you a new IP address.\n\n2. If that does not help, request removal on the DroneBL website.\n\nWould you like to open the DroneBL page for your IP address?".L10N("Client:Main:DroneBLListedText"));
+                "GameSurge, the chat network that CnCNet uses, refused the connection\nbecause your IP address is listed at DroneBL.\n\n1. Turn your router off, wait 10 minutes, turn it back on and try to\nreconnect. This may give you a new IP address.\n\n2. If that does not help, request removal on the DroneBL website.\n\nWould you like to open the DroneBL page for your IP address?".L10N("Client:Main:DroneBLListedText"));
             messageBox.YesClickedAction = _ => URLHandler.OpenLink(WindowManager, e.Message);
         }
 
