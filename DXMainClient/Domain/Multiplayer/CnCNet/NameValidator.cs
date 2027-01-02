@@ -103,7 +103,7 @@ namespace DTAClient.Domain.Multiplayer.CnCNet
             }
 
             // Check that there are no invalid chars
-            char[] allowedCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_[]|\\{}^`".ToCharArray();
+            char[] allowedCharacters = ProgramConstants.NICKNAME_ALLOWED_CHARACTERS.ToCharArray();
             char[] nicknameChars = name.ToCharArray();
 
             foreach (char nickChar in nicknameChars)

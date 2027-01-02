@@ -56,6 +56,11 @@ namespace ClientCore
 
         public const int GAME_ID_MAX_LENGTH = 4;
 
+        /// <summary>
+        /// The characters that are allowed in CnCNet nicknames.
+        /// </summary>
+        public const string NICKNAME_ALLOWED_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_[]|\\{}^`";
+
         public static readonly Encoding LAN_ENCODING = Encoding.UTF8;
 
 #if NETFRAMEWORK

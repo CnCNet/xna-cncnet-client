@@ -1236,6 +1236,11 @@ namespace DTAClient.DXGUI.Multiplayer.GameLobby
 
                 if (e.Message.SenderName != null)
                     sndMessageSound.Play();
+
+#if WINFORMS
+                if (e.Message.IsUser && e.Message.Message.MentionsUser(ProgramConstants.PLAYERNAME))
+                    WindowManager.FlashWindow();
+#endif
             }
         }
 
